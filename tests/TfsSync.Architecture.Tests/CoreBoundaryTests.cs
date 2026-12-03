@@ -39,6 +39,17 @@ public sealed class CoreBoundaryTests
     }
 
     [Fact]
+    public void ApplicationDoesNotDependOnMarkdig()
+    {
+        var result = Types.InAssembly(CoreAssembly)
+            .That().ResideInNamespace("TfsSync.Core.Application")
+            .ShouldNot().HaveDependencyOnAny("Markdig")
+            .GetResult();
+
+        AssertSuccessful(result);
+    }
+
+    [Fact]
     public void CoreDoesNotDependOnCliOrSpectreConsole()
     {
         var result = Types.InAssembly(CoreAssembly)

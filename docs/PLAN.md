@@ -29,10 +29,10 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 - [x] Verify format, Release build (0 warnings), and all offline tests.
 
 ## Phase 3: Markdown-to-TFS-HTML Pipeline `[ADR-REQUIRED]`
-- [ ] Write **ADR-0002** (HTML canonicalization, `<style>`/`<script>` stripping, inline-style profiles without TFS admin CSS).
-- [ ] Implement `IDescriptionCanonicalizer`, `IHtmlTransformer`, `HtmlStyleProfile` (`plain`, `default`, `inline-styled`), `MarkdownCanonicalizer` (`Markdig` + `GeneratedRegex` + `FrozenDictionary`).
-- [ ] Add unit tests: empty/whitespace, headings, tables, fenced code, blockquotes, `<style>`/`<script>` stripping, determinism across repeated runs, profile differences.
-- [ ] Verify format, Release build (0 warnings), and all offline tests.
+- [x] Write **ADR-0002** (HTML canonicalization, `<style>`/`<script>` stripping, inline-style profiles without TFS admin CSS).
+- [x] Implement `IDescriptionCanonicalizer`, `IHtmlTransformer`, `HtmlStyleProfile` (`plain`, `default`, `inline-styled`), `MarkdownCanonicalizer` (`Markdig` + `GeneratedRegex` + `FrozenDictionary`).
+- [x] Add unit tests: empty/whitespace, headings, tables, fenced code, blockquotes, `<style>`/`<script>` stripping, determinism across repeated runs, profile differences.
+- [x] Verify format, Release build (0 warnings), and all offline tests.
 
 ## Phase 4: Dual-Compatible TFS / Azure DevOps REST Client `[ADR-REQUIRED]`
 - [ ] Write **ADR-0003** (HTTP client design, Server `/tfs/Collection/` + Cloud `dev.azure.com/org/` URL compatibility, `api-version=6.0`, NTLM vs PAT auth, `System.Text.Json` source generation, retry policy).
