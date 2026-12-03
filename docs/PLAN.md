@@ -47,12 +47,12 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 - [x] Verify format, Release build (0 warnings), and all offline tests.
 
 ## Phase 6: Cross-OS Docker (Win/Lin), CI/CD, GitHub Releases & Docs `[ADR-REQUIRED]`
-- [ ] Write **ADR-0004** (packaging & container strategy: single-file/self-contained binaries for `win-x64`/`linux-x64`, `Dockerfile.linux` chiseled vs `Dockerfile.windows` nanoserver, GHCR & GitHub Release automation).
-- [ ] Create `Dockerfile.linux`, `Dockerfile.windows`, `.dockerignore`.
-- [ ] Create `.github/workflows/ci.yml` (matrix `ubuntu-latest` + `windows-latest`: format check, Release build, offline tests, Docker image build).
-- [ ] Create `.github/workflows/release.yml` (triggered on tag `v*.*.*`: build/test, publish `win-x64` `.zip` & `linux-x64` `.tar.gz`, SHA256SUMS, push Docker images to GHCR, create GitHub Release with release notes).
-- [ ] Add `LICENSE` (MIT) and comprehensive `README.md` (architecture, quickstart, CLI reference, YAML presets, Server vs Cloud config, Docker Win/Lin, release process).
-- [ ] Verify format, Release build (0 warnings), and all offline tests.
+- [x] Write **ADR-0004** (packaging & container strategy: single-file/self-contained binaries for `win-x64`/`linux-x64`, `Dockerfile.linux` chiseled vs `Dockerfile.windows` nanoserver, GHCR & GitHub Release automation).
+- [x] Create `Dockerfile.linux`, `Dockerfile.windows`, `.dockerignore`.
+- [x] Create `.github/workflows/ci.yml` (matrix `ubuntu-latest` + `windows-latest`: format check, Release build, offline tests, Docker image build).
+- [x] Create `.github/workflows/release.yml` (triggered on tag `v*.*.*`: build/test, publish `win-x64` `.zip` & `linux-x64` `.tar.gz`, SHA256SUMS, push Docker images to GHCR, create GitHub Release with release notes).
+- [x] Add `LICENSE` (MIT) and comprehensive `README.md` (architecture, quickstart, CLI reference, YAML presets, Server vs Cloud config, Docker Win/Lin, release process).
+- [x] Verify format, Release build (0 warnings), and all offline tests.
 
 ## Phase 7: Live E2E Integration Tests (Azure DevOps Services Cloud Sandbox)
 - [ ] Implement opt-in integration tests in `tests/TfsSync.Integration.Tests` tagged `[Trait("Category", "Integration")]`:
