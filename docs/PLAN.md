@@ -2,13 +2,15 @@
 
 Execute strictly ONE phase per session. Check off completed tasks and update `docs/PROGRESS.md`.
 
+> **Tooling note (.NET 10)**: xUnit v3 runs through Microsoft.Testing.Platform (`global.json` → `test.runner`). When passing a solution explicitly, use `dotnet test --solution TfsSync.slnx ...`; otherwise run `dotnet test -c Release ...` from the repository root.
+
 ## Phase 0: Solution, Tooling, Analyzers & Linting Foundation
-- [ ] Create `global.json` (`10.0.100`, `rollForward: latestFeature`), `TfsSync.slnx`, `Directory.Build.props`, `Directory.Packages.props`.
-- [ ] Configure `.editorconfig` (strict C# 14 style, file-scoped namespaces, naming rules, test/CLI relaxations) and `.gitattributes`.
-- [ ] Enable `TreatWarningsAsErrors=true`, `EnforceCodeStyleInBuild=true`, `AnalysisLevel=latest-all`, `Deterministic=true`, `Meziantou.Analyzer`, `SonarAnalyzer.CSharp`.
-- [ ] Enable `GenerateDocumentationFile=true` on `TfsSync.Core`.
-- [ ] Scaffold `src/TfsSync.Core`, `src/TfsSync.Cli` (`AssemblyName=tfssync`), `tests/TfsSync.Core.Tests`, `tests/TfsSync.Cli.Tests`, `tests/TfsSync.Architecture.Tests`, `tests/TfsSync.Integration.Tests` (all xUnit v3 with `<OutputType>Exe</OutputType>`).
-- [ ] Verify: `dotnet format --verify-no-changes`, `dotnet build TfsSync.slnx -c Release`, `dotnet test TfsSync.slnx -c Release --filter "Category!=Integration"`.
+- [x] Create `global.json` (`10.0.100`, `rollForward: latestFeature`), `TfsSync.slnx`, `Directory.Build.props`, `Directory.Packages.props`.
+- [x] Configure `.editorconfig` (strict C# 14 style, file-scoped namespaces, naming rules, test/CLI relaxations) and `.gitattributes`.
+- [x] Enable `TreatWarningsAsErrors=true`, `EnforceCodeStyleInBuild=true`, `AnalysisLevel=latest-all`, `Deterministic=true`, `Meziantou.Analyzer`, `SonarAnalyzer.CSharp`.
+- [x] Enable `GenerateDocumentationFile=true` on `TfsSync.Core`.
+- [x] Scaffold `src/TfsSync.Core`, `src/TfsSync.Cli` (`AssemblyName=tfssync`), `tests/TfsSync.Core.Tests`, `tests/TfsSync.Cli.Tests`, `tests/TfsSync.Architecture.Tests`, `tests/TfsSync.Integration.Tests` (all xUnit v3 with `<OutputType>Exe</OutputType>`).
+- [x] Verify: `dotnet format --verify-no-changes`, `dotnet build TfsSync.slnx -c Release`, `dotnet test --solution TfsSync.slnx -c Release --filter "Category!=Integration"`.
 
 ## Phase 1: Architecture Tests & Core Domain
 - [ ] Implement `TfsSync.Architecture.Tests` (`NetArchTest.Rules`):

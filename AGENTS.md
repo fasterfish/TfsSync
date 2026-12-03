@@ -22,7 +22,7 @@ Solo-maintained, high-performance open-source .NET 10 CLI to manage self-hosted 
 ## Token-Saving Protocol
 - **One Phase Per Session**: Execute strictly the requested phase from `docs/PLAN.md`. Never work ahead.
 - **Lazy Reading**: Start by reading `docs/PROGRESS.md` and only the active phase in `docs/PLAN.md`. Never read `bin/`, `obj/`, `logs/`, or unrelated files.
-- **Scoped Verification**: During iteration run `dotnet test --filter <TestClass>`. Run full `dotnet format --verify-no-changes && dotnet build TfsSync.slnx -c Release && dotnet test TfsSync.slnx -c Release --filter "Category!=Integration"` ONCE when finishing the phase.
+- **Scoped Verification**: During iteration run `dotnet test --filter <TestClass>`. Run full `dotnet format --verify-no-changes && dotnet build TfsSync.slnx -c Release && dotnet test --solution TfsSync.slnx -c Release --filter "Category!=Integration"` ONCE when finishing the phase.
 - **On-Demand Skills** (load `.opencode/skills/<name>/SKILL.md` ONLY when needed):
   - `dotnet10-standards` — C# 14, analyzers, perf/memory, formatting
   - `design-adr` — writing compact ADRs
