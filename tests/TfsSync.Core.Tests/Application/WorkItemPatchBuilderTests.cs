@@ -1,0 +1,126 @@
+using TfsSync.Core.Application.Api;
+using TfsSync.Core.Domain;
+
+namespace TfsSync.Core.Tests.Application;
+
+public sealed class WorkItemPatchBuilderTests
+{
+    [Fact]
+    public void BuildCreate_WithFullSpec_EmitsDeterministicOrderedOperations()
+    {
+        var spec = new WorkItemSpec
+        {
+            Title = "Title",
+            DescriptionMarkdown = "ignored in favour of rendered HTML",
+            Fields = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["System.Title"] = "override",
+                ["Microsoft.VSTS.Common.Priority"] = "2",
+                ["Custom.Field"] = "value",
+            },
+            Tags = ["alpha", " beta ", "ALPHA", " "],
+        };
+
+        IReadOnlyList<WorkItemPatchOperation> operations = WorkItemPatchBuilder.BuildCreate(spec, "<p>Hello</p>");
+
+        operations.Select(static operation => operation.Path).ShouldBe(
+        [
+            "/fields/System.Title",
+            "/fields/System.Description",
+            "/fields/System.Tags",
+            "/fields/Custom.Field",
+            "/fields/Microsoft.VSTS.Common.Priority",
+        ]);
+        operations.ShouldAllBe(static operation => operation.Kind == PatchOperationKind.Add);
+        operations[0].Value.ShouldBe("Title");
+        operations[1].Value.ShouldBe("<p>Hello</p>");
+        operations[2].Value.ShouldBe("alpha; beta");
+        operations[3].Value.ShouldBe("value");
+    }
+
+    [Fact]
+    public void BuildUpdate_UsesReplaceOperations()
+    {
+        var spec = new WorkItemSpec { Title = "Updated" };
+
+        IReadOnlyList<WorkItemPatchOperation> operations = WorkItemPatchBuilder.BuildUpdate(spec, null);
+
+        operations.ShouldHaveSingleItem().Kind.ShouldBe(PatchOperationKind.Replace);
+    }
+
+    [Fact]
+    public void BuildCreate_WithoutTitleOrDescription_OmitsThoseOperations()
+    {
+        var spec = new WorkItemSpec
+        {
+            Fields = new Dictionary<string, string>(StringComparer.Ordinal) { ["System.Tags"] = "ignored" },
+        };
+
+        IReadOnlyList<WorkItemPatchOperation> operations = WorkItemPatchBuilder.BuildCreate(spec, null);
+
+        operations.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void BuildCreate_WithDescriptionOnly_IncludesEmptyDescriptionValue()
+    {
+        var spec = new WorkItemSpec();
+
+        IReadOnlyList<WorkItemPatchOperation> operations = WorkItemPatchBuilder.BuildCreate(spec, string.Empty);
+
+        WorkItemPatchOperation operation = operations.ShouldHaveSingleItem();
+        operation.Path.ShouldBe("/fields/System.Description");
+        operation.Value.ShouldBe(string.Empty);
+    }
+
+    [Fact]
+    public void BuildCreate_WithNullSpec_ThrowsArgumentNullException()
+    {
+        Should.Throw<ArgumentNullException>(() => WorkItemPatchBuilder.BuildCreate(null!, null));
+    }
+
+    [Fact]
+    public void BuildParentLink_BuildsHierarchyReverseRelation()
+    {
+        WorkItemPatchOperation operation = WorkItemPatchBuilder.BuildParentLink(
+            7,
+            new Uri("https://dev.azure.com/org/"));
+
+        operation.Kind.ShouldBe(PatchOperationKind.Add);
+        operation.Path.ShouldBe("/relations/-");
+
+        WorkItemRelationReference relation = operation.Value.ShouldBeOfType<WorkItemRelationReference>();
+        relation.Rel.ShouldBe(WorkItemFields.ParentRelation);
+        relation.Url.AbsoluteUri.ShouldBe("https://dev.azure.com/org/_apis/wit/workItems/7");
+    }
+
+    [Fact]
+    public void BuildParentLink_WithBaseUrlWithoutTrailingSlash_NormalizesUrl()
+    {
+        WorkItemPatchOperation operation = WorkItemPatchBuilder.BuildParentLink(7, new Uri("https://tfs.local/tfs/DefaultCollection"));
+
+        WorkItemRelationReference relation = operation.Value.ShouldBeOfType<WorkItemRelationReference>();
+        relation.Url.AbsoluteUri.ShouldBe("https://tfs.local/tfs/DefaultCollection/_apis/wit/workItems/7");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void BuildParentLink_WithNonPositiveParentId_ThrowsArgumentOutOfRangeException(int parentId)
+    {
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => WorkItemPatchBuilder.BuildParentLink(parentId, new Uri("https://dev.azure.com/org/")));
+    }
+
+    [Fact]
+    public void BuildParentLink_WithNullBaseUrl_ThrowsArgumentNullException()
+    {
+        Should.Throw<ArgumentNullException>(() => WorkItemPatchBuilder.BuildParentLink(1, null!));
+    }
+
+    [Fact]
+    public void AddRelation_WithNullRelation_ThrowsArgumentNullException()
+    {
+        Should.Throw<ArgumentNullException>(() => WorkItemPatchOperation.AddRelation(null!));
+    }
+}

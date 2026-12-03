@@ -35,10 +35,10 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 - [x] Verify format, Release build (0 warnings), and all offline tests.
 
 ## Phase 4: Dual-Compatible TFS / Azure DevOps REST Client `[ADR-REQUIRED]`
-- [ ] Write **ADR-0003** (HTTP client design, Server `/tfs/Collection/` + Cloud `dev.azure.com/org/` URL compatibility, `api-version=6.0`, NTLM vs PAT auth, `System.Text.Json` source generation, retry policy).
-- [ ] Implement `TfsClientOptions`, `ITfsClient`, `TfsHttpClient`, `WorkItemPatchBuilder`, `TfsJsonContext` (source-generated), `TfsApiException`, and `DeleteWorkItemAsync` (needed for E2E cleanup).
-- [ ] Add unit tests via custom `MockHttpMessageHandler`: Server & Cloud URLs, `$User%20Story` escaping, `application/json-patch+json`, PAT Basic header, NTLM handler option, `GET`/`POST`/`PATCH`/`DELETE`, error codes (400/401/403/404/429/500), cancellation.
-- [ ] Verify format, Release build (0 warnings), and all offline tests.
+- [x] Write **ADR-0003** (HTTP client design, Server `/tfs/Collection/` + Cloud `dev.azure.com/org/` URL compatibility, `api-version=6.0`, NTLM vs PAT auth, `System.Text.Json` source generation, retry policy).
+- [x] Implement `TfsClientOptions`, `ITfsClient`, `TfsHttpClient`, `WorkItemPatchBuilder`, `TfsJsonContext` (source-generated), `TfsApiException`, and `DeleteWorkItemAsync` (needed for E2E cleanup).
+- [x] Add unit tests via custom `MockHttpMessageHandler`: Server & Cloud URLs, `$User%20Story` escaping, `application/json-patch+json`, PAT Basic header, NTLM handler option, `GET`/`POST`/`PATCH`/`DELETE`, error codes (400/401/403/404/429/500), cancellation.
+- [x] Verify format, Release build (0 warnings), and all offline tests.
 
 ## Phase 5: Sync Engine (`SyncPlanner` / `SyncExecutor`) & `Spectre.Console` CLI
 - [ ] Implement `SyncPlanner` (topological flatten, HTML rendering, diff/patch preparation) and `SyncExecutor` (parent-first execution, `key -> TfsId` mapping, `System.LinkTypes.Hierarchy-Reverse`, `--dry-run`, branch failure isolation).

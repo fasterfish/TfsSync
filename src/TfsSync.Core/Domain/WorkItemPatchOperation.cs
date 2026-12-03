@@ -90,6 +90,23 @@ public sealed record WorkItemPatchOperation
     public static WorkItemPatchOperation RemoveField(string fieldName) =>
         Create(PatchOperationKind.Remove, fieldName, value: null);
 
+    /// <summary>
+    /// Creates an operation that adds a relation to a work item.
+    /// </summary>
+    /// <param name="relation">The relation to attach.</param>
+    /// <returns>The add operation targeting <c>/relations/-</c>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="relation"/> is <see langword="null"/>.</exception>
+    public static WorkItemPatchOperation AddRelation(WorkItemRelationReference relation)
+    {
+        ArgumentNullException.ThrowIfNull(relation);
+        return new WorkItemPatchOperation
+        {
+            Kind = PatchOperationKind.Add,
+            Path = "/relations/-",
+            Value = relation,
+        };
+    }
+
     private static WorkItemPatchOperation Create(PatchOperationKind kind, string fieldName, object? value) =>
         new()
         {

@@ -10,4 +10,8 @@
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="TfsSync.Core.Tests" />
+  </ItemGroup>
+
 </Project>
