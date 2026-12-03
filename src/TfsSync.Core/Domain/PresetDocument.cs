@@ -13,9 +13,13 @@ public sealed record PresetDocument
     public required string Name { get; init; }
 
     /// <summary>
-    /// Gets the name of the preset this preset inherits from, if any.
+    /// Gets the names of the presets this preset inherits from.
     /// </summary>
-    public string? Extends { get; init; }
+    /// <remarks>
+    /// Parents apply in declaration order; later parents override earlier parents, and this
+    /// preset overrides every parent.
+    /// </remarks>
+    public IReadOnlyList<string> Extends { get; init; } = [];
 
     /// <summary>
     /// Gets the Azure DevOps work item type contributed by the preset.

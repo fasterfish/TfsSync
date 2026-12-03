@@ -76,7 +76,7 @@ public sealed class DomainModelTests
     {
         var preset = new PresetDocument { Name = "base" };
 
-        preset.Extends.ShouldBeNull();
+        preset.Extends.ShouldBeEmpty();
         preset.WorkItemType.ShouldBeNull();
         preset.HtmlProfile.ShouldBeNull();
         preset.Fields.ShouldBeEmpty();

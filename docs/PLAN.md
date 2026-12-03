@@ -23,10 +23,10 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 - [x] Verify format, Release build (0 warnings), and all offline tests.
 
 ## Phase 2: Cascading YAML Presets & Manifest Validation `[ADR-REQUIRED]`
-- [ ] Write **ADR-0001** (preset inheritance, merge semantics for scalars/maps/tags, cycle detection, error reporting).
-- [ ] Implement `PresetLoader`, `PresetResolver`, `ManifestLoader`, `ManifestValidator` using `YamlDotNet`.
-- [ ] Add unit tests: multi-level inheritance, diamond inheritance, cycle detection, missing preset, duplicate keys, mutually exclusive `descriptionMarkdown`/`descriptionFile`, missing file, malformed YAML, and valid `examples/manifest.yaml`.
-- [ ] Verify format, Release build (0 warnings), and all offline tests.
+- [x] Write **ADR-0001** (preset inheritance, merge semantics for scalars/maps/tags, cycle detection, error reporting).
+- [x] Implement `PresetLoader`, `PresetResolver`, `ManifestLoader`, `ManifestValidator` using `YamlDotNet`.
+- [x] Add unit tests: multi-level inheritance, diamond inheritance, cycle detection, missing preset, duplicate keys, mutually exclusive `descriptionMarkdown`/`descriptionFile`, missing file, malformed YAML, and valid `examples/manifest.yaml`.
+- [x] Verify format, Release build (0 warnings), and all offline tests.
 
 ## Phase 3: Markdown-to-TFS-HTML Pipeline `[ADR-REQUIRED]`
 - [ ] Write **ADR-0002** (HTML canonicalization, `<style>`/`<script>` stripping, inline-style profiles without TFS admin CSS).

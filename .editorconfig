@@ -210,3 +210,9 @@ dotnet_diagnostic.IDE1006.severity = none
 [src/TfsSync.Cli/**/*.cs]
 dotnet_diagnostic.CA1812.severity = none
 dotnet_diagnostic.CA1515.severity = none
+
+# ------------------------------------------------------------------------------
+# YAML DTOs: instantiated by YamlDotNet deserialization via reflection
+# ------------------------------------------------------------------------------
+[src/TfsSync.Core/Infrastructure/Yaml/YamlModels.cs]
+dotnet_diagnostic.CA1812.severity = none

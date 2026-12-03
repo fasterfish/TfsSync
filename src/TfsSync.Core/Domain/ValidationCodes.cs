@@ -1,0 +1,46 @@
+namespace TfsSync.Core.Domain;
+
+/// <summary>
+/// Stable machine-readable codes used by validation issues.
+/// </summary>
+public static class ValidationCodes
+{
+    /// <summary>YAML cannot be parsed or contains duplicate mapping keys.</summary>
+    public const string InvalidYaml = "TFSSYNC1000";
+
+    /// <summary>The document does not match the supported manifest or preset schema.</summary>
+    public const string InvalidSchema = "TFSSYNC1001";
+
+    /// <summary>A referenced preset directory does not exist.</summary>
+    public const string MissingPresetDirectory = "TFSSYNC1002";
+
+    /// <summary>A referenced description file does not exist.</summary>
+    public const string MissingDescriptionFile = "TFSSYNC1003";
+
+    /// <summary>A work item declares both <c>descriptionMarkdown</c> and <c>descriptionFile</c>.</summary>
+    public const string DescriptionConflict = "TFSSYNC1004";
+
+    /// <summary>A work item references a preset that is not defined.</summary>
+    public const string MissingPreset = "TFSSYNC1006";
+
+    /// <summary>Preset inheritance contains a cycle.</summary>
+    public const string PresetCycle = "TFSSYNC1007";
+
+    /// <summary>Two preset files declare the same preset name.</summary>
+    public const string DuplicatePreset = "TFSSYNC1008";
+
+    /// <summary>Two work items declare the same key.</summary>
+    public const string DuplicateWorkItemKey = "TFSSYNC1009";
+
+    /// <summary>A required value is missing or invalid.</summary>
+    public const string MissingRequiredValue = "TFSSYNC1010";
+
+    /// <summary>The manifest declares an unsupported schema version.</summary>
+    public const string UnsupportedVersion = "TFSSYNC2000";
+
+    /// <summary>The manifest does not declare a default project.</summary>
+    public const string MissingProject = "TFSSYNC2001";
+
+    /// <summary>The manifest does not declare any work items.</summary>
+    public const string EmptyManifest = "TFSSYNC2002";
+}

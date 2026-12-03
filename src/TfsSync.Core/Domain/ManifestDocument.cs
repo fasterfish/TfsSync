@@ -13,7 +13,16 @@ public sealed record ManifestDocument
     /// <summary>
     /// Gets the directories that contain preset files.
     /// </summary>
+    /// <remarks>
+    /// Paths are normalized to absolute paths relative to <see cref="SourcePath"/> when the
+    /// document is produced by the manifest loader.
+    /// </remarks>
     public IReadOnlyList<string> PresetPaths { get; init; } = [];
+
+    /// <summary>
+    /// Gets the absolute path of the manifest file, or <see langword="null"/> for in-memory documents.
+    /// </summary>
+    public string? SourcePath { get; init; }
 
     /// <summary>
     /// Gets the manifest-wide defaults.
