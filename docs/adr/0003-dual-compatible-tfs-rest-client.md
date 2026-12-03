@@ -29,7 +29,7 @@ TfsSync must create, read, update, and delete work items on both self-hosted Azu
 - **Option C**: + SDK-managed auth and models; - large legacy dependency, heavy startup, NTLM/Cloud quirks, conflicts with the no-legacy-SDK constraint.
 
 ## Decision
-Use **Option A**. `TfsClientOptions` + `ITfsClient` + `WorkItemPatchBuilder` live in `Application.Api`; `TfsHttpClient`, `TfsJsonContext`, DTOs, and `TfsApiException` live in `Infrastructure.Http`. Domain gains `TfsWorkItem`, `TfsWorkItemRelation`, `WorkItemRelationReference`, and `WorkItemFields` constants.
+Use **Option A**. `TfsClientOptions` + `ITfsClient` + `WorkItemPatchBuilder` + `TfsApiException` live in `Application.Api`; `TfsHttpClient`, `TfsJsonContext`, and DTOs live in `Infrastructure.Http`. Domain gains `TfsWorkItem`, `TfsWorkItemRelation`, `WorkItemRelationReference`, and `WorkItemFields` constants. (`TfsApiException` moved from Infrastructure to the Application API in Phase 5 so the sync engine can catch API failures without an Application-to-Infrastructure dependency.)
 
 ### Client contract
 - `BaseUrl` is normalized to a trailing `/`; relative URLs resolve against it, so Server (`https://tfs/tfs/DefaultCollection/`) and Cloud (`https://dev.azure.com/org/`) share one template.

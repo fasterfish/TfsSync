@@ -41,10 +41,10 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 - [x] Verify format, Release build (0 warnings), and all offline tests.
 
 ## Phase 5: Sync Engine (`SyncPlanner` / `SyncExecutor`) & `Spectre.Console` CLI
-- [ ] Implement `SyncPlanner` (topological flatten, HTML rendering, diff/patch preparation) and `SyncExecutor` (parent-first execution, `key -> TfsId` mapping, `System.LinkTypes.Hierarchy-Reverse`, `--dry-run`, branch failure isolation).
-- [ ] Implement CLI commands in `TfsSync.Cli`: `inspect`, `validate`, `render-html`, `plan`, `apply` with DI (`TypeRegistrar`/`TypeResolver`), env var + flag precedence, deterministic exit codes (`0`, `1`, `2`).
-- [ ] Add unit tests for `SyncPlanner`/`SyncExecutor` (3-level tree, update+child, branch failure isolation) and CLI tests in `TfsSync.Cli.Tests` against `examples/manifest.yaml`.
-- [ ] Verify format, Release build (0 warnings), and all offline tests.
+- [x] Implement `SyncPlanner` (topological flatten, HTML rendering, diff/patch preparation) and `SyncExecutor` (parent-first execution, `key -> TfsId` mapping, `System.LinkTypes.Hierarchy-Reverse`, `--dry-run`, branch failure isolation).
+- [x] Implement CLI commands in `TfsSync.Cli`: `inspect`, `validate`, `render-html`, `plan`, `apply` with DI (`TypeRegistrar`/`TypeResolver`), env var + flag precedence, deterministic exit codes (`0`, `1`, `2`).
+- [x] Add unit tests for `SyncPlanner`/`SyncExecutor` (3-level tree, update+child, branch failure isolation) and CLI tests in `TfsSync.Cli.Tests` against `examples/manifest.yaml`.
+- [x] Verify format, Release build (0 warnings), and all offline tests.
 
 ## Phase 6: Cross-OS Docker (Win/Lin), CI/CD, GitHub Releases & Docs `[ADR-REQUIRED]`
 - [ ] Write **ADR-0004** (packaging & container strategy: single-file/self-contained binaries for `win-x64`/`linux-x64`, `Dockerfile.linux` chiseled vs `Dockerfile.windows` nanoserver, GHCR & GitHub Release automation).

@@ -1,6 +1,6 @@
 using System.Net;
 
-namespace TfsSync.Core.Infrastructure.Http;
+namespace TfsSync.Core.Application.Api;
 
 /// <summary>
 /// Represents a failed TFS / Azure DevOps REST request.

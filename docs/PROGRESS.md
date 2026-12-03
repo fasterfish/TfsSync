@@ -1,8 +1,8 @@
 # Project Progress
 
-- **Current Phase**: Phase 4 complete; Phase 5 (sync engine + Spectre.Console CLI) next.
-- **Approved ADRs**: ADR-0001 Cascading YAML Presets; ADR-0002 Markdown-to-TFS-HTML; ADR-0003 Dual-Compatible REST Client — all Accepted (Autonomous - Pending Review).
-- **Last Verified Command**: `dotnet format TfsSync.slnx --verify-no-changes` (0 files changed); `dotnet build TfsSync.slnx -c Release` (0 warnings, 0 errors); `dotnet test --solution TfsSync.slnx -c Release --filter "Category!=Integration"` (164 passed).
+- **Current Phase**: Phase 5 complete; Phase 6 (Docker, CI/CD, releases, docs) next.
+- **Approved ADRs**: ADR-0001 Cascading YAML Presets; ADR-0002 Markdown-to-TFS-HTML; ADR-0003 Dual-Compatible REST Client — all Accepted (Autonomous - Pending Review). Phase 5 did not require an ADR.
+- **Last Verified Command**: `dotnet format TfsSync.slnx --verify-no-changes` (clean); `dotnet build TfsSync.slnx -c Release` (0 warnings, 0 errors); `dotnet test --solution TfsSync.slnx -c Release --filter "Category!=Integration"` (202 passed).
 
 ## Completed
 - Phase 0: solution tooling, CPM, strict analyzers/editorconfig, Core/Cli + four xUnit v3 projects.
@@ -13,13 +13,16 @@
 - Phase 4: `TfsClientOptions` (`AuthMode` None/Pat/Ntlm, trailing-slash normalization, api-version, timeout/retry), `ITfsClient`, `TfsHttpClient`.
 - Phase 4: `WorkItemFields`, `WorkItemRelationReference`, `TfsWorkItem`/`TfsWorkItemRelation`, `WorkItemPatchBuilder`, source-generated `TfsJsonContext`, patch converter, `TfsApiException`.
 - Phase 4: 47 tests via `MockHttpMessageHandler` covering Server/Cloud URLs, `$User%20Story`, PAT Basic header, NTLM wiring, GET/POST/PATCH/DELETE, 400/401/403/404/500, 429 `Retry-After`, 5xx backoff, cancellation, option validation.
+- Phase 5: `SyncPlanner` (parent-first flatten, Markdown/description-file HTML, create/update patch preparation) and `SyncExecutor` (parent-first execution, key→id map, hierarchy links, update link de-duplication, branch failure isolation).
+- Phase 5: Spectre.Console CLI — `validate`, `render-html`, `plan`, `apply [--dry-run]`, `inspect`; DI `TypeRegistrar`/`TypeResolver`; flags override `TFS_URL`/`TFS_PROJECT`/`TFS_AUTH`/`TFS_API_VERSION`; exit codes 0/1/2.
+- Phase 5: `SyncPlanner`/`SyncExecutor` tests (3-level tree, update+child, existing link, branch failure, cancellation) and CLI tests against `examples/manifest.yaml`; 202 offline tests total.
 
 ## Decisions & Notes
+- `TfsApiException` moved to `TfsSync.Core.Application.Api` so the Application sync layer can handle API failures without depending on Infrastructure.
+- Update nodes fetch the existing item only when a parent link is expected, then add the hierarchy relation only if absent; creates embed the parent link in the create patch.
+- CLI commands read `AnsiConsole.Console` at execution time (Spectre CLI caches its first injected console statically), while `CliApplication.Run` sets/restores the console for testability.
 - `WorkItemPatchBuilder` orders title, description, tags (`"; "`-joined, case-insensitive dedupe), sorted custom fields; reserved field names are skipped.
-- Responses map `Dictionary<string, JsonElement>` to case-insensitive `FrozenDictionary`; patch values support strings and hierarchy relations.
-- `TfsHttpClient.CreateDefaultHttpClient` has one justified `[SuppressMessage(CA2000)]` (handler ownership transfers to `HttpClient(disposeHandler: true)`).
-- `InternalsVisibleTo("TfsSync.Core.Tests")` exposes the NTLM handler factory for offline verification.
 - Integration tests stay offline unless `TFS_INTEGRATION_*` is set; xUnit v3 uses MTP (`--project` or `--solution`).
 
 ## Next Action
-Start Phase 5: implement `SyncPlanner`/`SyncExecutor`, then the `inspect`/`validate`/`render-html`/`plan`/`apply` CLI commands with DI and deterministic exit codes.
+Start Phase 6: ADR-0004 packaging/container strategy, Dockerfile.linux/windows, CI/release workflows, LICENSE and README.

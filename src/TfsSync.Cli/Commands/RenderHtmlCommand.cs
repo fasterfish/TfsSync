@@ -1,0 +1,153 @@
+using Spectre.Console;
+using Spectre.Console.Cli;
+using TfsSync.Cli.Infrastructure;
+using TfsSync.Cli.Services;
+using TfsSync.Core.Application.Html;
+using TfsSync.Core.Domain;
+
+namespace TfsSync.Cli.Commands;
+
+/// <summary>
+/// Settings for <c>tfssync render-html</c>.
+/// </summary>
+public sealed class RenderHtmlSettings : CommandSettings
+{
+    /// <summary>
+    /// Gets or sets the Markdown file or manifest path.
+    /// </summary>
+    [CommandArgument(0, "<path>")]
+    public string Path { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the HTML profile override.
+    /// </summary>
+    [CommandOption("--profile <PROFILE>")]
+    public string? Profile { get; set; }
+}
+
+/// <summary>
+/// Renders Markdown or manifest descriptions to canonical TFS HTML without contacting TFS.
+/// </summary>
+internal sealed class RenderHtmlCommand : Command<RenderHtmlSettings>
+{
+    private static readonly string[] MarkdownExtensions = [".md", ".markdown"];
+
+    private readonly ManifestService _manifests;
+    private readonly IDescriptionCanonicalizer _canonicalizer;
+
+    /// <summary>
+    /// Initializes the command.
+    /// </summary>
+    /// <param name="manifests">The manifest loader.</param>
+    /// <param name="canonicalizer">The Markdown renderer.</param>
+    public RenderHtmlCommand(
+        ManifestService manifests,
+        IDescriptionCanonicalizer canonicalizer)
+    {
+        ArgumentNullException.ThrowIfNull(manifests);
+        ArgumentNullException.ThrowIfNull(canonicalizer);
+
+        _manifests = manifests;
+        _canonicalizer = canonicalizer;
+    }
+
+    /// <inheritdoc />
+    public override int Execute(CommandContext context, RenderHtmlSettings settings, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        IAnsiConsole console = AnsiConsole.Console;
+
+        HtmlStyleProfile? profileOverride = null;
+        if (!string.IsNullOrWhiteSpace(settings.Profile))
+        {
+            if (!HtmlStyleProfileParser.TryParse(settings.Profile, out HtmlStyleProfile parsed))
+            {
+                console.MarkupLine($"[red]Unknown HTML profile '{Markup.Escape(settings.Profile)}'.[/]");
+                return ExitCodes.InvalidInput;
+            }
+
+            profileOverride = parsed;
+        }
+
+        string extension = Path.GetExtension(settings.Path);
+        if (MarkdownExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
+        {
+            return RenderMarkdownFile(console, settings.Path, profileOverride ?? HtmlStyleProfile.Default);
+        }
+
+        return RenderManifest(console, settings.Path, profileOverride);
+    }
+
+    private int RenderMarkdownFile(IAnsiConsole console, string path, HtmlStyleProfile profile)
+    {
+        string markdown;
+        try
+        {
+            markdown = File.ReadAllText(path);
+        }
+        catch (IOException exception)
+        {
+            console.MarkupLine($"[red]{Markup.Escape(exception.Message)}[/]");
+            return ExitCodes.InvalidInput;
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            console.MarkupLine($"[red]{Markup.Escape(exception.Message)}[/]");
+            return ExitCodes.InvalidInput;
+        }
+
+        WriteHtml(console, _canonicalizer.Canonicalize(markdown, profile));
+        return ExitCodes.Success;
+    }
+
+    private int RenderManifest(IAnsiConsole console, string path, HtmlStyleProfile? profileOverride)
+    {
+        ValidatedManifest? validated = CommandSupport.Load(console, _manifests, path);
+        if (validated is null)
+        {
+            return ExitCodes.InvalidInput;
+        }
+
+        foreach (ResolvedWorkItem item in CommandSupport
+            .Flatten(validated.Report.Items)
+            .Select(static entry => entry.Item))
+        {
+            string? markdown = item.Spec.DescriptionMarkdown;
+            if (markdown is null && !string.IsNullOrWhiteSpace(item.Spec.DescriptionFile))
+            {
+                try
+                {
+                    markdown = File.ReadAllText(item.Spec.DescriptionFile);
+                }
+                catch (IOException exception)
+                {
+                    console.MarkupLine(
+                        $"[red]{Markup.Escape(item.Key)}: {Markup.Escape(exception.Message)}[/]");
+                    return ExitCodes.InvalidInput;
+                }
+                catch (UnauthorizedAccessException exception)
+                {
+                    console.MarkupLine(
+                        $"[red]{Markup.Escape(item.Key)}: {Markup.Escape(exception.Message)}[/]");
+                    return ExitCodes.InvalidInput;
+                }
+            }
+
+            HtmlStyleProfile profile = profileOverride
+                ?? HtmlStyleProfileParser.ParseOrDefault(item.Spec.HtmlProfile);
+
+            console.WriteLine();
+            console.MarkupLine($"[bold]{Markup.Escape(item.Key)}[/]");
+            WriteHtml(console, markdown is null ? string.Empty : _canonicalizer.Canonicalize(markdown, profile));
+        }
+
+        return ExitCodes.Success;
+    }
+
+    private static void WriteHtml(IAnsiConsole console, string html)
+    {
+        console.Write(new Text(html));
+        console.WriteLine();
+    }
+}

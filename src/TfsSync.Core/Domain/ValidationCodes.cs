@@ -20,6 +20,9 @@ public static class ValidationCodes
     /// <summary>A work item declares both <c>descriptionMarkdown</c> and <c>descriptionFile</c>.</summary>
     public const string DescriptionConflict = "TFSSYNC1004";
 
+    /// <summary>A description file exists but cannot be read.</summary>
+    public const string DescriptionFileUnreadable = "TFSSYNC1005";
+
     /// <summary>A work item references a preset that is not defined.</summary>
     public const string MissingPreset = "TFSSYNC1006";
 

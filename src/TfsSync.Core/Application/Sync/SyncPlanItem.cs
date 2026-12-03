@@ -1,0 +1,84 @@
+using TfsSync.Core.Domain;
+
+namespace TfsSync.Core.Application.Sync;
+
+/// <summary>
+/// Identifies whether a planned work item is created or updated.
+/// </summary>
+public enum SyncOperationKind
+{
+    /// <summary>
+    /// The work item does not exist yet and is created by the executor.
+    /// </summary>
+    Create = 0,
+
+    /// <summary>
+    /// The work item already exists and is updated by the executor.
+    /// </summary>
+    Update = 1,
+}
+
+/// <summary>
+/// Represents one work item action in a topologically ordered <see cref="SyncPlan"/>.
+/// </summary>
+public sealed record SyncPlanItem
+{
+    /// <summary>
+    /// Gets the unique manifest key of the work item.
+    /// </summary>
+    public required string Key { get; init; }
+
+    /// <summary>
+    /// Gets the zero-based depth of the item in the manifest tree.
+    /// </summary>
+    public required int Depth { get; init; }
+
+    /// <summary>
+    /// Gets the manifest key of the parent work item, or <see langword="null"/> for root items.
+    /// </summary>
+    public string? ParentKey { get; init; }
+
+    /// <summary>
+    /// Gets the project that receives a newly created work item.
+    /// </summary>
+    public string? Project { get; init; }
+
+    /// <summary>
+    /// Gets the identifier of an existing work item to update, or <see langword="null"/> when the item is created.
+    /// </summary>
+    public int? Id { get; init; }
+
+    /// <summary>
+    /// Gets the Azure DevOps work item type used when the item is created.
+    /// </summary>
+    public string? WorkItemType { get; init; }
+
+    /// <summary>
+    /// Gets the title used for display and patch operations.
+    /// </summary>
+    public string? Title { get; init; }
+
+    /// <summary>
+    /// Gets the canonical HTML description, or <see langword="null"/> when no description was declared.
+    /// </summary>
+    public string? DescriptionHtml { get; init; }
+
+    /// <summary>
+    /// Gets the field and description patch operations that create or update the item.
+    /// </summary>
+    /// <remarks>
+    /// Parent hierarchy relations are added by the executor because they depend on the identifier
+    /// assigned to the parent at execution time.
+    /// </remarks>
+    public required IReadOnlyList<WorkItemPatchOperation> Operations { get; init; }
+
+    /// <summary>
+    /// Gets the kind of operation that the executor performs for this item.
+    /// </summary>
+    public SyncOperationKind Operation => Id is null ? SyncOperationKind.Create : SyncOperationKind.Update;
+
+    /// <summary>
+    /// Gets a value indicating whether the item must be linked to an executed parent.
+    /// </summary>
+    public bool RequiresParentLink => ParentKey is not null;
+}
