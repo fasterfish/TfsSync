@@ -1,0 +1,60 @@
+# Execution Plan — TfsSync
+
+Execute strictly ONE phase per session. Check off completed tasks and update `docs/PROGRESS.md`.
+
+## Phase 0: Solution, Tooling, Analyzers & Linting Foundation
+- [ ] Create `global.json` (`10.0.100`, `rollForward: latestFeature`), `TfsSync.slnx`, `Directory.Build.props`, `Directory.Packages.props`.
+- [ ] Configure `.editorconfig` (strict C# 14 style, file-scoped namespaces, naming rules, test/CLI relaxations) and `.gitattributes`.
+- [ ] Enable `TreatWarningsAsErrors=true`, `EnforceCodeStyleInBuild=true`, `AnalysisLevel=latest-all`, `Deterministic=true`, `Meziantou.Analyzer`, `SonarAnalyzer.CSharp`.
+- [ ] Enable `GenerateDocumentationFile=true` on `TfsSync.Core`.
+- [ ] Scaffold `src/TfsSync.Core`, `src/TfsSync.Cli` (`AssemblyName=tfssync`), `tests/TfsSync.Core.Tests`, `tests/TfsSync.Cli.Tests`, `tests/TfsSync.Architecture.Tests`, `tests/TfsSync.Integration.Tests` (all xUnit v3 with `<OutputType>Exe</OutputType>`).
+- [ ] Verify: `dotnet format --verify-no-changes`, `dotnet build TfsSync.slnx -c Release`, `dotnet test TfsSync.slnx -c Release --filter "Category!=Integration"`.
+
+## Phase 1: Architecture Tests & Core Domain
+- [ ] Implement `TfsSync.Architecture.Tests` (`NetArchTest.Rules`):
+  - `TfsSync.Core.Domain` does NOT depend on `Application`, `Infrastructure`, `Cli`, `YamlDotNet`, `Markdig`, `Spectre.Console`, `System.Net.Http`.
+  - `TfsSync.Core.Application` does NOT depend on `Infrastructure` or `Cli`.
+  - `TfsSync.Core` does NOT depend on `Cli` or `Spectre.Console`.
+  - Interfaces start with `I`; CLI commands are `sealed` and end with `Command`; custom exceptions end with `Exception`.
+- [ ] Implement Domain models (`WorkItemNode`, `WorkItemSpec`, `ManifestDocument`, `PresetDocument`, `ResolvedWorkItem`, `WorkItemPatchOperation`, `ValidationIssue`, `Result<T>`).
+- [ ] Add unit tests covering domain invariants and boundary conditions.
+- [ ] Verify format, Release build (0 warnings), and all offline tests.
+
+## Phase 2: Cascading YAML Presets & Manifest Validation `[ADR-REQUIRED]`
+- [ ] Write **ADR-0001** (preset inheritance, merge semantics for scalars/maps/tags, cycle detection, error reporting).
+- [ ] Implement `PresetLoader`, `PresetResolver`, `ManifestLoader`, `ManifestValidator` using `YamlDotNet`.
+- [ ] Add unit tests: multi-level inheritance, diamond inheritance, cycle detection, missing preset, duplicate keys, mutually exclusive `descriptionMarkdown`/`descriptionFile`, missing file, malformed YAML, and valid `examples/manifest.yaml`.
+- [ ] Verify format, Release build (0 warnings), and all offline tests.
+
+## Phase 3: Markdown-to-TFS-HTML Pipeline `[ADR-REQUIRED]`
+- [ ] Write **ADR-0002** (HTML canonicalization, `<style>`/`<script>` stripping, inline-style profiles without TFS admin CSS).
+- [ ] Implement `IDescriptionCanonicalizer`, `IHtmlTransformer`, `HtmlStyleProfile` (`plain`, `default`, `inline-styled`), `MarkdownCanonicalizer` (`Markdig` + `GeneratedRegex` + `FrozenDictionary`).
+- [ ] Add unit tests: empty/whitespace, headings, tables, fenced code, blockquotes, `<style>`/`<script>` stripping, determinism across repeated runs, profile differences.
+- [ ] Verify format, Release build (0 warnings), and all offline tests.
+
+## Phase 4: Dual-Compatible TFS / Azure DevOps REST Client `[ADR-REQUIRED]`
+- [ ] Write **ADR-0003** (HTTP client design, Server `/tfs/Collection/` + Cloud `dev.azure.com/org/` URL compatibility, `api-version=6.0`, NTLM vs PAT auth, `System.Text.Json` source generation, retry policy).
+- [ ] Implement `TfsClientOptions`, `ITfsClient`, `TfsHttpClient`, `WorkItemPatchBuilder`, `TfsJsonContext` (source-generated), `TfsApiException`, and `DeleteWorkItemAsync` (needed for E2E cleanup).
+- [ ] Add unit tests via custom `MockHttpMessageHandler`: Server & Cloud URLs, `$User%20Story` escaping, `application/json-patch+json`, PAT Basic header, NTLM handler option, `GET`/`POST`/`PATCH`/`DELETE`, error codes (400/401/403/404/429/500), cancellation.
+- [ ] Verify format, Release build (0 warnings), and all offline tests.
+
+## Phase 5: Sync Engine (`SyncPlanner` / `SyncExecutor`) & `Spectre.Console` CLI
+- [ ] Implement `SyncPlanner` (topological flatten, HTML rendering, diff/patch preparation) and `SyncExecutor` (parent-first execution, `key -> TfsId` mapping, `System.LinkTypes.Hierarchy-Reverse`, `--dry-run`, branch failure isolation).
+- [ ] Implement CLI commands in `TfsSync.Cli`: `inspect`, `validate`, `render-html`, `plan`, `apply` with DI (`TypeRegistrar`/`TypeResolver`), env var + flag precedence, deterministic exit codes (`0`, `1`, `2`).
+- [ ] Add unit tests for `SyncPlanner`/`SyncExecutor` (3-level tree, update+child, branch failure isolation) and CLI tests in `TfsSync.Cli.Tests` against `examples/manifest.yaml`.
+- [ ] Verify format, Release build (0 warnings), and all offline tests.
+
+## Phase 6: Cross-OS Docker (Win/Lin), CI/CD, GitHub Releases & Docs `[ADR-REQUIRED]`
+- [ ] Write **ADR-0004** (packaging & container strategy: single-file/self-contained binaries for `win-x64`/`linux-x64`, `Dockerfile.linux` chiseled vs `Dockerfile.windows` nanoserver, GHCR & GitHub Release automation).
+- [ ] Create `Dockerfile.linux`, `Dockerfile.windows`, `.dockerignore`.
+- [ ] Create `.github/workflows/ci.yml` (matrix `ubuntu-latest` + `windows-latest`: format check, Release build, offline tests, Docker image build).
+- [ ] Create `.github/workflows/release.yml` (triggered on tag `v*.*.*`: build/test, publish `win-x64` `.zip` & `linux-x64` `.tar.gz`, SHA256SUMS, push Docker images to GHCR, create GitHub Release with release notes).
+- [ ] Add `LICENSE` (MIT) and comprehensive `README.md` (architecture, quickstart, CLI reference, YAML presets, Server vs Cloud config, Docker Win/Lin, release process).
+- [ ] Verify format, Release build (0 warnings), and all offline tests.
+
+## Phase 7: Live E2E Integration Tests (Azure DevOps Services Cloud Sandbox)
+- [ ] Implement opt-in integration tests in `tests/TfsSync.Integration.Tests` tagged `[Trait("Category", "Integration")]`:
+  - Auto-skip gracefully when `TFS_INTEGRATION_URL`, `TFS_INTEGRATION_PROJECT`, or `TFS_INTEGRATION_PAT` are missing.
+  - Test full lifecycle against free Azure DevOps Services using `api-version=6.0`: create Feature -> Task hierarchy with Markdown table/code, inspect both via API, verify HTML & `Hierarchy-Reverse` parent link, update Task title/tags, and clean up created items in `DisposeAsync()`.
+- [ ] Document sandbox setup (Agile process template, least-privilege PAT scope) in `README.md`.
+- [ ] Verify format, Release build (0 warnings), offline tests, and (if env vars are configured) live integration tests.

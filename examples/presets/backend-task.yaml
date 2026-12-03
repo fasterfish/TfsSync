@@ -1,0 +1,8 @@
+name: backend-task
+extends: base
+workItemType: Task
+fields:
+  Microsoft.VSTS.Common.Priority: 2
+tags:
+  - backend
+  - dotnet

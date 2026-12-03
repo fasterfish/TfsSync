@@ -1,0 +1,26 @@
+## .NET / IDE
+bin/
+obj/
+out/
+.vs/
+.idea/
+*.user
+*.suo
+*.DotSettings.user
+TestResults/
+artifacts/
+
+## Secrets & Local Env (NEVER COMMIT)
+.env
+.env.*
+!.env.example
+*.local.yaml
+*.local.yml
+
+## Overnight Runner Logs
+logs/
+*.log
+
+## OS
+.DS_Store
+Thumbs.db
