@@ -1,0 +1,70 @@
+using System.Collections.Frozen;
+
+namespace TfsSync.Core.Domain;
+
+/// <summary>
+/// Represents a work item declared in a manifest before preset resolution.
+/// </summary>
+public sealed record WorkItemNode
+{
+    /// <summary>
+    /// Gets the unique key that identifies the item within the manifest.
+    /// </summary>
+    public required string Key { get; init; }
+
+    /// <summary>
+    /// Gets the identifier of an existing work item to update; <see langword="null"/> creates a new item.
+    /// </summary>
+    public int? Id { get; init; }
+
+    /// <summary>
+    /// Gets the name of the preset applied to this item, if any.
+    /// </summary>
+    public string? Preset { get; init; }
+
+    /// <summary>
+    /// Gets the Azure DevOps work item type, for example <c>Feature</c> or <c>Task</c>.
+    /// </summary>
+    public string? WorkItemType { get; init; }
+
+    /// <summary>
+    /// Gets the work item title.
+    /// </summary>
+    public string? Title { get; init; }
+
+    /// <summary>
+    /// Gets the inline Markdown description.
+    /// </summary>
+    public string? DescriptionMarkdown { get; init; }
+
+    /// <summary>
+    /// Gets the path to a Markdown file that contains the description.
+    /// </summary>
+    public string? DescriptionFile { get; init; }
+
+    /// <summary>
+    /// Gets the field values declared for the item.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> Fields { get; init; } = FrozenDictionary<string, string>.Empty;
+
+    /// <summary>
+    /// Gets the tags declared for the item.
+    /// </summary>
+    public IReadOnlyList<string> Tags { get; init; } = [];
+
+    /// <summary>
+    /// Gets the child work items.
+    /// </summary>
+    public IReadOnlyList<WorkItemNode> Children { get; init; } = [];
+
+    /// <summary>
+    /// Gets a value indicating whether the item declares a description, either inline or from a file.
+    /// </summary>
+    public bool HasDescription => DescriptionMarkdown is not null || DescriptionFile is not null;
+
+    /// <summary>
+    /// Gets a value indicating whether the item declares both an inline description and a description file.
+    /// </summary>
+    public bool HasConflictingDescriptionSources =>
+        DescriptionMarkdown is not null && DescriptionFile is not null;
+}

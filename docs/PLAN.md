@@ -13,14 +13,14 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 - [x] Verify: `dotnet format --verify-no-changes`, `dotnet build TfsSync.slnx -c Release`, `dotnet test --solution TfsSync.slnx -c Release --filter "Category!=Integration"`.
 
 ## Phase 1: Architecture Tests & Core Domain
-- [ ] Implement `TfsSync.Architecture.Tests` (`NetArchTest.Rules`):
+- [x] Implement `TfsSync.Architecture.Tests` (`NetArchTest.Rules`):
   - `TfsSync.Core.Domain` does NOT depend on `Application`, `Infrastructure`, `Cli`, `YamlDotNet`, `Markdig`, `Spectre.Console`, `System.Net.Http`.
   - `TfsSync.Core.Application` does NOT depend on `Infrastructure` or `Cli`.
   - `TfsSync.Core` does NOT depend on `Cli` or `Spectre.Console`.
   - Interfaces start with `I`; CLI commands are `sealed` and end with `Command`; custom exceptions end with `Exception`.
-- [ ] Implement Domain models (`WorkItemNode`, `WorkItemSpec`, `ManifestDocument`, `PresetDocument`, `ResolvedWorkItem`, `WorkItemPatchOperation`, `ValidationIssue`, `Result<T>`).
-- [ ] Add unit tests covering domain invariants and boundary conditions.
-- [ ] Verify format, Release build (0 warnings), and all offline tests.
+- [x] Implement Domain models (`WorkItemNode`, `WorkItemSpec`, `ManifestDocument`, `PresetDocument`, `ResolvedWorkItem`, `WorkItemPatchOperation`, `ValidationIssue`, `Result<T>`).
+- [x] Add unit tests covering domain invariants and boundary conditions.
+- [x] Verify format, Release build (0 warnings), and all offline tests.
 
 ## Phase 2: Cascading YAML Presets & Manifest Validation `[ADR-REQUIRED]`
 - [ ] Write **ADR-0001** (preset inheritance, merge semantics for scalars/maps/tags, cycle detection, error reporting).
