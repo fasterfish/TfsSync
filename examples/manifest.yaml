@@ -1,0 +1,34 @@
+version: "1"
+presetsPaths:
+  - ./presets
+defaults:
+  project: TfsSyncSandbox
+  htmlProfile: inline-styled
+items:
+  - key: feat-yaml-sync
+    preset: base
+    type: Feature
+    title: "YAML-based Work Item Sync"
+    descriptionMarkdown: |
+      ## Goal
+      Automate work item decomposition for TFS / Azure DevOps via YAML presets.
+
+      | Module | Role |
+      | :--- | :--- |
+      | Core | Domain, Presets, Markdown, REST |
+      | CLI | Spectre.Console Commands |
+    tags:
+      - automation
+    children:
+      - key: task-preset-engine
+        preset: backend-task
+        title: "Implement cascading YAML preset resolver"
+        descriptionMarkdown: |
+          Support multi-level `extends`, cycle detection, and deterministic field merges.
+      - key: task-tfs-client
+        preset: backend-task
+        title: "Implement Server/Cloud compatible REST client"
+        fields:
+          Microsoft.VSTS.Common.Priority: 1
+        tags:
+          - rest-api

@@ -1,0 +1,7 @@
+name: base
+htmlProfile: inline-styled
+fields:
+  System.AreaPath: "TfsSyncSandbox"
+  System.IterationPath: "TfsSyncSandbox"
+tags:
+  - tfssync
