@@ -86,11 +86,11 @@ function Invoke-QualityGates([bool]$IncludeLive) {
     if ($LASTEXITCODE -ne 0) { $errors += "BUILD FAILED:`n$out"; return $errors }
 
     $filter = if ($IncludeLive) { "" } else { "Category!=Integration" }
-    Write-Log "Gate: dotnet test TfsSync.slnx -c Release --no-build (filter='$filter')"
+    Write-Log "Gate: dotnet test --solution TfsSync.slnx -c Release --no-build (filter='$filter')"
     if ($filter) {
-        $out = dotnet test TfsSync.slnx -c Release --no-build --filter $filter --verbosity minimal 2>&1 | Out-String
+        $out = dotnet test --solution TfsSync.slnx -c Release --no-build --filter $filter 2>&1 | Out-String
     } else {
-        $out = dotnet test TfsSync.slnx -c Release --no-build --verbosity minimal 2>&1 | Out-String
+        $out = dotnet test --solution TfsSync.slnx -c Release --no-build 2>&1 | Out-String
     }
     if ($LASTEXITCODE -ne 0) { $errors += "TEST FAILED:`n$out" }
 
@@ -130,7 +130,7 @@ Execute ONLY Phase $($phase.Id) from docs/PLAN.md.
 
     # Verify quality gates with bounded auto-fix retries
     $includeLive = ($RunLiveIntegrationTests.IsPresent -and $phase.Id -eq 7)
-    $gateErrors = Invoke-QualityGates -IncludeLive $includeLive
+    $gateErrors = @(Invoke-QualityGates -IncludeLive $includeLive)
     $attempt = 0
 
     while ($gateErrors.Count -gt 0 -and $attempt -lt $MaxFixRetries) {
@@ -149,10 +149,10 @@ Quality gate failed after Phase $($phase.Id). Fix the issues below without disab
 
 $compactError
 
-Run dotnet format, dotnet build TfsSync.slnx -c Release, and dotnet test TfsSync.slnx -c Release --filter "Category!=Integration" to confirm green.
+Run dotnet format, dotnet build TfsSync.slnx -c Release, and dotnet test --solution TfsSync.slnx -c Release --filter "Category!=Integration" to confirm green.
 "@
         Invoke-OpenCode -Prompt $fixPrompt | Out-Null
-        $gateErrors = Invoke-QualityGates -IncludeLive $includeLive
+        $gateErrors = @(Invoke-QualityGates -IncludeLive $includeLive)
     }
 
     if ($gateErrors.Count -gt 0) {

@@ -1,0 +1,15 @@
+<Solution>
+
+  <Folder Name="/src/">
+    <Project Path="src/TfsSync.Core/TfsSync.Core.csproj" />
+    <Project Path="src/TfsSync.Cli/TfsSync.Cli.csproj" />
+  </Folder>
+
+  <Folder Name="/tests/">
+    <Project Path="tests/TfsSync.Core.Tests/TfsSync.Core.Tests.csproj" />
+    <Project Path="tests/TfsSync.Cli.Tests/TfsSync.Cli.Tests.csproj" />
+    <Project Path="tests/TfsSync.Architecture.Tests/TfsSync.Architecture.Tests.csproj" />
+    <Project Path="tests/TfsSync.Integration.Tests/TfsSync.Integration.Tests.csproj" />
+  </Folder>
+
+</Solution>

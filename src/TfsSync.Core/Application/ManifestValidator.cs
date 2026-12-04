@@ -1,0 +1,366 @@
+namespace TfsSync.Core.Application;
+
+/// <summary>
+/// Validates manifest structure and resolves work items against their presets.
+/// </summary>
+public static class ManifestValidator
+{
+    private const int Visiting = 1;
+    private const int Visited = 2;
+
+    private static readonly FrozenDictionary<string, string> EmptyFields = FrozenDictionary<string, string>.Empty;
+
+    /// <summary>
+    /// Validates <paramref name="manifest"/> and resolves every work item using <paramref name="presets"/>.
+    /// </summary>
+    /// <param name="manifest">The manifest to validate.</param>
+    /// <param name="presets">The resolver that flattens preset inheritance.</param>
+    /// <returns>A report containing all issues and, when no errors occurred, the resolved items.</returns>
+    /// <exception cref="ArgumentNullException">
+    /// <paramref name="manifest"/> or <paramref name="presets"/> is <see langword="null"/>.
+    /// </exception>
+    public static ValidationReport Validate(ManifestDocument manifest, PresetResolver presets)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+        ArgumentNullException.ThrowIfNull(presets);
+
+        var issues = new List<ValidationIssue>();
+        if (!string.Equals(manifest.Version, "1", StringComparison.Ordinal))
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = ValidationSeverity.Warning,
+                Code = ValidationCodes.UnsupportedVersion,
+                Message = $"Manifest version '{manifest.Version}' is not the supported version '1'.",
+                Location = "version",
+            });
+        }
+
+        if (string.IsNullOrWhiteSpace(manifest.Defaults.Project))
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = ValidationSeverity.Warning,
+                Code = ValidationCodes.MissingProject,
+                Message = "The manifest does not declare defaults.project; the project must be supplied by the command.",
+                Location = "defaults.project",
+            });
+        }
+
+        if (manifest.Items.Count == 0)
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = ValidationSeverity.Warning,
+                Code = ValidationCodes.EmptyManifest,
+                Message = "The manifest does not declare any work items.",
+                Location = "items",
+            });
+        }
+
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var resolved = new List<ResolvedWorkItem>(manifest.Items.Count);
+        for (int index = 0; index < manifest.Items.Count; index++)
+        {
+            ResolvedWorkItem? item = ValidateItem(
+                manifest,
+                manifest.Items[index],
+                $"items[{index}]",
+                presets,
+                keys,
+                issues);
+            if (item is not null)
+            {
+                resolved.Add(item);
+            }
+        }
+
+        ValidateParents(manifest, issues);
+
+        bool hasErrors = issues.Exists(static issue => issue.Severity == ValidationSeverity.Error);
+        return new ValidationReport(issues, hasErrors ? [] : resolved);
+    }
+
+    private static ResolvedWorkItem? ValidateItem(
+        ManifestDocument manifest,
+        WorkItemNode node,
+        string path,
+        PresetResolver presets,
+        HashSet<string> keys,
+        List<ValidationIssue> issues)
+    {
+        if (string.IsNullOrWhiteSpace(node.Key))
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = ValidationSeverity.Error,
+                Code = ValidationCodes.MissingRequiredValue,
+                Message = "Every work item must declare a non-empty key.",
+                Location = path,
+            });
+            return null;
+        }
+
+        if (!keys.Add(node.Key))
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = ValidationSeverity.Error,
+                Code = ValidationCodes.DuplicateWorkItemKey,
+                Message = $"Work item key '{node.Key}' is declared more than once.",
+                Location = $"{path}.key",
+            });
+            return null;
+        }
+
+        PresetDocument? preset = null;
+        if (!string.IsNullOrWhiteSpace(node.Preset))
+        {
+            Result<PresetDocument> presetResult = presets.Resolve(node.Preset);
+            if (presetResult.IsSuccess)
+            {
+                preset = presetResult.Value;
+            }
+            else
+            {
+                foreach (ValidationIssue issue in presetResult.Issues)
+                {
+                    issues.Add(issue with { Location = $"{path}.preset" });
+                }
+            }
+        }
+
+        if (node.Id is <= 0)
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = ValidationSeverity.Error,
+                Code = ValidationCodes.MissingRequiredValue,
+                Message = $"Work item '{node.Key}' declares an invalid id '{node.Id}'.",
+                Location = $"{path}.id",
+            });
+        }
+
+        string? workItemType = node.WorkItemType ?? preset?.WorkItemType;
+        if (node.Id is null && string.IsNullOrWhiteSpace(workItemType))
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = ValidationSeverity.Error,
+                Code = ValidationCodes.MissingRequiredValue,
+                Message = $"Work item '{node.Key}' must declare a type or use a preset that declares one.",
+                Location = $"{path}.type",
+            });
+        }
+
+        if (node.Id is null && string.IsNullOrWhiteSpace(node.Title))
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = ValidationSeverity.Error,
+                Code = ValidationCodes.MissingRequiredValue,
+                Message = $"Work item '{node.Key}' must declare a title when it is created.",
+                Location = $"{path}.title",
+            });
+        }
+
+        string? descriptionFile = null;
+        if (!string.IsNullOrWhiteSpace(node.DescriptionFile))
+        {
+            descriptionFile = ResolveDescriptionFile(manifest, node.DescriptionFile);
+            if (!File.Exists(descriptionFile))
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.MissingDescriptionFile,
+                    Message = $"Description file '{node.DescriptionFile}' does not exist.",
+                    Location = $"{path}.descriptionFile",
+                });
+            }
+        }
+
+        if (node.HasConflictingDescriptionSources)
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = ValidationSeverity.Error,
+                Code = ValidationCodes.DescriptionConflict,
+                Message = $"Work item '{node.Key}' declares both descriptionMarkdown and descriptionFile; choose one.",
+                Location = path,
+            });
+        }
+
+        var fields = ValueMerger.MergeFields([preset?.Fields ?? EmptyFields, node.Fields]);
+        IReadOnlyList<string> tags = ValueMerger.MergeTags([preset?.Tags ?? [], node.Tags]);
+
+        var spec = new WorkItemSpec
+        {
+            WorkItemType = workItemType,
+            Title = node.Title,
+            DescriptionMarkdown = node.DescriptionMarkdown,
+            DescriptionFile = descriptionFile,
+            HtmlProfile = preset?.HtmlProfile ?? manifest.Defaults.HtmlProfile,
+            Fields = fields,
+            Tags = tags,
+        };
+
+        return new ResolvedWorkItem
+        {
+            Key = node.Key,
+            Project = manifest.Defaults.Project,
+            Id = node.Id,
+            Spec = spec,
+            ParentKey = Normalize(node.ParentKey),
+            ParentId = node.ParentId,
+        };
+    }
+
+    private static void ValidateParents(ManifestDocument manifest, List<ValidationIssue> issues)
+    {
+        var declared = new Dictionary<string, WorkItemNode>(StringComparer.OrdinalIgnoreCase);
+        for (int index = 0; index < manifest.Items.Count; index++)
+        {
+            WorkItemNode node = manifest.Items[index];
+            if (string.IsNullOrWhiteSpace(node.Key))
+            {
+                continue;
+            }
+
+            string path = $"items[{index}]";
+            string? parentKey = Normalize(node.ParentKey);
+
+            if (parentKey is not null && node.ParentId is not null)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.ParentConflict,
+                    Message = $"Work item '{node.Key}' declares both parent '{parentKey}' and parentId '{node.ParentId}'; choose one.",
+                    Location = path,
+                });
+            }
+
+            if (node.ParentId is <= 0)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.InvalidParentId,
+                    Message = $"Work item '{node.Key}' declares an invalid parentId '{node.ParentId}'; parentId must be a positive integer.",
+                    Location = $"{path}.parentId",
+                });
+            }
+
+            declared.TryAdd(node.Key, node);
+        }
+
+        foreach (WorkItemNode node in declared.Values)
+        {
+            if (node.ParentId is not null)
+            {
+                continue;
+            }
+
+            string? parentKey = Normalize(node.ParentKey);
+            if (parentKey is not null && !declared.ContainsKey(parentKey))
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.UnknownParent,
+                    Message = $"Work item '{node.Key}' references unknown parent key '{parentKey}'.",
+                    Location = $"{node.Key}.parent",
+                });
+            }
+        }
+
+        ValidateParentCycles(declared, issues);
+    }
+
+    private static void ValidateParentCycles(
+        Dictionary<string, WorkItemNode> declared,
+        List<ValidationIssue> issues)
+    {
+        var state = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var chain = new List<string>();
+
+        foreach (string key in declared.Keys)
+        {
+            Visit(key, declared, state, chain, issues);
+        }
+    }
+
+    private static void Visit(
+        string key,
+        Dictionary<string, WorkItemNode> declared,
+        Dictionary<string, int> state,
+        List<string> chain,
+        List<ValidationIssue> issues)
+    {
+        if (state.TryGetValue(key, out int status))
+        {
+            if (status == Visiting)
+            {
+                ReportCycle(key, chain, issues);
+            }
+
+            return;
+        }
+
+        state[key] = Visiting;
+        chain.Add(key);
+
+        string? parentKey = Normalize(declared[key].ParentKey);
+        if (parentKey is not null && declared[key].ParentId is null)
+        {
+            string canonicalParent = declared.TryGetValue(parentKey, out WorkItemNode? parent)
+                ? parent.Key
+                : parentKey;
+
+            if (string.Equals(canonicalParent, key, StringComparison.OrdinalIgnoreCase))
+            {
+                ReportCycle(key, chain, issues);
+            }
+            else if (declared.ContainsKey(canonicalParent))
+            {
+                Visit(canonicalParent, declared, state, chain, issues);
+            }
+        }
+
+        chain.RemoveAt(chain.Count - 1);
+        state[key] = Visited;
+    }
+
+    private static void ReportCycle(string repeatedKey, List<string> chain, List<ValidationIssue> issues)
+    {
+        int start = chain.FindIndex(item => string.Equals(item, repeatedKey, StringComparison.OrdinalIgnoreCase));
+        if (start < 0)
+        {
+            return;
+        }
+
+        var cycle = new List<string>(chain.Count - start + 1);
+        cycle.AddRange(chain.Skip(start));
+        cycle.Add(chain[start]);
+
+        issues.Add(new ValidationIssue
+        {
+            Severity = ValidationSeverity.Error,
+            Code = ValidationCodes.ParentCycle,
+            Message = $"Work item parent cycle detected: {string.Join(" -> ", cycle)}.",
+            Location = chain[start],
+        });
+    }
+
+    private static string? Normalize(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static string ResolveDescriptionFile(ManifestDocument manifest, string descriptionFile)
+    {
+        string baseDirectory = manifest.SourcePath is null
+            ? Directory.GetCurrentDirectory()
+            : Path.GetDirectoryName(manifest.SourcePath) ?? Directory.GetCurrentDirectory();
+        return Path.GetFullPath(Path.Combine(baseDirectory, descriptionFile));
+    }
+}

@@ -1,0 +1,374 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using TfsSync.Core.Application.Api;
+
+namespace TfsSync.Core.Infrastructure.Http;
+
+/// <summary>
+/// Default <see cref="ITfsClient"/> implementation using a direct <see cref="HttpClient"/>.
+/// </summary>
+public sealed class TfsHttpClient : ITfsClient, IDisposable
+{
+    private const string JsonPatchMediaType = "application/json-patch+json";
+    private const int MaxErrorBodyLength = 4096;
+    private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(30);
+
+    private readonly TfsClientOptions _options;
+    private readonly TimeProvider _timeProvider;
+    private readonly Uri _baseUrl;
+    private readonly HttpClient _httpClient;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="TfsHttpClient"/> class with the default handler wiring.
+    /// </summary>
+    /// <param name="options">The client options.</param>
+    /// <exception cref="ArgumentException"><paramref name="options"/> contains an invalid setting.</exception>
+    public TfsHttpClient(TfsClientOptions options)
+        : this(options, handler: null, TimeProvider.System, disposeHandler: true)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="TfsHttpClient"/> class with a custom message handler.
+    /// </summary>
+    /// <param name="options">The client options.</param>
+    /// <param name="handler">The handler that sends HTTP requests; it remains owned by the caller.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="handler"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="options"/> contains an invalid setting.</exception>
+    public TfsHttpClient(TfsClientOptions options, HttpMessageHandler handler)
+        : this(options, handler, TimeProvider.System, disposeHandler: false)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="TfsHttpClient"/> class with a custom message handler and time source.
+    /// </summary>
+    /// <param name="options">The client options.</param>
+    /// <param name="handler">The handler that sends HTTP requests; it remains owned by the caller.</param>
+    /// <param name="timeProvider">The time source used for retry backoff.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="handler"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="options"/> contains an invalid setting.</exception>
+    public TfsHttpClient(TfsClientOptions options, HttpMessageHandler handler, TimeProvider timeProvider)
+        : this(options, handler, timeProvider, disposeHandler: false)
+    {
+    }
+
+    private TfsHttpClient(
+        TfsClientOptions options,
+        HttpMessageHandler? handler,
+        TimeProvider timeProvider,
+        bool disposeHandler)
+    {
+        ValidateOptions(options);
+        ArgumentNullException.ThrowIfNull(timeProvider);
+
+        _options = options;
+        _timeProvider = timeProvider;
+        _baseUrl = options.BaseUrl;
+        _httpClient = handler is null
+            ? CreateDefaultHttpClient(options)
+            : new HttpClient(handler, disposeHandler) { Timeout = options.Timeout };
+
+        if (options.AuthMode == TfsAuthMode.Pat && options.PersonalAccessToken is { } token)
+        {
+            string credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes($":{token}"));
+            _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", credentials);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<TfsWorkItem> GetWorkItemAsync(int id, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(id);
+
+        Uri uri = BuildWorkItemUri(id, expandRelations: true);
+        using HttpResponseMessage response = await SendWithRetryAsync(HttpMethod.Get, uri, body: null, cancellationToken)
+            .ConfigureAwait(false);
+        return await ReadWorkItemAsync(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<TfsWorkItem> CreateWorkItemAsync(
+        string project,
+        string workItemType,
+        IReadOnlyList<WorkItemPatchOperation> operations,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(project);
+        ArgumentException.ThrowIfNullOrWhiteSpace(workItemType);
+        ArgumentNullException.ThrowIfNull(operations);
+
+        Uri uri = BuildCreateUri(project, workItemType);
+        string body = TfsJsonSerializer.SerializePatch(operations);
+        using HttpResponseMessage response = await SendWithRetryAsync(HttpMethod.Post, uri, body, cancellationToken)
+            .ConfigureAwait(false);
+        return await ReadWorkItemAsync(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<TfsWorkItem> UpdateWorkItemAsync(
+        int id,
+        IReadOnlyList<WorkItemPatchOperation> operations,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(id);
+        ArgumentNullException.ThrowIfNull(operations);
+
+        Uri uri = BuildWorkItemUri(id, expandRelations: false);
+        string body = TfsJsonSerializer.SerializePatch(operations);
+        using HttpResponseMessage response = await SendWithRetryAsync(HttpMethod.Patch, uri, body, cancellationToken)
+            .ConfigureAwait(false);
+        return await ReadWorkItemAsync(response, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task DeleteWorkItemAsync(int id, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(id);
+
+        Uri uri = BuildWorkItemUri(id, expandRelations: false);
+        using HttpResponseMessage response = await SendWithRetryAsync(HttpMethod.Delete, uri, body: null, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Releases the HTTP resources owned by the client.
+    /// </summary>
+    public void Dispose()
+    {
+        _httpClient.Dispose();
+        GC.SuppressFinalize(this);
+    }
+
+    internal static HttpClientHandler CreateDefaultHandler(TfsClientOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        bool useDefaultCredentials = options.AuthMode == TfsAuthMode.Ntlm;
+        return new HttpClientHandler
+        {
+            UseDefaultCredentials = useDefaultCredentials,
+            PreAuthenticate = useDefaultCredentials,
+            CheckCertificateRevocationList = options.CheckCertificateRevocationList,
+        };
+    }
+
+    [SuppressMessage(
+        "Reliability",
+        "CA2000:Dispose objects before losing scope",
+        Justification = "Ownership of the handler is transferred to HttpClient with disposeHandler: true.")]
+    private static HttpClient CreateDefaultHttpClient(TfsClientOptions options)
+    {
+        HttpClientHandler handler = CreateDefaultHandler(options);
+        return new HttpClient(handler, disposeHandler: true)
+        {
+            Timeout = options.Timeout,
+        };
+    }
+
+    private static HttpRequestMessage CreateRequest(HttpMethod method, Uri uri, string? body)
+    {
+        var request = new HttpRequestMessage(method, uri);
+        if (body is not null)
+        {
+            request.Content = new StringContent(body, Encoding.UTF8, JsonPatchMediaType);
+        }
+
+        return request;
+    }
+
+    private static bool IsTransient(HttpMethod method, HttpStatusCode statusCode)
+    {
+        // A POST that creates a work item is not idempotent: retrying after an ambiguous server
+        // failure could create duplicates. Only retry when the server explicitly throttles or
+        // signals temporary unavailability.
+        if (method == HttpMethod.Post)
+        {
+            return statusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable;
+        }
+
+        return statusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests
+            || (int)statusCode >= 500;
+    }
+
+    private static string? Truncate(string body)
+    {
+        if (body.Length == 0)
+        {
+            return null;
+        }
+
+        return body.Length <= MaxErrorBodyLength ? body : body[..MaxErrorBodyLength];
+    }
+
+    private static string? TryReadErrorMessage(string body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return null;
+        }
+
+        try
+        {
+            TfsErrorResponse? error = JsonSerializer.Deserialize(body, TfsJsonContext.Default.TfsErrorResponse);
+            return string.IsNullOrWhiteSpace(error?.Message) ? null : error.Message;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static void ValidateOptions(TfsClientOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+
+        if (!options.BaseUrl.IsAbsoluteUri
+            || (options.BaseUrl.Scheme != Uri.UriSchemeHttp && options.BaseUrl.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new ArgumentException("BaseUrl must be an absolute HTTP or HTTPS URL.", nameof(options));
+        }
+
+        if (string.IsNullOrWhiteSpace(options.ApiVersion))
+        {
+            throw new ArgumentException("ApiVersion must not be blank.", nameof(options));
+        }
+
+        if (!Enum.IsDefined(options.AuthMode))
+        {
+            throw new ArgumentException("AuthMode is not a defined value.", nameof(options));
+        }
+
+        if (options.AuthMode == TfsAuthMode.Pat && string.IsNullOrWhiteSpace(options.PersonalAccessToken))
+        {
+            throw new ArgumentException("PersonalAccessToken is required when AuthMode is Pat.", nameof(options));
+        }
+
+        if (options.Timeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentException("Timeout must be positive.", nameof(options));
+        }
+
+        if (options.MaxRetries < 0)
+        {
+            throw new ArgumentException("MaxRetries must not be negative.", nameof(options));
+        }
+
+        if (options.RetryBaseDelay < TimeSpan.Zero)
+        {
+            throw new ArgumentException("RetryBaseDelay must not be negative.", nameof(options));
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendWithRetryAsync(
+        HttpMethod method,
+        Uri uri,
+        string? body,
+        CancellationToken cancellationToken)
+    {
+        int attempt = 0;
+        while (true)
+        {
+            using HttpRequestMessage request = CreateRequest(method, uri, body);
+            HttpResponseMessage response = await _httpClient
+                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                .ConfigureAwait(false);
+
+            if (response.IsSuccessStatusCode)
+            {
+                return response;
+            }
+
+            TimeSpan delay;
+            try
+            {
+                if (attempt >= _options.MaxRetries || !IsTransient(method, response.StatusCode))
+                {
+                    throw await CreateApiExceptionAsync(response, uri, cancellationToken).ConfigureAwait(false);
+                }
+
+                delay = GetRetryDelay(response, attempt);
+            }
+            finally
+            {
+                response.Dispose();
+            }
+
+            await Task.Delay(delay, _timeProvider, cancellationToken).ConfigureAwait(false);
+            attempt++;
+        }
+    }
+
+    private static async Task<TfsWorkItem> ReadWorkItemAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        TfsWorkItemResponse? payload = await response.Content
+            .ReadFromJsonAsync(TfsJsonContext.Default.TfsWorkItemResponse, cancellationToken)
+            .ConfigureAwait(false);
+
+        return payload is null
+            ? throw new TfsApiException("The TFS server returned an empty work item payload.", response.StatusCode, responseBody: null)
+            : TfsWorkItemMapper.Map(payload);
+    }
+
+    private static async Task<TfsApiException> CreateApiExceptionAsync(
+        HttpResponseMessage response,
+        Uri requestUri,
+        CancellationToken cancellationToken)
+    {
+        string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        string? detail = TryReadErrorMessage(body);
+        string reason = response.ReasonPhrase ?? "Unknown";
+
+        string message = detail is null
+            ? $"TFS request to '{requestUri}' failed with HTTP {(int)response.StatusCode} ({reason})."
+            : $"TFS request to '{requestUri}' failed with HTTP {(int)response.StatusCode} ({reason}): {detail}";
+
+        return new TfsApiException(message, response.StatusCode, Truncate(body));
+    }
+
+    private TimeSpan GetRetryDelay(HttpResponseMessage response, int attempt)
+    {
+        RetryConditionHeaderValue? retryAfter = response.Headers.RetryAfter;
+        if (retryAfter?.Delta is { } delta)
+        {
+            return ClampDelay(delta);
+        }
+
+        if (retryAfter?.Date is { } date)
+        {
+            return ClampDelay(date - _timeProvider.GetUtcNow());
+        }
+
+        long multiplier = 1L << Math.Min(attempt, 5);
+        return ClampDelay(TimeSpan.FromTicks(_options.RetryBaseDelay.Ticks * multiplier));
+    }
+
+    private static TimeSpan ClampDelay(TimeSpan delay)
+    {
+        if (delay <= TimeSpan.Zero)
+        {
+            return TimeSpan.Zero;
+        }
+
+        return delay > MaxRetryDelay ? MaxRetryDelay : delay;
+    }
+
+    private Uri BuildWorkItemUri(int id, bool expandRelations)
+    {
+        string expand = expandRelations ? "$expand=relations&" : string.Empty;
+        return new Uri(
+            _baseUrl,
+            $"_apis/wit/workitems/{id}?{expand}api-version={Uri.EscapeDataString(_options.ApiVersion)}");
+    }
+
+    private Uri BuildCreateUri(string project, string workItemType) =>
+        new(
+            _baseUrl,
+            $"{Uri.EscapeDataString(project)}/_apis/wit/workitems/${Uri.EscapeDataString(workItemType)}"
+            + $"?api-version={Uri.EscapeDataString(_options.ApiVersion)}");
+}

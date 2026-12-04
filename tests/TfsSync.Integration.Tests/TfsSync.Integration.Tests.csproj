@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>TfsSync.Integration.Tests</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TfsSync.Core\TfsSync.Core.csproj" />
+    <ProjectReference Include="..\..\src\TfsSync.Cli\TfsSync.Cli.csproj" />
+  </ItemGroup>
+
+</Project>

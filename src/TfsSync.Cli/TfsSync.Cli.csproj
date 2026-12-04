@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>tfssync</AssemblyName>
+    <RootNamespace>TfsSync.Cli</RootNamespace>
+    <!-- Release archives must contain only the standalone executable, not referenced XML docs. -->
+    <AllowedReferenceRelatedFileExtensions Condition="'$(PublishDocumentationFile)' == 'false'">.pdb</AllowedReferenceRelatedFileExtensions>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Spectre.Console" />
+    <PackageReference Include="Spectre.Console.Cli" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TfsSync.Cli.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TfsSync.Core\TfsSync.Core.csproj" />
+  </ItemGroup>
+
+</Project>

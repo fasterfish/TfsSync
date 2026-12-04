@@ -1,0 +1,29 @@
+# Version control & tooling
+.git
+.github
+.vs
+.idea
+.vscode
+.opencode
+scripts
+logs
+
+# Build output
+**/bin
+**/obj
+out
+artifacts
+TestResults
+
+# Tests, docs and examples are not needed to build the CLI image
+tests
+docs
+examples
+*.md
+
+# Secrets and local configuration
+.env
+.env.*
+*.local.yaml
+*.local.yml
+*.log
