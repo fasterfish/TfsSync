@@ -1,6 +1,5 @@
 using Markdig;
 using TfsSync.Core.Application.Html;
-using TfsSync.Core.Domain;
 
 namespace TfsSync.Core.Infrastructure.Markdown;
 

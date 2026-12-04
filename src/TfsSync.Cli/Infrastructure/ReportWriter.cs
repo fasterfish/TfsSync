@@ -1,7 +1,5 @@
 using System.Globalization;
-using Spectre.Console;
 using TfsSync.Core.Application.Sync;
-using TfsSync.Core.Domain;
 
 namespace TfsSync.Cli.Infrastructure;
 

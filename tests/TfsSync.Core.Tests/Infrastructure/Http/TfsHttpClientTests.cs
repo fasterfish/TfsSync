@@ -249,6 +249,59 @@ public sealed class TfsHttpClientTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CreateDefaultHandler_MapsCertificateRevocationListOption(bool checkRevocation)
+    {
+        TfsClientOptions options = CreateOptions() with { CheckCertificateRevocationList = checkRevocation };
+
+        using HttpClientHandler handler = TfsHttpClient.CreateDefaultHandler(options);
+
+        handler.CheckCertificateRevocationList.ShouldBe(checkRevocation);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.RequestTimeout)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.BadGateway)]
+    [InlineData(HttpStatusCode.GatewayTimeout)]
+    public async Task CreateWorkItemAsync_WithAmbiguousTransientStatus_DoesNotRetryPost(HttpStatusCode statusCode)
+    {
+        using var handler = new MockHttpMessageHandler()
+            .EnqueueStatus(statusCode)
+            .EnqueueJson(HttpStatusCode.OK, WorkItemJson);
+        using var client = new TfsHttpClient(CreateOptions(maxRetries: 2), handler);
+        WorkItemPatchOperation[] operations = [WorkItemPatchOperation.AddField(WorkItemFields.Title, "Hello")];
+
+        TfsApiException exception = await Should.ThrowAsync<TfsApiException>(
+            () => client.CreateWorkItemAsync("My Project", "Task", operations, TestContext.Current.CancellationToken));
+
+        exception.StatusCode.ShouldBe(statusCode);
+        handler.Requests.ShouldHaveSingleItem();
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task CreateWorkItemAsync_WithExplicitRetrySignal_RetriesPost(HttpStatusCode statusCode)
+    {
+        using var handler = new MockHttpMessageHandler()
+            .EnqueueStatus(statusCode)
+            .EnqueueJson(HttpStatusCode.OK, WorkItemJson);
+        using var client = new TfsHttpClient(CreateOptions(maxRetries: 2), handler);
+        WorkItemPatchOperation[] operations = [WorkItemPatchOperation.AddField(WorkItemFields.Title, "Hello")];
+
+        TfsWorkItem created = await client.CreateWorkItemAsync(
+            "My Project",
+            "Task",
+            operations,
+            TestContext.Current.CancellationToken);
+
+        created.Id.ShouldBe(42);
+        handler.Requests.Count.ShouldBe(2);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(-1)]
     public async Task GetWorkItemAsync_WithNonPositiveId_ThrowsArgumentOutOfRangeException(int id)

@@ -1,6 +1,3 @@
-using System.Collections.Frozen;
-using TfsSync.Core.Domain;
-
 namespace TfsSync.Core.Application.Api;
 
 /// <summary>
@@ -24,17 +21,21 @@ public static class WorkItemPatchBuilder
     /// <returns>An ordered list of <c>add</c> operations.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="spec"/> is <see langword="null"/>.</exception>
     public static IReadOnlyList<WorkItemPatchOperation> BuildCreate(WorkItemSpec spec, string? descriptionHtml) =>
-        Build(spec, descriptionHtml, PatchOperationKind.Add);
+        Build(spec, descriptionHtml);
 
     /// <summary>
     /// Builds the operations that update an existing work item.
     /// </summary>
     /// <param name="spec">The resolved work item settings.</param>
     /// <param name="descriptionHtml">The canonicalized HTML description, or <see langword="null"/> to omit it.</param>
-    /// <returns>An ordered list of <c>replace</c> operations.</returns>
+    /// <returns>An ordered list of upsert <c>add</c> operations.</returns>
+    /// <remarks>
+    /// TFS treats <c>add</c> as an upsert: it overwrites existing fields and creates unset ones, whereas
+    /// <c>replace</c> fails with HTTP 400 when the field has no value yet.
+    /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="spec"/> is <see langword="null"/>.</exception>
     public static IReadOnlyList<WorkItemPatchOperation> BuildUpdate(WorkItemSpec spec, string? descriptionHtml) =>
-        Build(spec, descriptionHtml, PatchOperationKind.Replace);
+        Build(spec, descriptionHtml);
 
     /// <summary>
     /// Builds the operation that links a child work item to its parent.
@@ -60,10 +61,7 @@ public static class WorkItemPatchBuilder
         });
     }
 
-    private static List<WorkItemPatchOperation> Build(
-        WorkItemSpec spec,
-        string? descriptionHtml,
-        PatchOperationKind fieldKind)
+    private static List<WorkItemPatchOperation> Build(WorkItemSpec spec, string? descriptionHtml)
     {
         ArgumentNullException.ThrowIfNull(spec);
 
@@ -71,38 +69,30 @@ public static class WorkItemPatchBuilder
 
         if (!string.IsNullOrWhiteSpace(spec.Title))
         {
-            operations.Add(CreateFieldOperation(fieldKind, WorkItemFields.Title, spec.Title));
+            operations.Add(WorkItemPatchOperation.AddField(WorkItemFields.Title, spec.Title));
         }
 
         if (descriptionHtml is not null)
         {
-            operations.Add(CreateFieldOperation(fieldKind, WorkItemFields.Description, descriptionHtml));
+            operations.Add(WorkItemPatchOperation.AddField(WorkItemFields.Description, descriptionHtml));
         }
 
         string? tags = JoinTags(spec.Tags);
         if (tags is not null)
         {
-            operations.Add(CreateFieldOperation(fieldKind, WorkItemFields.Tags, tags));
+            operations.Add(WorkItemPatchOperation.AddField(WorkItemFields.Tags, tags));
         }
 
         foreach ((string field, string value) in spec.Fields.OrderBy(static pair => pair.Key, StringComparer.Ordinal))
         {
             if (!ReservedFields.Contains(field))
             {
-                operations.Add(CreateFieldOperation(fieldKind, field, value));
+                operations.Add(WorkItemPatchOperation.AddField(field, value));
             }
         }
 
         return operations;
     }
-
-    private static WorkItemPatchOperation CreateFieldOperation(
-        PatchOperationKind fieldKind,
-        string field,
-        string value) =>
-        fieldKind == PatchOperationKind.Add
-            ? WorkItemPatchOperation.AddField(field, value)
-            : WorkItemPatchOperation.ReplaceField(field, value);
 
     private static string? JoinTags(IReadOnlyList<string> tags)
     {

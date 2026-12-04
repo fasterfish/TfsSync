@@ -1,5 +1,4 @@
 using TfsSync.Core.Application;
-using TfsSync.Core.Domain;
 using YamlDotNet.Core;
 using YamlDotNet.Serialization;
 

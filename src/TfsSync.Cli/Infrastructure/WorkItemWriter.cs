@@ -1,6 +1,3 @@
-using Spectre.Console;
-using TfsSync.Core.Domain;
-
 namespace TfsSync.Cli.Infrastructure;
 
 /// <summary>

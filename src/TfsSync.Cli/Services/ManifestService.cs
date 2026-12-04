@@ -1,5 +1,4 @@
 using TfsSync.Core.Application;
-using TfsSync.Core.Domain;
 using TfsSync.Core.Infrastructure.Yaml;
 
 namespace TfsSync.Cli.Services;

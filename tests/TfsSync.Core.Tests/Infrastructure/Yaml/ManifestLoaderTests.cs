@@ -1,3 +1,4 @@
+using TfsSync.Core.Application;
 using TfsSync.Core.Domain;
 using TfsSync.Core.Infrastructure.Yaml;
 using TfsSync.Core.Tests.TestSupport;
@@ -83,17 +84,60 @@ public sealed class ManifestLoaderTests
     }
 
     [Fact]
-    public void Parse_NoPresetPaths_DefaultsToPresetsSubdirectory()
+    public void Parse_NoPresetPaths_DefaultsToPresetsSubdirectoryWhenItExists()
     {
         const string yaml = """
             version: "1"
             items: []
             """;
+        using var directory = new TemporaryDirectory();
+        string presetsDirectory = Path.Combine(directory.Path, "presets");
+        Directory.CreateDirectory(presetsDirectory);
 
-        Result<ManifestDocument> result = Loader.Parse(yaml, SourcePath);
+        Result<ManifestDocument> result = Loader.Parse(yaml, Path.Combine(directory.Path, "manifest.yaml"));
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.PresetPaths.ShouldBe([Path.Combine(SourceDirectory, "presets")], ignoreOrder: false);
+        result.Value.PresetPaths.ShouldBe([presetsDirectory], ignoreOrder: false);
+    }
+
+    [Fact]
+    public void Parse_NoPresetPathsAndMissingPresetsDirectory_LeavesPresetPathsEmpty()
+    {
+        const string yaml = """
+            version: "1"
+            items: []
+            """;
+        using var directory = new TemporaryDirectory();
+
+        Result<ManifestDocument> result = Loader.Parse(yaml, Path.Combine(directory.Path, "manifest.yaml"));
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.PresetPaths.ShouldBeEmpty();
+
+        Result<PresetCatalog> presets = new PresetLoader().LoadDirectories(result.Value.PresetPaths);
+        presets.IsSuccess.ShouldBeTrue();
+        presets.Value.Count.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Parse_ExplicitMissingPresetPath_KeepsPathForMissingDirectoryValidation()
+    {
+        const string yaml = """
+            version: "1"
+            presetsPaths: [./missing]
+            items: []
+            """;
+        using var directory = new TemporaryDirectory();
+
+        Result<ManifestDocument> result = Loader.Parse(yaml, Path.Combine(directory.Path, "manifest.yaml"));
+
+        result.IsSuccess.ShouldBeTrue();
+        string missingDirectory = Path.Combine(directory.Path, "missing");
+        result.Value.PresetPaths.ShouldBe([missingDirectory], ignoreOrder: false);
+
+        Result<PresetCatalog> presets = new PresetLoader().LoadDirectories(result.Value.PresetPaths);
+        presets.IsFailure.ShouldBeTrue();
+        presets.Issues.ShouldContain(issue => issue.Code == ValidationCodes.MissingPresetDirectory);
     }
 
     [Fact]

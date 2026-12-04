@@ -1,15 +1,20 @@
 using System.Collections;
-using System.Collections.Frozen;
 using System.Globalization;
-using TfsSync.Core.Domain;
 using YamlDotNet.Core;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 
 namespace TfsSync.Core.Infrastructure.Yaml;
 
+/// <summary>
+/// Shared YAML parsing and normalization helpers used by the manifest and preset loaders.
+/// </summary>
 internal static class YamlDocumentSupport
 {
+    /// <summary>
+    /// Creates the deserializer used for manifest and preset documents.
+    /// </summary>
+    /// <returns>A deserializer with camel-case names and duplicate-key detection.</returns>
     public static IDeserializer CreateDeserializer()
     {
         return new DeserializerBuilder()
@@ -18,6 +23,12 @@ internal static class YamlDocumentSupport
             .Build();
     }
 
+    /// <summary>
+    /// Creates the validation issue reported for an unparsable YAML document.
+    /// </summary>
+    /// <param name="sourcePath">The source path, or <see langword="null"/> for in-memory YAML.</param>
+    /// <param name="exception">The YamlDotNet parse failure.</param>
+    /// <returns>An error issue with code <see cref="ValidationCodes.InvalidYaml"/>.</returns>
     public static ValidationIssue CreateParseIssue(string? sourcePath, YamlException exception)
     {
         return new ValidationIssue
@@ -29,6 +40,13 @@ internal static class YamlDocumentSupport
         };
     }
 
+    /// <summary>
+    /// Creates a schema validation error issue.
+    /// </summary>
+    /// <param name="code">The stable validation code.</param>
+    /// <param name="message">The human-readable failure description.</param>
+    /// <param name="location">The YAML location that caused the issue.</param>
+    /// <returns>An error issue carrying the supplied values.</returns>
     public static ValidationIssue CreateSchemaIssue(string code, string message, string? location)
     {
         return new ValidationIssue
@@ -40,21 +58,43 @@ internal static class YamlDocumentSupport
         };
     }
 
+    /// <summary>
+    /// Trims optional text and maps blank input to <see langword="null"/>.
+    /// </summary>
+    /// <param name="value">The raw value.</param>
+    /// <returns>The trimmed value, or <see langword="null"/> when it is blank.</returns>
     public static string? NormalizeOptionalText(string? value)
     {
         return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }
 
+    /// <summary>
+    /// Keeps description text verbatim (including indentation) but maps blank input to <see langword="null"/>.
+    /// </summary>
+    /// <param name="value">The raw description.</param>
+    /// <returns>The original text, or <see langword="null"/> when it is blank.</returns>
     public static string? NormalizeDescription(string? value)
     {
         return string.IsNullOrWhiteSpace(value) ? null : value;
     }
 
+    /// <summary>
+    /// Combines a source path with a document-relative location for validation messages.
+    /// </summary>
+    /// <param name="sourcePath">The source path, or <see langword="null"/>.</param>
+    /// <param name="path">The document-relative location.</param>
+    /// <returns>The combined location.</returns>
     public static string CombineLocation(string? sourcePath, string path)
     {
         return sourcePath is null ? path : $"{sourcePath}:{path}";
     }
 
+    /// <summary>
+    /// Converts a YAML scalar to its invariant string form.
+    /// </summary>
+    /// <param name="value">The raw scalar value.</param>
+    /// <param name="text">The converted text when the method succeeds.</param>
+    /// <returns><see langword="true"/> for scalar values; otherwise <see langword="false"/>.</returns>
     public static bool TryConvertScalar(object? value, out string text)
     {
         switch (value)
@@ -77,6 +117,14 @@ internal static class YamlDocumentSupport
         }
     }
 
+    /// <summary>
+    /// Normalizes the <c>extends</c> value into a de-duplicated list of preset names.
+    /// </summary>
+    /// <param name="raw">The raw YAML value (scalar or sequence).</param>
+    /// <param name="location">The issue location for schema errors.</param>
+    /// <param name="issues">The issue list that receives schema errors.</param>
+    /// <param name="extends">The normalized preset names when the method succeeds.</param>
+    /// <returns><see langword="true"/> when the value is valid; otherwise <see langword="false"/>.</returns>
     public static bool TryNormalizeExtends(
         object? raw,
         string location,
@@ -129,6 +177,14 @@ internal static class YamlDocumentSupport
         return true;
     }
 
+    /// <summary>
+    /// Normalizes a <c>tags</c> value into a trimmed, case-insensitively de-duplicated list.
+    /// </summary>
+    /// <param name="raw">The raw YAML value (scalar or sequence).</param>
+    /// <param name="location">The issue location for schema errors.</param>
+    /// <param name="issues">The issue list that receives schema errors.</param>
+    /// <param name="tags">The normalized tags when the method succeeds.</param>
+    /// <returns><see langword="true"/> when the value is valid; otherwise <see langword="false"/>.</returns>
     public static bool TryNormalizeTags(
         object? raw,
         string location,
@@ -181,6 +237,14 @@ internal static class YamlDocumentSupport
         return true;
     }
 
+    /// <summary>
+    /// Builds the immutable field dictionary from raw YAML field values.
+    /// </summary>
+    /// <param name="raw">The raw field mapping, or <see langword="null"/>.</param>
+    /// <param name="location">The issue location for schema errors.</param>
+    /// <param name="issues">The issue list that receives schema errors.</param>
+    /// <param name="fields">The normalized fields when the method succeeds.</param>
+    /// <returns><see langword="true"/> when every field has a valid scalar value; otherwise <see langword="false"/>.</returns>
     public static bool TryBuildFields(
         Dictionary<string, object?>? raw,
         string location,
@@ -221,6 +285,12 @@ internal static class YamlDocumentSupport
         return true;
     }
 
+    /// <summary>
+    /// Formats a YAML line number with its optional source path.
+    /// </summary>
+    /// <param name="sourcePath">The source path, or <see langword="null"/>.</param>
+    /// <param name="line">The one-based line number.</param>
+    /// <returns>The formatted location.</returns>
     public static string FormatLocation(string? sourcePath, long line)
     {
         return string.IsNullOrEmpty(sourcePath) ? $"line {line}" : $"{sourcePath}:{line}";

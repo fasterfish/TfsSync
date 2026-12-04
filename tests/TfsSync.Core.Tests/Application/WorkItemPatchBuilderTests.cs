@@ -39,13 +39,33 @@ public sealed class WorkItemPatchBuilderTests
     }
 
     [Fact]
-    public void BuildUpdate_UsesReplaceOperations()
+    public void BuildUpdate_UsesUpsertAddOperations()
     {
         var spec = new WorkItemSpec { Title = "Updated" };
 
         IReadOnlyList<WorkItemPatchOperation> operations = WorkItemPatchBuilder.BuildUpdate(spec, null);
 
-        operations.ShouldHaveSingleItem().Kind.ShouldBe(PatchOperationKind.Replace);
+        WorkItemPatchOperation operation = operations.ShouldHaveSingleItem();
+        operation.Kind.ShouldBe(PatchOperationKind.Add);
+        operation.Path.ShouldBe("/fields/System.Title");
+        operation.Value.ShouldBe("Updated");
+    }
+
+    [Fact]
+    public void BuildUpdate_WithUnsetField_EmitsAddSoTfsUpsertsTheValue()
+    {
+        var spec = new WorkItemSpec
+        {
+            Title = "Updated",
+            Fields = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["Microsoft.VSTS.Common.Priority"] = "2",
+            },
+        };
+
+        IReadOnlyList<WorkItemPatchOperation> operations = WorkItemPatchBuilder.BuildUpdate(spec, "<p>Body</p>");
+
+        operations.ShouldAllBe(static operation => operation.Kind == PatchOperationKind.Add);
     }
 
     [Fact]

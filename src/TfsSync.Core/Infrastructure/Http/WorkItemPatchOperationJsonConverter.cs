@@ -1,6 +1,5 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using TfsSync.Core.Domain;
 
 namespace TfsSync.Core.Infrastructure.Http;
 
@@ -9,9 +8,23 @@ namespace TfsSync.Core.Infrastructure.Http;
 /// </summary>
 internal sealed class WorkItemPatchOperationJsonConverter : JsonConverter<WorkItemPatchOperation>
 {
+    /// <summary>
+    /// Rejects deserialization; patch operations are produced by the planner and written to TFS only.
+    /// </summary>
+    /// <param name="reader">The JSON reader.</param>
+    /// <param name="typeToConvert">The target type.</param>
+    /// <param name="options">The serializer options.</param>
+    /// <returns>This method never returns.</returns>
+    /// <exception cref="NotSupportedException">Always thrown.</exception>
     public override WorkItemPatchOperation Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
         throw new NotSupportedException("Work item patch operations are write-only.");
 
+    /// <summary>
+    /// Writes a patch operation using the <c>op</c>, <c>path</c>, and <c>value</c> shape expected by TFS.
+    /// </summary>
+    /// <param name="writer">The JSON writer.</param>
+    /// <param name="value">The operation to write.</param>
+    /// <param name="options">The serializer options.</param>
     public override void Write(Utf8JsonWriter writer, WorkItemPatchOperation value, JsonSerializerOptions options)
     {
         ArgumentNullException.ThrowIfNull(writer);

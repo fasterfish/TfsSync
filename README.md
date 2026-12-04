@@ -52,6 +52,17 @@ Data flows in one direction: `YAML → PresetResolver → ManifestValidator → 
 SyncExecutor → ITfsClient`. Markdown descriptions are canonicalized once, during planning,
 so `plan` and `apply` always agree on the exact HTML that will be written.
 
+## Distribution
+
+Standalone, self-contained single-file binaries are the **primary distribution**. Download
+`tfssync-v<version>-win-x64.zip` or `tfssync-v<version>-linux-x64.tar.gz`, extract it, and run the
+single `tfssync.exe` / `tfssync` file. No Docker and no preinstalled .NET runtime are required:
+`IncludeNativeLibrariesForSelfExtract=true` bundles the native runtime libraries and
+`PublishDocumentationFile=false` keeps XML documentation out of the archive.
+
+The Linux and Windows container images are a secondary option for teams that already run
+containerized agents.
+
 ## Quick start
 
 ```bash
@@ -230,9 +241,11 @@ docker run --rm -v "${PWD}\examples:C:\work" -e TFS_URL -e TFS_PAT `
   tfssync:local-windows validate C:\work\manifest.yaml
 ```
 
-Windows containers require a Windows host in Windows-containers mode; Linux images require a
-Linux/Windows Docker Desktop Linux engine. Published images use the tags
-`:latest` / `:<version>` (Linux) and `:latest-windows` / `:<version>-windows` (Windows).
+Windows containers require a Windows host in Windows-containers mode; `Dockerfile.windows`
+targets `ltsc2022`, so build it on a Windows Server 2022 host (CI uses `windows-2022` because
+`windows-latest` is Windows Server 2025). Linux images require a Linux/Windows Docker Desktop
+Linux engine. Published images use the tags `:latest` / `:<version>` (Linux) and
+`:latest-windows` / `:<version>-windows` (Windows).
 
 ## Development
 
@@ -257,12 +270,14 @@ Architecture decisions live in `docs/adr/`; the roadmap and current status live 
 ## CI & releases
 
 - `.github/workflows/ci.yml` runs on `push` (`main`, `auto/**`) and pull requests with an
-  `ubuntu-latest` + `windows-latest` matrix: restore, format verification, Release build,
-  offline tests, and a native Docker image build.
+  `ubuntu-latest` + `windows-2022` matrix: restore, format verification, Release build,
+  offline tests, and a native Docker image build. A separate `publish-smoke` job publishes the
+  `linux-x64` and `win-x64` single-file executables, asserts each output is exactly one file, and
+  runs `--help` plus `validate examples/manifest.yaml` against the standalone binary.
 - `.github/workflows/release.yml` runs on tags matching `v*.*.*` after validating SemVer:
   - verifies format/build/tests on both OSes;
-  - publishes self-contained single-file binaries as
-    `tfssync-v<version>-win-x64.zip` and `tfssync-v<version>-linux-x64.tar.gz`;
+  - publishes one self-contained single-file executable per RID (no sidecar DLL or XML files),
+    archived as `tfssync-v<version>-win-x64.zip` and `tfssync-v<version>-linux-x64.tar.gz`;
   - builds and pushes the Linux and Windows images to GHCR
     (`ghcr.io/<owner>/<repo>`), signing in with `GITHUB_TOKEN`;
   - creates a GitHub Release with generated notes, both archives, and `SHA256SUMS.txt`.

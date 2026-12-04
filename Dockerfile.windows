@@ -17,6 +17,7 @@ RUN dotnet publish src\TfsSync.Cli\TfsSync.Cli.csproj `
     --configuration Release `
     --output C:\app\publish `
     --no-restore `
+    -p:UseAppHost=false `
     -p:DebugType=None `
     -p:DebugSymbols=false
 
@@ -27,4 +28,4 @@ ENV DOTNET_EnableDiagnostics=0
 WORKDIR C:\app
 COPY --from=build C:\app\publish .
 
-ENTRYPOINT ["tfssync.exe"]
+ENTRYPOINT ["dotnet", "tfssync.dll"]

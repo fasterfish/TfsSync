@@ -5,7 +5,6 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using TfsSync.Core.Application.Api;
-using TfsSync.Core.Domain;
 
 namespace TfsSync.Core.Infrastructure.Http;
 
@@ -153,6 +152,7 @@ public sealed class TfsHttpClient : ITfsClient, IDisposable
         {
             UseDefaultCredentials = useDefaultCredentials,
             PreAuthenticate = useDefaultCredentials,
+            CheckCertificateRevocationList = options.CheckCertificateRevocationList,
         };
     }
 
@@ -162,14 +162,7 @@ public sealed class TfsHttpClient : ITfsClient, IDisposable
         Justification = "Ownership of the handler is transferred to HttpClient with disposeHandler: true.")]
     private static HttpClient CreateDefaultHttpClient(TfsClientOptions options)
     {
-        bool useDefaultCredentials = options.AuthMode == TfsAuthMode.Ntlm;
-        var handler = new HttpClientHandler
-        {
-            UseDefaultCredentials = useDefaultCredentials,
-            PreAuthenticate = useDefaultCredentials,
-            CheckCertificateRevocationList = true,
-        };
-
+        HttpClientHandler handler = CreateDefaultHandler(options);
         return new HttpClient(handler, disposeHandler: true)
         {
             Timeout = options.Timeout,
@@ -187,9 +180,19 @@ public sealed class TfsHttpClient : ITfsClient, IDisposable
         return request;
     }
 
-    private static bool IsTransient(HttpStatusCode statusCode) =>
-        statusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests
-        || (int)statusCode >= 500;
+    private static bool IsTransient(HttpMethod method, HttpStatusCode statusCode)
+    {
+        // A POST that creates a work item is not idempotent: retrying after an ambiguous server
+        // failure could create duplicates. Only retry when the server explicitly throttles or
+        // signals temporary unavailability.
+        if (method == HttpMethod.Post)
+        {
+            return statusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable;
+        }
+
+        return statusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests
+            || (int)statusCode >= 500;
+    }
 
     private static string? Truncate(string body)
     {
@@ -282,7 +285,7 @@ public sealed class TfsHttpClient : ITfsClient, IDisposable
             TimeSpan delay;
             try
             {
-                if (attempt >= _options.MaxRetries || !IsTransient(response.StatusCode))
+                if (attempt >= _options.MaxRetries || !IsTransient(method, response.StatusCode))
                 {
                     throw await CreateApiExceptionAsync(response, uri, cancellationToken).ConfigureAwait(false);
                 }

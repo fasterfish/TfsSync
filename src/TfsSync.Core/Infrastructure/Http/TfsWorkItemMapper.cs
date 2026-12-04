@@ -1,6 +1,4 @@
-using System.Collections.Frozen;
 using System.Text.Json;
-using TfsSync.Core.Domain;
 
 namespace TfsSync.Core.Infrastructure.Http;
 
@@ -9,6 +7,12 @@ namespace TfsSync.Core.Infrastructure.Http;
 /// </summary>
 internal static class TfsWorkItemMapper
 {
+    /// <summary>
+    /// Maps a deserialized API response to the immutable <see cref="TfsWorkItem"/> model.
+    /// </summary>
+    /// <param name="response">The API response payload.</param>
+    /// <returns>The mapped work item.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="response"/> is <see langword="null"/>.</exception>
     public static TfsWorkItem Map(TfsWorkItemResponse response)
     {
         ArgumentNullException.ThrowIfNull(response);

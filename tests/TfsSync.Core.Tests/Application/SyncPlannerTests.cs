@@ -40,7 +40,7 @@ public sealed class SyncPlannerTests
     }
 
     [Fact]
-    public void Create_UpdateWithChild_PreparesReplaceAndAddOperations()
+    public void Create_UpdateWithChild_PreparesUpsertAddOperations()
     {
         ResolvedWorkItem parent = Item("parent", id: 10, title: "Updated parent");
         ResolvedWorkItem child = Item("child", type: "Task", title: "New child", children: []);
@@ -53,7 +53,7 @@ public sealed class SyncPlannerTests
 
         plan.Items[0].Operation.ShouldBe(SyncOperationKind.Update);
         plan.Items[0].Id.ShouldBe(10);
-        plan.Items[0].Operations.ShouldAllBe(static operation => operation.Kind == PatchOperationKind.Replace);
+        plan.Items[0].Operations.ShouldAllBe(static operation => operation.Kind == PatchOperationKind.Add);
         plan.Items[0].Operations.ShouldContain(static operation => operation.Path == "/fields/System.Title");
 
         plan.Items[1].Operation.ShouldBe(SyncOperationKind.Create);

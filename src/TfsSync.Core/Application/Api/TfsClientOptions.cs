@@ -76,6 +76,15 @@ public sealed record TfsClientOptions
     public TimeSpan RetryBaseDelay { get; init; } = TimeSpan.FromSeconds(1);
 
     /// <summary>
+    /// Gets a value indicating whether the client checks certificate revocation lists.
+    /// </summary>
+    /// <remarks>
+    /// Defaults to <see langword="false"/> because self-hosted TFS servers are often isolated from
+    /// the internet, where revocation lookups stall or fail.
+    /// </remarks>
+    public bool CheckCertificateRevocationList { get; init; }
+
+    /// <summary>
     /// Gets a value indicating whether the client should authenticate with the current Windows identity.
     /// </summary>
     public bool UseDefaultCredentials => AuthMode == TfsAuthMode.Ntlm;

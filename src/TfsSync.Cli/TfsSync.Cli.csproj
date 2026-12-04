@@ -4,6 +4,8 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>tfssync</AssemblyName>
     <RootNamespace>TfsSync.Cli</RootNamespace>
+    <!-- Release archives must contain only the standalone executable, not referenced XML docs. -->
+    <AllowedReferenceRelatedFileExtensions Condition="'$(PublishDocumentationFile)' == 'false'">.pdb</AllowedReferenceRelatedFileExtensions>
   </PropertyGroup>
 
   <ItemGroup>

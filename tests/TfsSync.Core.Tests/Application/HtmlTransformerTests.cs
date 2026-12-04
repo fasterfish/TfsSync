@@ -104,6 +104,41 @@ public sealed class HtmlTransformerTests
     }
 
     [Fact]
+    public void Transform_ExistingTextAlign_IsNotOverriddenOrDuplicated()
+    {
+        const string Html = "<th style=\"text-align:center\">H</th>";
+
+        string result = _transformer.Transform(Html, HtmlStyleProfile.InlineStyled);
+
+        result.ShouldContain("style=\"text-align:center;border:1px solid #d0d7de;");
+        result.ShouldNotContain("text-align:left");
+    }
+
+    [Fact]
+    public void Transform_CodeInsidePre_DoesNotReceiveInlineCodeStyle()
+    {
+        const string Html = "<pre><code class=\"language-csharp\">var x = 1;</code></pre>";
+
+        string result = _transformer.Transform(Html, HtmlStyleProfile.InlineStyled);
+
+        result.ShouldContain("<pre style=\"background-color:#f6f8fa;");
+        result.ShouldContain("<code class=\"language-csharp\">var x = 1;</code>");
+        result.ShouldNotContain("font-family:Consolas");
+    }
+
+    [Fact]
+    public void Transform_InlineCodeOutsidePre_ReceivesPaddingAndBackground()
+    {
+        const string Html = "<p><code>x</code></p>";
+
+        string result = _transformer.Transform(Html, HtmlStyleProfile.InlineStyled);
+
+        result.ShouldContain(
+            "<code style=\"font-family:Consolas,'Courier New',monospace;font-size:90%;"
+            + "background-color:#f6f8fa;padding:1px 4px;\">");
+    }
+
+    [Fact]
     public void Transform_RepeatedRuns_AreDeterministic()
     {
         const string Html = "<blockquote><p>quote</p></blockquote>";

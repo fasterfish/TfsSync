@@ -1,5 +1,3 @@
-using TfsSync.Core.Domain;
-
 namespace TfsSync.Core.Application.Sync;
 
 /// <summary>

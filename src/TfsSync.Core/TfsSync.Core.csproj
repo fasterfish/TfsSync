@@ -2,7 +2,6 @@
 
   <PropertyGroup>
     <RootNamespace>TfsSync.Core</RootNamespace>
-    <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
 
   <ItemGroup>

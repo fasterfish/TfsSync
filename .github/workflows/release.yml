@@ -99,6 +99,8 @@ jobs:
           -r ${{ matrix.rid }}
           --self-contained true
           -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:PublishDocumentationFile=false
           -p:PublishTrimmed=false
           -p:DebugType=None
           -p:DebugSymbols=false
@@ -139,7 +141,8 @@ jobs:
           - os: ubuntu-latest
             dockerfile: Dockerfile.linux
             tag_suffix: ''
-          - os: windows-latest
+          # Nano Server ltsc2022 images require a Windows Server 2022 host.
+          - os: windows-2022
             dockerfile: Dockerfile.windows
             tag_suffix: '-windows'
 

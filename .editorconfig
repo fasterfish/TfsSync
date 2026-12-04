@@ -183,6 +183,7 @@ dotnet_diagnostic.MA0056.severity = none
 # Test projects: xUnit conventions and test ergonomics
 # ------------------------------------------------------------------------------
 [tests/**/*.cs]
+dotnet_diagnostic.CS1591.severity = none
 dotnet_diagnostic.CA1707.severity = none
 dotnet_diagnostic.CA1062.severity = none
 dotnet_diagnostic.CA1861.severity = none

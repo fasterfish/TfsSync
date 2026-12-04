@@ -1,9 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
-using Spectre.Console;
-using Spectre.Console.Cli;
 using TfsSync.Cli.Commands;
-using TfsSync.Cli.Infrastructure;
-using TfsSync.Cli.Services;
 using TfsSync.Core.Application.Html;
 using TfsSync.Core.Infrastructure.Markdown;
 

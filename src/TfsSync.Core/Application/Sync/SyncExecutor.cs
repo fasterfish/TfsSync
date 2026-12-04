@@ -1,6 +1,5 @@
 using System.Globalization;
 using TfsSync.Core.Application.Api;
-using TfsSync.Core.Domain;
 
 namespace TfsSync.Core.Application.Sync;
 

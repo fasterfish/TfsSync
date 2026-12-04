@@ -69,14 +69,15 @@ public sealed class MarkdownCanonicalizerTests
     }
 
     [Fact]
-    public void Canonicalize_FencedCode_InlineStyledAddsPreAndCodeStyles()
+    public void Canonicalize_FencedCode_InlineStyledStylesPreButNotNestedCode()
     {
         const string Markdown = "```csharp\nvar x = 1;\n```";
 
         string result = _canonicalizer.Canonicalize(Markdown, HtmlStyleProfile.InlineStyled);
 
         result.ShouldContain("<pre style=\"background-color:#f6f8fa;");
-        result.ShouldContain("<code class=\"language-csharp\" style=\"font-family:Consolas,");
+        result.ShouldContain("<code class=\"language-csharp\">");
+        result.ShouldNotContain("font-family:Consolas");
     }
 
     [Fact]

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using TfsSync.Core.Domain;
 
 namespace TfsSync.Core.Infrastructure.Http;
 
@@ -14,6 +13,12 @@ internal static class TfsJsonSerializer
         Converters = { new WorkItemPatchOperationJsonConverter() },
     };
 
+    /// <summary>
+    /// Serializes JSON Patch operations into the TFS request body.
+    /// </summary>
+    /// <param name="operations">The operations to serialize.</param>
+    /// <returns>The JSON Patch array.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="operations"/> is <see langword="null"/>.</exception>
     public static string SerializePatch(IReadOnlyList<WorkItemPatchOperation> operations)
     {
         ArgumentNullException.ThrowIfNull(operations);

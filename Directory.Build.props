@@ -15,8 +15,7 @@
     <Deterministic>true</Deterministic>
     <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
 
-    <!-- Reproducible, warning-free output. -->
-    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <EnablePackageValidation>false</EnablePackageValidation>
     <IsPackable>false</IsPackable>
   </PropertyGroup>

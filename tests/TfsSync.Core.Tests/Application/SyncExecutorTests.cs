@@ -104,7 +104,7 @@ public sealed class SyncExecutorTests
             Arg.Is<IReadOnlyList<WorkItemPatchOperation>>(operations =>
                 operations.Any(static operation =>
                     operation.Path == "/fields/System.Title"
-                    && operation.Kind == PatchOperationKind.Replace)),
+                    && operation.Kind == PatchOperationKind.Add)),
             Arg.Any<CancellationToken>());
         await client.Received(1).CreateWorkItemAsync(
             "P",

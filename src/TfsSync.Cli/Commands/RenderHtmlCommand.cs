@@ -1,9 +1,4 @@
-using Spectre.Console;
-using Spectre.Console.Cli;
-using TfsSync.Cli.Infrastructure;
-using TfsSync.Cli.Services;
 using TfsSync.Core.Application.Html;
-using TfsSync.Core.Domain;
 
 namespace TfsSync.Cli.Commands;
 

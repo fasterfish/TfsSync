@@ -1,4 +1,3 @@
-using TfsSync.Core.Domain;
 using YamlDotNet.Core;
 using YamlDotNet.Serialization;
 
@@ -153,7 +152,16 @@ public sealed class ManifestLoader
 
         if (configured.Count == 0)
         {
-            return sourcePath is null ? [] : [Path.Combine(baseDirectory, "presets")];
+            // The implicit ./presets directory is optional: a manifest that declares no preset
+            // paths loads cleanly when the directory is absent. Only explicitly declared paths
+            // are required, so MissingPresetDirectory points at a real user mistake.
+            if (sourcePath is null)
+            {
+                return [];
+            }
+
+            string implicitDirectory = Path.Combine(baseDirectory, "presets");
+            return Directory.Exists(implicitDirectory) ? [implicitDirectory] : [];
         }
 
         var result = new List<string>(configured.Count);
