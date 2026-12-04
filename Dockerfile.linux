@@ -1,0 +1,32 @@
+# syntax=docker/dockerfile:1
+# Linux container image for the TfsSync CLI.
+# Build: docker build -f Dockerfile.linux -t tfssync .
+# Run:   docker run --rm -e TFS_URL -e TFS_PAT tfssync plan /work/manifest.yaml
+
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+
+# Restore layer: only project metadata changes invalidate it.
+COPY .editorconfig global.json Directory.Build.props Directory.Packages.props ./
+COPY src/TfsSync.Core/TfsSync.Core.csproj src/TfsSync.Core/
+COPY src/TfsSync.Cli/TfsSync.Cli.csproj src/TfsSync.Cli/
+RUN dotnet restore src/TfsSync.Cli/TfsSync.Cli.csproj
+
+COPY src/ src/
+RUN dotnet publish src/TfsSync.Cli/TfsSync.Cli.csproj \
+    --configuration Release \
+    --output /app/publish \
+    --no-restore \
+    -p:UseAppHost=false \
+    -p:DebugType=None \
+    -p:DebugSymbols=false
+
+FROM mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled AS runtime
+
+ENV DOTNET_EnableDiagnostics=0
+
+WORKDIR /app
+COPY --from=build /app/publish .
+
+USER $APP_UID
+ENTRYPOINT ["dotnet", "tfssync.dll"]

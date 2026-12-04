@@ -19,16 +19,17 @@ items:
       | CLI | Spectre.Console Commands |
     tags:
       - automation
-    children:
-      - key: task-preset-engine
-        preset: backend-task
-        title: "Implement cascading YAML preset resolver"
-        descriptionMarkdown: |
-          Support multi-level `extends`, cycle detection, and deterministic field merges.
-      - key: task-tfs-client
-        preset: backend-task
-        title: "Implement Server/Cloud compatible REST client"
-        fields:
-          Microsoft.VSTS.Common.Priority: 1
-        tags:
-          - rest-api
+  - key: task-preset-engine
+    parent: feat-yaml-sync
+    preset: backend-task
+    title: "Implement cascading YAML preset resolver"
+    descriptionMarkdown: |
+      Support multi-level `extends`, cycle detection, and deterministic field merges.
+  - key: task-tfs-client
+    parent: feat-yaml-sync
+    preset: backend-task
+    title: "Implement Server/Cloud compatible REST client"
+    fields:
+      Microsoft.VSTS.Common.Priority: 1
+    tags:
+      - rest-api

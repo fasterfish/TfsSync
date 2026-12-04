@@ -1,0 +1,138 @@
+namespace TfsSync.Core.Application;
+
+/// <summary>
+/// Resolves preset inheritance chains into a single merged preset.
+/// </summary>
+public sealed class PresetResolver
+{
+    private readonly PresetCatalog _catalog;
+
+    /// <summary>
+    /// Initializes a resolver over <paramref name="catalog"/>.
+    /// </summary>
+    /// <param name="catalog">The presets available for resolution.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="catalog"/> is <see langword="null"/>.</exception>
+    public PresetResolver(PresetCatalog catalog)
+    {
+        ArgumentNullException.ThrowIfNull(catalog);
+        _catalog = catalog;
+    }
+
+    /// <summary>
+    /// Resolves the preset named <paramref name="presetName"/>, including all ancestors.
+    /// </summary>
+    /// <param name="presetName">The preset name; matching is case-insensitive.</param>
+    /// <returns>
+    /// A successful result containing the merged preset, or a failed result describing missing
+    /// presets and inheritance cycles.
+    /// </returns>
+    public Result<PresetDocument> Resolve(string presetName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(presetName);
+
+        var order = new List<string>();
+        var emitted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var stack = new List<string>();
+        var issues = new List<ValidationIssue>();
+
+        bool collected = CollectOrder(presetName, order, emitted, stack, issues);
+        if (!collected || issues.Count > 0)
+        {
+            return Result.Fail<PresetDocument>(issues);
+        }
+
+        PresetDocument? merged = null;
+        foreach (string name in order)
+        {
+            if (!_catalog.TryGet(name, out PresetDocument? declaration))
+            {
+                issues.Add(CreateMissingPresetIssue(name));
+                return Result.Fail<PresetDocument>(issues);
+            }
+
+            merged = merged is null ? declaration : MergeDeclaration(merged, declaration);
+        }
+
+        if (merged is null)
+        {
+            issues.Add(CreateMissingPresetIssue(presetName));
+            return Result.Fail<PresetDocument>(issues);
+        }
+
+        return Result.Ok(merged with { Extends = [] });
+    }
+
+    private bool CollectOrder(
+        string presetName,
+        List<string> order,
+        HashSet<string> emitted,
+        List<string> stack,
+        List<ValidationIssue> issues)
+    {
+        int cycleStart = stack.FindIndex(name => string.Equals(name, presetName, StringComparison.OrdinalIgnoreCase));
+        if (cycleStart >= 0)
+        {
+            string chain = string.Join(" -> ", stack.Skip(cycleStart).Append(presetName));
+            issues.Add(new ValidationIssue
+            {
+                Severity = ValidationSeverity.Error,
+                Code = ValidationCodes.PresetCycle,
+                Message = $"Preset inheritance cycle detected: {chain}.",
+                Location = presetName,
+            });
+            return false;
+        }
+
+        if (emitted.Contains(presetName))
+        {
+            return true;
+        }
+
+        if (!_catalog.TryGet(presetName, out PresetDocument? preset))
+        {
+            issues.Add(CreateMissingPresetIssue(presetName));
+            return false;
+        }
+
+        stack.Add(preset.Name);
+        try
+        {
+            foreach (string parentName in preset.Extends)
+            {
+                if (!CollectOrder(parentName, order, emitted, stack, issues))
+                {
+                    return false;
+                }
+            }
+        }
+        finally
+        {
+            stack.RemoveAt(stack.Count - 1);
+        }
+
+        if (emitted.Add(preset.Name))
+        {
+            order.Add(preset.Name);
+        }
+
+        return true;
+    }
+
+    private static PresetDocument MergeDeclaration(PresetDocument parent, PresetDocument declaration) => new()
+    {
+        Name = declaration.Name,
+        Extends = [],
+        WorkItemType = declaration.WorkItemType ?? parent.WorkItemType,
+        HtmlProfile = declaration.HtmlProfile ?? parent.HtmlProfile,
+        Fields = ValueMerger.MergeFields([parent.Fields, declaration.Fields]),
+        Tags = ValueMerger.MergeTags([parent.Tags, declaration.Tags]),
+    };
+
+    private static ValidationIssue CreateMissingPresetIssue(string presetName) => new()
+    {
+        Severity = ValidationSeverity.Error,
+        Code = ValidationCodes.MissingPreset,
+        Message = $"Preset '{presetName}' is not defined.",
+        Location = presetName,
+    };
+}
