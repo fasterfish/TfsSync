@@ -98,6 +98,9 @@ public sealed class PresetLoader
         string fieldsLocation = YamlDocumentSupport.CombineLocation(normalizedSource, "fields");
         YamlDocumentSupport.TryBuildFields(model.Fields, fieldsLocation, issues, out var fields);
 
+        string aliasesLocation = YamlDocumentSupport.CombineLocation(normalizedSource, "fieldAliases");
+        YamlDocumentSupport.TryBuildFieldAliases(model.FieldAliases, aliasesLocation, issues, out var fieldAliases);
+
         if (issues.Count > 0)
         {
             return Result.Fail<PresetDocument>(issues);
@@ -110,6 +113,7 @@ public sealed class PresetLoader
             WorkItemType = YamlDocumentSupport.NormalizeOptionalText(model.WorkItemType),
             HtmlProfile = YamlDocumentSupport.NormalizeOptionalText(model.HtmlProfile),
             Fields = fields,
+            FieldAliases = fieldAliases,
             Tags = tags,
         });
     }

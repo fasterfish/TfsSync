@@ -2,7 +2,7 @@
 
 - **Current Phase**: Phase 6 complete; flat manifest hierarchy refactor complete; Phase 7 (live E2E integration tests) next.
 - **Approved ADRs**: ADR-0001 Cascading YAML Presets; ADR-0002 Markdown-to-TFS-HTML; ADR-0003 Dual-Compatible REST Client; ADR-0004 Cross-OS Packaging & Releases — all Accepted (Autonomous - Pending Review).
-- **Last Verified Command**: `dotnet format TfsSync.slnx --verify-no-changes` (clean); `dotnet build TfsSync.slnx -c Release` (0 warnings, 0 errors); `dotnet test --solution TfsSync.slnx -c Release --filter "Category!=Integration"` (239 passed).
+- **Last Verified Command**: `dotnet format TfsSync.slnx --verify-no-changes` (clean); `dotnet build TfsSync.slnx -c Release` (0 warnings, 0 errors); `dotnet test --solution TfsSync.slnx -c Release --filter "Category!=Integration"` (252 passed).
 
 ## Completed
 - Phase 0: solution tooling, CPM, strict analyzers/editorconfig, Core/Cli + four xUnit v3 projects.
@@ -17,6 +17,7 @@
 - Manifest hierarchy refactor: flat `items` with `parent`/`parentId`, new `TFSSYNC1011`–`TFSSYNC1014` validation codes, stable topological planning, external-parent linking, and updated examples/docs/tests.
 - Audit fixes: global usings; XML docs enforced for all `src/` projects (CS1591 suppressed only for tests); standalone single-file publish smoke job.
 - Audit fixes: `WorkItemPatchBuilder.BuildUpdate` uses upsert `add`; non-idempotent POST retries only on 429/503; optional implicit preset directory; inline style merge and nested `<code>` handling.
+- Field aliases: `fieldAliases` on presets/manifests with case-insensitive inheritance, manifest override, pre-merge canonicalization, reserved-target and alias/target collision errors (`TFSSYNC1015`/`1016`).
 
 ## Decisions & Notes
 - `TfsApiException` moved to `TfsSync.Core.Application.Api` so the sync layer can handle API failures without depending on Infrastructure.

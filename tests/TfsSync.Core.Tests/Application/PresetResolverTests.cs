@@ -134,6 +134,133 @@ public sealed class PresetResolverTests
     }
 
     [Fact]
+    public void Resolve_FieldAliasAndCanonicalName_MergeIntoOneCanonicalField()
+    {
+        var catalog = new PresetCatalog(
+        [
+            new PresetDocument
+            {
+                Name = "base",
+                FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["priority"] = "Microsoft.VSTS.Common.Priority",
+                },
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["priority"] = "2",
+                },
+            },
+            new PresetDocument
+            {
+                Name = "leaf",
+                Extends = ["base"],
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Microsoft.VSTS.Common.Priority"] = "1",
+                },
+            },
+        ]);
+
+        Result<PresetDocument> result = new PresetResolver(catalog).Resolve("leaf");
+
+        result.IsSuccess.ShouldBeTrue();
+        PresetDocument preset = result.Value;
+        preset.FieldAliases["PRIORITY"].ShouldBe("Microsoft.VSTS.Common.Priority");
+        preset.Fields.Count.ShouldBe(1);
+        preset.Fields.ContainsKey("priority").ShouldBeFalse();
+        preset.Fields["Microsoft.VSTS.Common.Priority"].ShouldBe("1");
+    }
+
+    [Fact]
+    public void Resolve_FieldAliasInheritance_ChildOverridesParentCaseInsensitively()
+    {
+        var catalog = new PresetCatalog(
+        [
+            new PresetDocument
+            {
+                Name = "base",
+                FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["priority"] = "Custom.BasePriority",
+                },
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["priority"] = "2",
+                },
+            },
+            new PresetDocument
+            {
+                Name = "leaf",
+                Extends = ["base"],
+                FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["PRIORITY"] = "Custom.LeafPriority",
+                },
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["PRIORITY"] = "3",
+                },
+            },
+        ]);
+
+        Result<PresetDocument> result = new PresetResolver(catalog).Resolve("leaf");
+
+        result.IsSuccess.ShouldBeTrue();
+        PresetDocument preset = result.Value;
+        preset.FieldAliases.Count.ShouldBe(1);
+        preset.FieldAliases["priority"].ShouldBe("Custom.LeafPriority");
+        preset.Fields["Custom.BasePriority"].ShouldBe("2");
+        preset.Fields["Custom.LeafPriority"].ShouldBe("3");
+    }
+
+    [Fact]
+    public void Resolve_AliasAndTargetInSameFieldsBlock_ReportsCollision()
+    {
+        var catalog = new PresetCatalog(
+        [
+            new PresetDocument
+            {
+                Name = "base",
+                FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["priority"] = "Microsoft.VSTS.Common.Priority",
+                },
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["priority"] = "2",
+                    ["Microsoft.VSTS.Common.Priority"] = "1",
+                },
+            },
+        ]);
+
+        Result<PresetDocument> result = new PresetResolver(catalog).Resolve("base");
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.FieldAliasCollision);
+    }
+
+    [Fact]
+    public void Resolve_ReservedFieldAlias_ReportsError()
+    {
+        var catalog = new PresetCatalog(
+        [
+            new PresetDocument
+            {
+                Name = "base",
+                FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["title"] = "system.title",
+                },
+            },
+        ]);
+
+        Result<PresetDocument> result = new PresetResolver(catalog).Resolve("base");
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.ReservedFieldAlias);
+    }
+
+    [Fact]
     public void Resolve_Cycle_ReportsCycleWithChain()
     {
         var catalog = new PresetCatalog(

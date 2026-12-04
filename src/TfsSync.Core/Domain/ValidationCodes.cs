@@ -50,6 +50,12 @@ public static class ValidationCodes
     /// <summary>The parent references of a manifest contain a self-reference or a cycle.</summary>
     public const string ParentCycle = "TFSSYNC1014";
 
+    /// <summary>A field alias targets a reserved top-level field.</summary>
+    public const string ReservedFieldAlias = "TFSSYNC1015";
+
+    /// <summary>A fields block declares both a field alias and its target reference name.</summary>
+    public const string FieldAliasCollision = "TFSSYNC1016";
+
     /// <summary>The manifest declares an unsupported schema version.</summary>
     public const string UnsupportedVersion = "TFSSYNC2000";
 

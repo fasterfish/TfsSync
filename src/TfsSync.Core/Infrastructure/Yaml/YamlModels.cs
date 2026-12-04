@@ -19,6 +19,9 @@ internal sealed class PresetYaml
     [YamlMember(Alias = "fields")]
     public Dictionary<string, object?>? Fields { get; set; }
 
+    [YamlMember(Alias = "fieldAliases")]
+    public Dictionary<string, object?>? FieldAliases { get; set; }
+
     [YamlMember(Alias = "tags")]
     public object? Tags { get; set; }
 }
@@ -36,6 +39,9 @@ internal sealed class ManifestYaml
 
     [YamlMember(Alias = "defaults")]
     public ManifestDefaultsYaml? Defaults { get; set; }
+
+    [YamlMember(Alias = "fieldAliases")]
+    public Dictionary<string, object?>? FieldAliases { get; set; }
 
     [YamlMember(Alias = "items")]
     public List<WorkItemYaml>? Items { get; set; }
