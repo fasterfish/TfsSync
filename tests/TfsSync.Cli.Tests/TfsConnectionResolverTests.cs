@@ -100,6 +100,54 @@ public sealed class TfsConnectionResolverTests
     }
 
     [Fact]
+    public void Resolve_CloudUrlWithProjectName_ReturnsConfigurationError()
+    {
+        TfsConnectionResolution result = TfsConnectionResolver.Resolve(
+            "https://dev.azure.com/org/project",
+            auth: "none",
+            apiVersion: null,
+            CreateEnvironment());
+
+        result.Options.ShouldBeNull();
+        result.Error.ShouldNotBeNull();
+        result.Error.ShouldContain("organization URL");
+        result.Error.ShouldContain("https://dev.azure.com/{org}/");
+        result.Error.ShouldContain("without the project name");
+        result.Error.ShouldContain("--project");
+    }
+
+    [Fact]
+    public void Resolve_CloudUrlWithProjectNameFromEnvironment_ReturnsConfigurationError()
+    {
+        Func<string, string?> environment = CreateEnvironment(
+            (TfsConnectionResolver.UrlVariable, "https://dev.azure.com/org/project/"));
+
+        TfsConnectionResolution result = TfsConnectionResolver.Resolve(
+            url: null,
+            auth: "none",
+            apiVersion: null,
+            environment);
+
+        result.Options.ShouldBeNull();
+        result.Error.ShouldNotBeNull();
+        result.Error.ShouldContain(TfsConnectionResolver.UrlVariable);
+    }
+
+    [Fact]
+    public void Resolve_OnPremCollectionUrlWithPathSegments_Succeeds()
+    {
+        TfsConnectionResolution result = TfsConnectionResolver.Resolve(
+            "https://tfs.local/tfs/DefaultCollection/",
+            auth: "none",
+            apiVersion: null,
+            CreateEnvironment());
+
+        result.Error.ShouldBeNull();
+        result.Options.ShouldNotBeNull();
+        result.Options.BaseUrl.AbsoluteUri.ShouldBe("https://tfs.local/tfs/DefaultCollection/");
+    }
+
+    [Fact]
     public void Resolve_UnknownAuthMode_ReturnsConfigurationError()
     {
         TfsConnectionResolution result = TfsConnectionResolver.Resolve(

@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: write
-  packages: write
 
 concurrency:
   group: release-${{ github.ref_name }}
@@ -128,56 +127,6 @@ jobs:
           path: dist/*
           if-no-files-found: error
           retention-days: 7
-
-  publish-docker:
-    name: publish-docker (${{ matrix.os }})
-    needs: verify
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            dockerfile: Dockerfile.linux
-            tag_suffix: ''
-          # Nano Server ltsc2022 images require a Windows Server 2022 host.
-          - os: windows-2022
-            dockerfile: Dockerfile.windows
-            tag_suffix: '-windows'
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Resolve version and image name
-        shell: bash
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build image
-        shell: bash
-        run: >
-          docker build
-          -f ${{ matrix.dockerfile }}
-          -t "$IMAGE:$VERSION${{ matrix.tag_suffix }}"
-          -t "$IMAGE:latest${{ matrix.tag_suffix }}"
-          .
-
-      - name: Push image
-        shell: bash
-        run: |
-          docker push "$IMAGE:$VERSION${{ matrix.tag_suffix }}"
-          docker push "$IMAGE:latest${{ matrix.tag_suffix }}"
 
   create-release:
     name: create GitHub release

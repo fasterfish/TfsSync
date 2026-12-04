@@ -189,6 +189,32 @@ public sealed class TfsHttpClientTests
     }
 
     [Fact]
+    public async Task GetWorkItemAsync_WithNotFound_ExplainsCollectionRootExpectation()
+    {
+        using var handler = new MockHttpMessageHandler().EnqueueStatus(HttpStatusCode.NotFound);
+        using var client = new TfsHttpClient(CreateOptions(), handler);
+
+        TfsApiException exception = await Should.ThrowAsync<TfsApiException>(
+            () => client.GetWorkItemAsync(1, TestContext.Current.CancellationToken));
+
+        exception.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        exception.Message.ShouldContain("points to the collection root");
+        exception.Message.ShouldContain("does not include the project name");
+    }
+
+    [Fact]
+    public async Task GetWorkItemAsync_WithOtherErrorStatus_DoesNotMentionCollectionRoot()
+    {
+        using var handler = new MockHttpMessageHandler().EnqueueStatus(HttpStatusCode.BadRequest);
+        using var client = new TfsHttpClient(CreateOptions(), handler);
+
+        TfsApiException exception = await Should.ThrowAsync<TfsApiException>(
+            () => client.GetWorkItemAsync(1, TestContext.Current.CancellationToken));
+
+        exception.Message.ShouldNotContain("collection root");
+    }
+
+    [Fact]
     public async Task GetWorkItemAsync_WithTooManyRequests_HonorsRetryAfterAndSucceeds()
     {
         using var handler = new MockHttpMessageHandler()
