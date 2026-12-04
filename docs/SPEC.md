@@ -25,7 +25,7 @@ Open-source **.NET 10** CLI (`tfssync`) for declaring, validating, planning, and
 TfsSync/
 ├── .github/workflows/
 │   ├── ci.yml                      # Matrix ubuntu-latest + windows-latest
-│   └── release.yml                 # Tag v*.*.* -> Win/Lin single-file zips + GHCR + GitHub Release
+│   └── release.yml                 # Tag v*.*.* -> Win/Lin single-file archives + SHA256SUMS + GitHub Release
 ├── src/
 │   ├── TfsSync.Core/               # Domain/, Application/, Infrastructure/
 │   └── TfsSync.Cli/                # Thin Spectre.Console.Cli layer + DI composition root
@@ -34,8 +34,6 @@ TfsSync/
 │   ├── TfsSync.Cli.Tests/          # CLI command & exit-code tests (offline)
 │   ├── TfsSync.Architecture.Tests/ # NetArchTest.Rules boundary checks
 │   └── TfsSync.Integration.Tests/  # Opt-in Live E2E tests against Cloud Azure DevOps Services
-├── Dockerfile.linux                # Chiseled/non-root Linux runtime
-├── Dockerfile.windows              # Windows Server Core build -> Nano Server runtime
 └── TfsSync.slnx
 ```
 

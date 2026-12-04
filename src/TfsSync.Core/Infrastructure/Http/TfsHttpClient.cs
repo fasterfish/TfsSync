@@ -15,6 +15,8 @@ public sealed class TfsHttpClient : ITfsClient, IDisposable
 {
     private const string JsonPatchMediaType = "application/json-patch+json";
     private const int MaxErrorBodyLength = 4096;
+    private const string NotFoundHint =
+        " Verify that --url / TFS_URL points to the collection root (e.g. https://tfs/tfs/DefaultCollection/) and does not include the project name.";
     private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromSeconds(30);
 
     private readonly TfsClientOptions _options;
@@ -327,6 +329,11 @@ public sealed class TfsHttpClient : ITfsClient, IDisposable
         string message = detail is null
             ? $"TFS request to '{requestUri}' failed with HTTP {(int)response.StatusCode} ({reason})."
             : $"TFS request to '{requestUri}' failed with HTTP {(int)response.StatusCode} ({reason}): {detail}";
+
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            message += NotFoundHint;
+        }
 
         return new TfsApiException(message, response.StatusCode, Truncate(body));
     }

@@ -55,11 +55,24 @@ public static class CliApplication
 
                 config.AddCommand<ApplyCommand>("apply")
                     .WithDescription("Creates and updates work items in parent-first order.")
-                    .WithExample("apply", "examples/manifest.yaml", "--dry-run");
+                    .WithExample("apply", "examples/manifest.yaml", "--dry-run")
+                    .WithExample(
+                        "apply",
+                        "examples/manifest.yaml",
+                        "--url",
+                        "https://dev.azure.com/org/",
+                        "--project",
+                        "MyProject");
 
                 config.AddCommand<InspectCommand>("inspect")
                     .WithDescription("Fetches a work item and prints its fields and relations.")
-                    .WithExample("inspect", "42", "--url", "https://dev.azure.com/org/");
+                    .WithExample(
+                        "inspect",
+                        "42",
+                        "--url",
+                        "https://tfs.local/tfs/DefaultCollection/",
+                        "--project",
+                        "MyProject");
             });
 
             return app.Run(args);

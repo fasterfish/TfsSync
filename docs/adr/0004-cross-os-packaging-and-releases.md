@@ -33,7 +33,16 @@ The **primary distribution** is the standalone, self-contained, single-file exec
 ## Decision
 Use **Option A**.
 
-### Containers
+### Update 2026-12-04 — Containers Dropped
+Container images were **dropped** in favor of the standalone self-contained single-file binaries
+(`win-x64` `.zip`, `linux-x64` `.tar.gz`, plus `SHA256SUMS.txt`). `Dockerfile.linux`,
+`Dockerfile.windows`, `.dockerignore`, the CI image build, and the `publish-docker` job (with its
+`packages: write` permission) were removed: the binaries already require neither Docker nor a
+preinstalled .NET runtime, and maintaining two OS-specific images cost CI minutes and duplicate
+runtime patching for no user-visible gain. The CI matrix now runs on `ubuntu-latest` and
+`windows-latest` without any container steps.
+
+### Containers (historical)
 - `Dockerfile.linux`: `mcr.microsoft.com/dotnet/sdk:10.0` build stage -> `mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled` runtime, framework-dependent publish (`UseAppHost=false`), `USER $APP_UID` (non-root), `ENTRYPOINT ["dotnet", "tfssync.dll"]`.
 - `Dockerfile.windows`: `sdk:10.0-windowsservercore-ltsc2022` build stage -> `runtime:10.0-nanoserver-ltsc2022` runtime, framework-dependent publish (`UseAppHost=false`), `ENTRYPOINT ["dotnet", "tfssync.dll"]`.
 - Both copy `global.json`, `Directory.Build.props`, `Directory.Packages.props`, `.editorconfig`, and the two `src` `.csproj` files before `dotnet restore` to cache layers; `.dockerignore` excludes `bin/`, `obj/`, `tests/`, `docs/`, `.git/`, and secrets.
