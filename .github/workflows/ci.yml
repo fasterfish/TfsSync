@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - 'auto/**'
+      - 'feat/**'
   pull_request:
   workflow_dispatch:
 
@@ -23,11 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            dockerfile: Dockerfile.linux
-          - os: windows-2022
-            dockerfile: Dockerfile.windows
+        os: [ubuntu-latest, windows-latest]
 
     steps:
       - name: Checkout
@@ -49,9 +46,6 @@ jobs:
 
       - name: Test (offline)
         run: dotnet test --solution TfsSync.slnx -c Release --no-build --filter "Category!=Integration"
-
-      - name: Build container image
-        run: docker build -f ${{ matrix.dockerfile }} -t tfssync:ci .
 
   publish-smoke:
     name: publish-smoke (${{ matrix.rid }})

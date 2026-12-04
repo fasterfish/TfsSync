@@ -3,6 +3,17 @@ namespace TfsSync.Cli.Tests;
 public sealed class CliCommandTests
 {
     [Fact]
+    public void Inspect_Help_DescribesCollectionUrlRequirement()
+    {
+        (int exitCode, string output) = CliRunner.Run("inspect", "--help");
+
+        exitCode.ShouldBe(0);
+        output.ShouldContain("WITHOUT");
+        output.ShouldContain("TFS_PROJECT");
+        output.ShouldContain("defaults.project");
+    }
+
+    [Fact]
     public void Validate_ExampleManifest_ReturnsSuccess()
     {
         (int exitCode, string output) = CliRunner.Run("validate", RepositoryPaths.ExampleManifest);

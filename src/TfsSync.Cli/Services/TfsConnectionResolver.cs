@@ -23,6 +23,7 @@ internal static class TfsConnectionResolver
     public const string ApiVersionVariable = "TFS_API_VERSION";
 
     private const string DefaultApiVersion = "6.0";
+    private const string CloudHost = "dev.azure.com";
 
     /// <summary>
     /// Resolves the client options. Flags take precedence over environment variables.
@@ -54,6 +55,15 @@ internal static class TfsConnectionResolver
             return new TfsConnectionResolution(
                 null,
                 $"'{resolvedUrl}' is not an absolute HTTP or HTTPS URL.");
+        }
+
+        if (HasProjectInCloudPath(baseUri))
+        {
+            return new TfsConnectionResolution(
+                null,
+                $"--url / {UrlVariable} must be the organization URL (https://dev.azure.com/{{org}}/) without the "
+                + $"project name, but '{resolvedUrl}' includes one. Pass the project via --project, "
+                + $"{ProjectVariable}, or defaults.project.");
         }
 
         string? authValue = FirstNonBlank(auth, readEnvironment(AuthVariable));
@@ -132,6 +142,29 @@ internal static class TfsConnectionResolver
         }
 
         authMode = TfsAuthMode.None;
+        return false;
+    }
+
+    private static bool HasProjectInCloudPath(Uri uri)
+    {
+        if (!string.Equals(uri.Host, CloudHost, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        int segments = 0;
+        foreach (string segment in uri.Segments)
+        {
+            if (!string.Equals(segment, "/", StringComparison.Ordinal))
+            {
+                segments++;
+                if (segments >= 2)
+                {
+                    return true;
+                }
+            }
+        }
+
         return false;
     }
 
