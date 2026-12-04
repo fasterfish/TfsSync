@@ -30,7 +30,7 @@ public sealed record ManifestDocument
     public ManifestDefaults Defaults { get; init; } = new();
 
     /// <summary>
-    /// Gets the root work items declared by the manifest.
+    /// Gets the flat list of work items declared by the manifest.
     /// </summary>
     public IReadOnlyList<WorkItemNode> Items { get; init; } = [];
 }

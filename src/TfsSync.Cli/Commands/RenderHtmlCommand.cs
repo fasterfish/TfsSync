@@ -104,9 +104,7 @@ internal sealed class RenderHtmlCommand : Command<RenderHtmlSettings>
             return ExitCodes.InvalidInput;
         }
 
-        foreach (ResolvedWorkItem item in CommandSupport
-            .Flatten(validated.Report.Items)
-            .Select(static entry => entry.Item))
+        foreach (ResolvedWorkItem item in validated.Report.Items)
         {
             string? markdown = item.Spec.DescriptionMarkdown;
             if (markdown is null && !string.IsNullOrWhiteSpace(item.Spec.DescriptionFile))

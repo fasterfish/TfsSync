@@ -4,14 +4,17 @@ using TfsSync.Core.Application.Html;
 namespace TfsSync.Core.Application.Sync;
 
 /// <summary>
-/// Flattens a resolved manifest into a deterministic, parent-first sync plan.
+/// Turns a flat resolved manifest into a deterministic, parent-first sync plan.
 /// </summary>
 public static class SyncPlanner
 {
+    private const int Visiting = 1;
+    private const int Visited = 2;
+
     /// <summary>
     /// Creates a sync plan for <paramref name="items"/>.
     /// </summary>
-    /// <param name="items">The resolved root work items.</param>
+    /// <param name="items">The resolved work items in declaration order.</param>
     /// <param name="project">
     /// An optional project override applied to every item; when omitted, each item uses the project
     /// inherited from the manifest defaults.
@@ -30,97 +33,212 @@ public static class SyncPlanner
         ArgumentNullException.ThrowIfNull(canonicalizer);
 
         string? projectOverride = string.IsNullOrWhiteSpace(project) ? null : project.Trim();
-        var planItems = new List<SyncPlanItem>(items.Count);
         var issues = new List<ValidationIssue>();
-        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var byKey = new Dictionary<string, ResolvedWorkItem>(StringComparer.OrdinalIgnoreCase);
+        var declarationOrder = new List<ResolvedWorkItem>(items.Count);
 
         foreach (ResolvedWorkItem item in items)
         {
-            AddItem(item, parentKey: null, depth: 0, projectOverride, canonicalizer, planItems, keys, issues);
+            if (string.IsNullOrWhiteSpace(item.Key))
+            {
+                issues.Add(CreateIssue("A work item key must not be blank.", "items"));
+                continue;
+            }
+
+            if (!byKey.TryAdd(item.Key, item))
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.DuplicateWorkItemKey,
+                    Message = $"Work item key '{item.Key}' is declared more than once.",
+                    Location = item.Key,
+                });
+                continue;
+            }
+
+            declarationOrder.Add(item);
+        }
+
+        foreach (ResolvedWorkItem item in declarationOrder)
+        {
+            ValidateParentConfiguration(item, byKey, issues);
+        }
+
+        if (issues.Count > 0)
+        {
+            return Result.Fail<SyncPlan>(issues);
+        }
+
+        var planItems = new List<SyncPlanItem>(declarationOrder.Count);
+        var depths = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var state = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var chain = new List<string>();
+
+        foreach (ResolvedWorkItem item in declarationOrder)
+        {
+            Visit(item.Key);
         }
 
         return issues.Count == 0
             ? Result.Ok(new SyncPlan(planItems))
             : Result.Fail<SyncPlan>(issues);
-    }
 
-    private static void AddItem(
-        ResolvedWorkItem item,
-        string? parentKey,
-        int depth,
-        string? projectOverride,
-        IDescriptionCanonicalizer canonicalizer,
-        List<SyncPlanItem> planItems,
-        HashSet<string> keys,
-        List<ValidationIssue> issues)
-    {
-        if (string.IsNullOrWhiteSpace(item.Key))
+        int Visit(string key)
         {
-            issues.Add(CreateIssue("A work item key must not be blank.", parentKey ?? "items"));
-            return;
+            if (depths.TryGetValue(key, out int knownDepth))
+            {
+                return knownDepth;
+            }
+
+            if (state.TryGetValue(key, out int status))
+            {
+                if (status == Visiting)
+                {
+                    ReportCycle(key);
+                }
+
+                return 0;
+            }
+
+            state[key] = Visiting;
+            chain.Add(key);
+
+            ResolvedWorkItem item = byKey[key];
+            string? parentKey = Normalize(item.ParentKey);
+            string? canonicalParent = null;
+            int depth = 0;
+
+            if (parentKey is not null)
+            {
+                if (string.Equals(parentKey, key, StringComparison.OrdinalIgnoreCase))
+                {
+                    ReportCycle(key);
+                }
+                else if (byKey.TryGetValue(parentKey, out ResolvedWorkItem? parent))
+                {
+                    canonicalParent = parent.Key;
+                    depth = Visit(parent.Key) + 1;
+                }
+            }
+
+            chain.RemoveAt(chain.Count - 1);
+            state[key] = Visited;
+            depths[key] = depth;
+            AddPlanItem(item, depth, canonicalParent);
+            return depth;
         }
 
-        if (!keys.Add(item.Key))
+        void AddPlanItem(ResolvedWorkItem item, int depth, string? parentKey)
+        {
+            string? effectiveProject = projectOverride ?? Normalize(item.Project);
+            string? workItemType = Normalize(item.Spec.WorkItemType);
+            string? title = Normalize(item.Spec.Title);
+
+            if (item.Id is null)
+            {
+                if (effectiveProject is null)
+                {
+                    issues.Add(CreateIssue(
+                        $"Work item '{item.Key}' must resolve a project before it can be created.",
+                        $"{item.Key}.project"));
+                }
+
+                if (workItemType is null)
+                {
+                    issues.Add(CreateIssue(
+                        $"Work item '{item.Key}' must resolve a type before it can be created.",
+                        $"{item.Key}.type"));
+                }
+
+                if (title is null)
+                {
+                    issues.Add(CreateIssue(
+                        $"Work item '{item.Key}' must declare a title before it can be created.",
+                        $"{item.Key}.title"));
+                }
+            }
+
+            string? descriptionHtml = RenderDescription(item, canonicalizer, issues);
+            IReadOnlyList<WorkItemPatchOperation> operations = item.Id is null
+                ? WorkItemPatchBuilder.BuildCreate(item.Spec, descriptionHtml)
+                : WorkItemPatchBuilder.BuildUpdate(item.Spec, descriptionHtml);
+
+            planItems.Add(new SyncPlanItem
+            {
+                Key = item.Key,
+                Depth = depth,
+                ParentKey = parentKey,
+                ParentId = item.ParentId,
+                Project = effectiveProject,
+                Id = item.Id,
+                WorkItemType = workItemType,
+                Title = title,
+                DescriptionHtml = descriptionHtml,
+                Operations = operations,
+            });
+        }
+
+        void ReportCycle(string repeatedKey)
+        {
+            int start = chain.FindIndex(item => string.Equals(item, repeatedKey, StringComparison.OrdinalIgnoreCase));
+            if (start < 0)
+            {
+                return;
+            }
+
+            var cycle = new List<string>(chain.Count - start + 1);
+            cycle.AddRange(chain.Skip(start));
+            cycle.Add(chain[start]);
+
+            issues.Add(new ValidationIssue
+            {
+                Severity = ValidationSeverity.Error,
+                Code = ValidationCodes.ParentCycle,
+                Message = $"Work item parent cycle detected: {string.Join(" -> ", cycle)}.",
+                Location = chain[start],
+            });
+        }
+    }
+
+    private static void ValidateParentConfiguration(
+        ResolvedWorkItem item,
+        Dictionary<string, ResolvedWorkItem> byKey,
+        List<ValidationIssue> issues)
+    {
+        string? parentKey = Normalize(item.ParentKey);
+
+        if (parentKey is not null && item.ParentId is not null)
         {
             issues.Add(new ValidationIssue
             {
                 Severity = ValidationSeverity.Error,
-                Code = ValidationCodes.DuplicateWorkItemKey,
-                Message = $"Work item key '{item.Key}' is declared more than once.",
-                Location = item.Key,
+                Code = ValidationCodes.ParentConflict,
+                Message = $"Work item '{item.Key}' declares both parent '{parentKey}' and parentId '{item.ParentId}'; choose one.",
+                Location = $"{item.Key}.parent",
             });
-            return;
         }
 
-        string? effectiveProject = projectOverride ?? Normalize(item.Project);
-        string? workItemType = Normalize(item.Spec.WorkItemType);
-        string? title = Normalize(item.Spec.Title);
-
-        if (item.Id is null)
+        if (item.ParentId is <= 0)
         {
-            if (effectiveProject is null)
+            issues.Add(new ValidationIssue
             {
-                issues.Add(CreateIssue(
-                    $"Work item '{item.Key}' must resolve a project before it can be created.",
-                    $"{item.Key}.project"));
-            }
-
-            if (workItemType is null)
-            {
-                issues.Add(CreateIssue(
-                    $"Work item '{item.Key}' must resolve a type before it can be created.",
-                    $"{item.Key}.type"));
-            }
-
-            if (title is null)
-            {
-                issues.Add(CreateIssue(
-                    $"Work item '{item.Key}' must declare a title before it can be created.",
-                    $"{item.Key}.title"));
-            }
+                Severity = ValidationSeverity.Error,
+                Code = ValidationCodes.InvalidParentId,
+                Message = $"Work item '{item.Key}' declares an invalid parentId '{item.ParentId}'.",
+                Location = $"{item.Key}.parentId",
+            });
         }
 
-        string? descriptionHtml = RenderDescription(item, canonicalizer, issues);
-        IReadOnlyList<WorkItemPatchOperation> operations = item.Id is null
-            ? WorkItemPatchBuilder.BuildCreate(item.Spec, descriptionHtml)
-            : WorkItemPatchBuilder.BuildUpdate(item.Spec, descriptionHtml);
-
-        planItems.Add(new SyncPlanItem
+        if (parentKey is not null && !byKey.ContainsKey(parentKey))
         {
-            Key = item.Key,
-            Depth = depth,
-            ParentKey = parentKey,
-            Project = effectiveProject,
-            Id = item.Id,
-            WorkItemType = workItemType,
-            Title = title,
-            DescriptionHtml = descriptionHtml,
-            Operations = operations,
-        });
-
-        foreach (ResolvedWorkItem child in item.Children)
-        {
-            AddItem(child, item.Key, depth + 1, projectOverride, canonicalizer, planItems, keys, issues);
+            issues.Add(new ValidationIssue
+            {
+                Severity = ValidationSeverity.Error,
+                Code = ValidationCodes.UnknownParent,
+                Message = $"Work item '{item.Key}' references unknown parent key '{parentKey}'.",
+                Location = $"{item.Key}.parent",
+            });
         }
     }
 

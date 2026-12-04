@@ -5,7 +5,7 @@ Open-source **.NET 10** CLI (`tfssync`) for declaring, validating, planning, and
 
 ## 2. Core Functional Requirements
 - **Cascading YAML Presets**: Reusable base presets inherited via `extends` and overridden by team/task presets; cycle detection; deterministic merge rules (scalars override, field maps merge case-insensitively, tags merge/deduplicate or replace).
-- **Manifest Hierarchy**: Tree of work items with unique `key`, optional existing `id` (update vs create), `preset`, `type`, `title`, inline `descriptionMarkdown` or external `descriptionFile`, `fields`, `tags`, `children`.
+- **Manifest Hierarchy**: Flat `items` list of work items with unique `key`, optional existing `id` (update vs create), `preset`, `type`, `title`, inline `descriptionMarkdown` or external `descriptionFile`, `fields`, `tags`, and an explicit parent reference: `parent` (the key of another item in the same manifest) or `parentId` (an existing TFS work item). Parent cycles, self-parenting, unknown keys, and conflicting `parent`/`parentId` declarations are rejected during validation; the planner topologically orders items parent-first.
 - **Markdown -> TFS HTML Pipeline**: `Markdig` (`UseAdvancedExtensions()`) + deterministic post-processing profiles (`plain`, `default`, `inline-styled`). Always strips `<style>` and `<script>` tags; optional safe inline styles for tables, code blocks, and blockquotes so formatting survives TFS Web UI without admin CSS privileges.
 - **TFS / Azure DevOps REST Client**:
   - Direct `HttpClient` + `System.Text.Json` source generation (`application/json-patch+json`).
@@ -17,8 +17,8 @@ Open-source **.NET 10** CLI (`tfssync`) for declaring, validating, planning, and
   - `inspect <id>` — fetch and render work item fields and parent/child relations.
   - `validate <manifest>` — offline preset resolution, schema/rule validation, error report (exit code `2` on validation failure).
   - `render-html <path> [--profile ...]` — preview sanitized TFS HTML for a `.md` file or manifest.
-  - `plan <manifest>` — render deterministic topological execution tree (`CREATE` / `UPDATE` / `LINK`).
-  - `apply <manifest> [--dry-run]` — execute plan topologically, map created parent IDs to children (`System.LinkTypes.Hierarchy-Reverse`), isolate branch failures, print summary table.
+  - `plan <manifest>` — render deterministic topological execution tree (`CREATE` / `UPDATE` / `LINK`) from the flat item list.
+  - `apply <manifest> [--dry-run]` — execute the plan parent-first, map created parent keys to their new IDs (`System.LinkTypes.Hierarchy-Reverse`), link to external `parentId` items directly, isolate branch failures, print summary table.
 
 ## 3. Architecture & Project Layout
 ```text

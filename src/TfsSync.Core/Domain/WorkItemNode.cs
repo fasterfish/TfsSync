@@ -51,9 +51,14 @@ public sealed record WorkItemNode
     public IReadOnlyList<string> Tags { get; init; } = [];
 
     /// <summary>
-    /// Gets the child work items.
+    /// Gets the key of another item in the same manifest that becomes the parent of this item.
     /// </summary>
-    public IReadOnlyList<WorkItemNode> Children { get; init; } = [];
+    public string? ParentKey { get; init; }
+
+    /// <summary>
+    /// Gets the identifier of an existing work item that becomes the parent of this item.
+    /// </summary>
+    public int? ParentId { get; init; }
 
     /// <summary>
     /// Gets a value indicating whether the item declares a description, either inline or from a file.

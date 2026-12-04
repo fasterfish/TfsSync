@@ -29,9 +29,13 @@ internal static class PlanRenderer
             string title = item.Title ?? $"#{item.Id}";
             string label = $"{operation} [bold]{Markup.Escape(item.Key)}[/] {Markup.Escape(title)}";
 
-            if (item.RequiresParentLink)
+            if (item.ParentKey is { } parentKey)
             {
-                label += $" [grey]LINK -> {Markup.Escape(item.ParentKey!)}[/]";
+                label += $" [grey]LINK -> {Markup.Escape(parentKey)}[/]";
+            }
+            else if (item.ParentId is { } parentId)
+            {
+                label += $" [grey]LINK -> #{parentId}[/]";
             }
 
             TreeNode node = item.ParentKey is not null && nodes.TryGetValue(item.ParentKey, out TreeNode? parent)

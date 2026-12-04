@@ -56,6 +56,54 @@ public sealed class CliCommandTests
     }
 
     [Fact]
+    public void Plan_ExternalParentId_RendersParentIdLink()
+    {
+        using var directory = new TemporaryDirectory();
+        string manifest = directory.WriteFile(
+            "manifest.yaml",
+            """
+            version: "1"
+            defaults:
+              project: P
+            items:
+              - key: child
+                type: Task
+                title: "Child"
+                parentId: 1234
+            """);
+
+        (int exitCode, string output) = CliRunner.Run("plan", manifest);
+
+        exitCode.ShouldBe(0);
+        output.ShouldContain("LINK -> #1234");
+    }
+
+    [Fact]
+    public void Validate_ParentCycle_ReturnsInvalidInputWithCycleCode()
+    {
+        using var directory = new TemporaryDirectory();
+        string manifest = directory.WriteFile(
+            "manifest.yaml",
+            """
+            version: "1"
+            defaults:
+              project: P
+            items:
+              - key: a
+                id: 1
+                parent: b
+              - key: b
+                id: 2
+                parent: a
+            """);
+
+        (int exitCode, string output) = CliRunner.Run("validate", manifest);
+
+        exitCode.ShouldBe(2);
+        output.ShouldContain("TFSSYNC1014");
+    }
+
+    [Fact]
     public void Plan_InvalidManifest_ReturnsInvalidInput()
     {
         using var directory = new TemporaryDirectory();

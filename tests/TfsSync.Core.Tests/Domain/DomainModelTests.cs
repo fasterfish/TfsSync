@@ -15,7 +15,8 @@ public sealed class DomainModelTests
         node.Title.ShouldBeNull();
         node.Fields.ShouldBeEmpty();
         node.Tags.ShouldBeEmpty();
-        node.Children.ShouldBeEmpty();
+        node.ParentKey.ShouldBeNull();
+        node.ParentId.ShouldBeNull();
         node.HasDescription.ShouldBeFalse();
         node.HasConflictingDescriptionSources.ShouldBeFalse();
     }
@@ -61,14 +62,12 @@ public sealed class DomainModelTests
     }
 
     [Fact]
-    public void WorkItemNode_PreservesChildrenInDeclarationOrder()
+    public void WorkItemNode_PreservesParentReferences()
     {
-        var first = new WorkItemNode { Key = "first" };
-        var second = new WorkItemNode { Key = "second" };
+        var node = new WorkItemNode { Key = "child", ParentKey = "root", ParentId = 42 };
 
-        var root = new WorkItemNode { Key = "root", Children = [first, second] };
-
-        root.Children.ShouldBe([first, second]);
+        node.ParentKey.ShouldBe("root");
+        node.ParentId.ShouldBe(42);
     }
 
     [Fact]
@@ -96,7 +95,7 @@ public sealed class DomainModelTests
     }
 
     [Fact]
-    public void ResolvedWorkItem_DefaultsToNoIdAndEmptyChildren()
+    public void ResolvedWorkItem_DefaultsToNoIdAndNoParent()
     {
         var item = new ResolvedWorkItem
         {
@@ -106,7 +105,8 @@ public sealed class DomainModelTests
 
         item.Project.ShouldBeNull();
         item.Id.ShouldBeNull();
-        item.Children.ShouldBeEmpty();
+        item.ParentKey.ShouldBeNull();
+        item.ParentId.ShouldBeNull();
         item.Spec.Fields.ShouldBeEmpty();
         item.Spec.Tags.ShouldBeEmpty();
     }

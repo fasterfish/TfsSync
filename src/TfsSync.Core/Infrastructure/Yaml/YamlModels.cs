@@ -79,6 +79,9 @@ internal sealed class WorkItemYaml
     [YamlMember(Alias = "tags")]
     public object? Tags { get; set; }
 
-    [YamlMember(Alias = "children")]
-    public List<WorkItemYaml>? Children { get; set; }
+    [YamlMember(Alias = "parent")]
+    public string? ParentKey { get; set; }
+
+    [YamlMember(Alias = "parentId")]
+    public int? ParentId { get; set; }
 }

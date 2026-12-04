@@ -116,6 +116,11 @@ public sealed class SyncExecutor
             operations.Add(WorkItemPatchBuilder.BuildParentLink(parentId, _baseUrl));
             message = $"Linked to parent '{parentKey}'.";
         }
+        else if (item.ParentId is { } externalParentId)
+        {
+            operations.Add(WorkItemPatchBuilder.BuildParentLink(externalParentId, _baseUrl));
+            message = $"Linked to external parent #{externalParentId}.";
+        }
 
         TfsWorkItem created = await _client
             .CreateWorkItemAsync(project, workItemType, operations, cancellationToken)
@@ -140,16 +145,25 @@ public sealed class SyncExecutor
         operations.AddRange(item.Operations);
 
         bool linked = false;
+        int? parentId = null;
         if (item.ParentKey is { } parentKey)
         {
-            int parentId = ids[parentKey];
+            parentId = ids[parentKey];
+        }
+        else if (item.ParentId is { } externalParentId)
+        {
+            parentId = externalParentId;
+        }
+
+        if (parentId is { } targetParentId)
+        {
             TfsWorkItem existing = await _client
                 .GetWorkItemAsync(id, cancellationToken)
                 .ConfigureAwait(false);
 
-            if (!HasParent(existing, parentId))
+            if (!HasParent(existing, targetParentId))
             {
-                operations.Add(WorkItemPatchBuilder.BuildParentLink(parentId, _baseUrl));
+                operations.Add(WorkItemPatchBuilder.BuildParentLink(targetParentId, _baseUrl));
                 linked = true;
             }
         }

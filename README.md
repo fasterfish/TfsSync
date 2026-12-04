@@ -11,8 +11,9 @@ and documented in Markdown that is rendered to canonical TFS-friendly HTML.
   item type, with cycle detection and deterministic merges.
 - **Deterministic planning** — `plan` prints the exact `CREATE` / `UPDATE` / `LINK` order
   before anything is sent, and `apply --dry-run` re-uses the same engine.
-- **Parent-first sync** — created parents are mapped to their new IDs and children are linked
-  with `System.LinkTypes.Hierarchy-Reverse`; one failing branch never aborts the others.
+- **Parent-first sync** — flat items declare `parent` (another manifest key) or `parentId` (an
+  existing TFS item); the planner orders parents first and the executor links them with
+  `System.LinkTypes.Hierarchy-Reverse`; one failing branch never aborts the others.
 - **Server + Cloud** — one REST client for both URL shapes, PAT or NTLM, `api-version=6.0`
   with typed errors, timeouts, and `Retry-After`/backoff retries.
 - **Markdown → TFS HTML** — `Markdig` with sanitization (no `<style>` / `<script>`) and
@@ -123,7 +124,7 @@ tfssync <command> [arguments] [options]
 | `validate <manifest>` | Loads the manifest, resolves presets, and reports issues without network access. |
 | `render-html <path> [--profile <plain\|default\|inline-styled>]` | Renders a `.md` file or every manifest description to canonical TFS HTML. |
 | `plan <manifest> [--project <name>]` | Prints the parent-first `CREATE`/`UPDATE`/`LINK` tree. |
-| `apply <manifest> [--project <name>] [--dry-run]` | Executes the plan, mapping new parent IDs to children. |
+| `apply <manifest> [--project <name>] [--dry-run]` | Executes the plan parent-first, mapping created parent keys to their new IDs and linking external `parentId` items. |
 | `inspect <id>` | Fetches a work item and prints its fields and relations. |
 
 Connection options (`inspect`, `apply`): `--url <URL>`, `--auth <none\|pat\|ntlm>`,
@@ -155,21 +156,28 @@ items:
       ## Goal
       Automate work item decomposition for TFS / Azure DevOps.
     tags: [automation]
-    children:
-      - key: task-client
-        preset: backend-task
-        id: 1234              # optional: update an existing item instead of creating one
-        title: "Implement the REST client"
-        descriptionFile: ./docs/rest-client.md
-        fields:
-          Microsoft.VSTS.Common.Priority: 1
+  - key: task-client
+    parent: feat-yaml-sync     # optional: key of another item in this manifest
+    preset: backend-task
+    id: 1234                   # optional: update an existing item instead of creating one
+    title: "Implement the REST client"
+    descriptionFile: ./docs/rest-client.md
+    fields:
+      Microsoft.VSTS.Common.Priority: 1
+  - key: task-external
+    parentId: 5678             # optional: link to an existing TFS work item directly
+    type: Task
+    title: "Track an external work item"
 ```
 
 Top-level keys: `version` (must be `"1"`), `presetsPaths` (alias `presetPaths`), `defaults`
 (`project`, `htmlProfile`), and `items`. Item keys: `key` (unique, required), `id`, `preset`,
 `type`, `title`, `descriptionMarkdown` **or** `descriptionFile` (mutually exclusive), `fields`,
-`tags`, `children`. Description and preset paths are resolved relative to the manifest file;
-`type` and `title` are required for items that are created (`id` omitted).
+`tags`, and one optional parent reference: `parent` or `parentId` (mutually exclusive). `items`
+is a flat list; declarations may appear in any order and the planner topologically sorts
+parents before children while preserving YAML order as the tie-breaker. Description and preset
+paths are resolved relative to the manifest file; `type` and `title` are required for items
+that are created (`id` omitted).
 
 ### Presets
 
@@ -216,6 +224,10 @@ Codes are stable and machine-readable. `TFSSYNC1xxx` are errors that block `appl
 | `TFSSYNC1008` | Duplicate preset name |
 | `TFSSYNC1009` | Duplicate work item key |
 | `TFSSYNC1010` | Missing/invalid required value |
+| `TFSSYNC1011` | Both `parent` and `parentId` declared |
+| `TFSSYNC1012` | Non-positive `parentId` |
+| `TFSSYNC1013` | Unknown `parent` key |
+| `TFSSYNC1014` | Self-parenting or parent cycle |
 | `TFSSYNC2000` | Unsupported manifest version (warning) |
 | `TFSSYNC2001` | Missing `defaults.project` (warning) |
 | `TFSSYNC2002` | Empty manifest (warning) |

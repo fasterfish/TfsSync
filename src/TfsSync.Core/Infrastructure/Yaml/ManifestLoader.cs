@@ -192,19 +192,6 @@ public sealed class ManifestLoader
         string tagsLocation = $"{location}.tags";
         YamlDocumentSupport.TryNormalizeTags(model.Tags, tagsLocation, issues, out IReadOnlyList<string> tags);
 
-        var children = new List<WorkItemNode>(model.Children?.Count ?? 0);
-        if (model.Children is not null)
-        {
-            for (int index = 0; index < model.Children.Count; index++)
-            {
-                WorkItemNode? child = BuildNode(model.Children[index], $"{location}.children[{index}]", issues);
-                if (child is not null)
-                {
-                    children.Add(child);
-                }
-            }
-        }
-
         if (issues.Count > issuesBefore)
         {
             return null;
@@ -221,7 +208,8 @@ public sealed class ManifestLoader
             DescriptionFile = YamlDocumentSupport.NormalizeOptionalText(model.DescriptionFile),
             Fields = fields,
             Tags = tags,
-            Children = children,
+            ParentKey = YamlDocumentSupport.NormalizeOptionalText(model.ParentKey),
+            ParentId = model.ParentId,
         };
     }
 

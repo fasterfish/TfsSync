@@ -43,7 +43,7 @@ internal sealed class ValidateCommand : Command<ValidateSettings>
             return ExitCodes.InvalidInput;
         }
 
-        int itemCount = CommandSupport.Flatten(validated.Report.Items).Count();
+        int itemCount = validated.Report.Items.Count;
         console.MarkupLine($"[green]Validation succeeded[/] — {itemCount} work item(s) resolved.");
         return ExitCodes.Success;
     }

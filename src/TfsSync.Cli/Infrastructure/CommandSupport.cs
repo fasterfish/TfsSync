@@ -69,35 +69,4 @@ internal static class CommandSupport
 
         return result.Value;
     }
-
-    /// <summary>
-    /// Flattens a resolved work item tree in parent-first order.
-    /// </summary>
-    /// <param name="roots">The resolved root items.</param>
-    /// <returns>The flattened items with their zero-based depth.</returns>
-    public static IEnumerable<(ResolvedWorkItem Item, int Depth)> Flatten(IEnumerable<ResolvedWorkItem> roots)
-    {
-        ArgumentNullException.ThrowIfNull(roots);
-        return FlattenCore(roots);
-    }
-
-    private static IEnumerable<(ResolvedWorkItem Item, int Depth)> FlattenCore(IEnumerable<ResolvedWorkItem> roots)
-    {
-        var stack = new Stack<(ResolvedWorkItem Item, int Depth)>();
-        foreach (ResolvedWorkItem root in roots.Reverse())
-        {
-            stack.Push((root, 0));
-        }
-
-        while (stack.Count > 0)
-        {
-            (ResolvedWorkItem item, int depth) = stack.Pop();
-            yield return (item, depth);
-
-            foreach (ResolvedWorkItem child in item.Children.Reverse())
-            {
-                stack.Push((child, depth + 1));
-            }
-        }
-    }
 }

@@ -32,9 +32,15 @@ public sealed record SyncPlanItem
     public required int Depth { get; init; }
 
     /// <summary>
-    /// Gets the manifest key of the parent work item, or <see langword="null"/> for root items.
+    /// Gets the manifest key of the parent work item, or <see langword="null"/> for root items
+    /// and items whose parent is an existing external work item.
     /// </summary>
     public string? ParentKey { get; init; }
+
+    /// <summary>
+    /// Gets the identifier of an existing work item that becomes the parent of this item.
+    /// </summary>
+    public int? ParentId { get; init; }
 
     /// <summary>
     /// Gets the project that receives a newly created work item.
@@ -76,7 +82,7 @@ public sealed record SyncPlanItem
     public SyncOperationKind Operation => Id is null ? SyncOperationKind.Create : SyncOperationKind.Update;
 
     /// <summary>
-    /// Gets a value indicating whether the item must be linked to an executed parent.
+    /// Gets a value indicating whether the item must be linked to a parent.
     /// </summary>
-    public bool RequiresParentLink => ParentKey is not null;
+    public bool RequiresParentLink => ParentKey is not null || ParentId is not null;
 }

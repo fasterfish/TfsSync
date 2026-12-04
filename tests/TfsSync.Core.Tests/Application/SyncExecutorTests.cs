@@ -14,7 +14,7 @@ public sealed class SyncExecutorTests
         new MarkdownCanonicalizer(new HtmlTransformer());
 
     [Fact]
-    public async Task ExecuteAsync_ThreeLevelTree_CreatesParentFirstAndLinksChildren()
+    public async Task ExecuteAsync_ThreeLevelHierarchy_CreatesParentFirstAndLinksChildren()
     {
         var client = Substitute.For<ITfsClient>();
         int nextId = 100;
@@ -35,18 +35,9 @@ public sealed class SyncExecutorTests
             });
 
         SyncPlan plan = CreatePlan(
-            Item(
-                "epic",
-                type: "Epic",
-                title: "Epic",
-                children:
-                [
-                    Item(
-                        "feature",
-                        type: "Feature",
-                        title: "Feature",
-                        children: [Item("task", type: "Task", title: "Task")]),
-                ]));
+            Item("epic", type: "Epic", title: "Epic"),
+            Item("feature", type: "Feature", title: "Feature", parentKey: "epic"),
+            Item("task", type: "Task", title: "Task", parentKey: "feature"));
 
         var executor = new SyncExecutor(client, BaseUrl);
         SyncExecutionResult result = await executor.ExecuteAsync(plan, TestContext.Current.CancellationToken);
@@ -85,12 +76,10 @@ public sealed class SyncExecutorTests
                 Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new TfsWorkItem { Id = 11 }));
 
-        ResolvedWorkItem parent = Item("parent", id: 10, title: "Updated parent") with
-        {
-            Children = [Item("child", type: "Task", title: "New child")],
-        };
+        SyncPlan plan = CreatePlan(
+            Item("parent", id: 10, title: "Updated parent"),
+            Item("child", type: "Task", title: "New child", parentKey: "parent"));
 
-        SyncPlan plan = CreatePlan(parent);
         var executor = new SyncExecutor(client, BaseUrl);
         SyncExecutionResult result = await executor.ExecuteAsync(plan, TestContext.Current.CancellationToken);
 
@@ -112,6 +101,101 @@ public sealed class SyncExecutorTests
             Arg.Is<IReadOnlyList<WorkItemPatchOperation>>(operations => ParentLinkId(operations) == 10),
             Arg.Any<CancellationToken>());
         await client.DidNotReceive().GetWorkItemAsync(Arg.Any<int>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CreateWithExternalParentId_LinksDirectly()
+    {
+        var client = Substitute.For<ITfsClient>();
+        var creates = new List<CreateCall>();
+
+        client.CreateWorkItemAsync(
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                creates.Add(new CreateCall(
+                    call.ArgAt<string>(0),
+                    call.ArgAt<string>(1),
+                    call.ArgAt<IReadOnlyList<WorkItemPatchOperation>>(2)));
+                return Task.FromResult(new TfsWorkItem { Id = 300 });
+            });
+
+        SyncPlan plan = CreatePlan(Item("child", type: "Task", title: "Child", parentId: 42));
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
+
+        creates.ShouldHaveSingleItem();
+        ParentLinkId(creates[0].Operations).ShouldBe(42);
+        result.Items.ShouldHaveSingleItem().Outcome.ShouldBe(SyncItemOutcome.Created);
+        result.Items[0].Message.ShouldBe("Linked to external parent #42.");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_UpdateWithExternalParentId_AddsLink()
+    {
+        var client = Substitute.For<ITfsClient>();
+        var updates = new Dictionary<int, IReadOnlyList<WorkItemPatchOperation>>();
+
+        client.GetWorkItemAsync(6, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem { Id = 6 }));
+        client.UpdateWorkItemAsync(
+                Arg.Any<int>(),
+                Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                updates[call.ArgAt<int>(0)] = (IReadOnlyList<WorkItemPatchOperation>)call[1];
+                return Task.FromResult(new TfsWorkItem { Id = call.ArgAt<int>(0) });
+            });
+
+        SyncPlan plan = CreatePlan(Item("child", id: 6, title: "Child", parentId: 42));
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
+
+        result.Items[0].Outcome.ShouldBe(SyncItemOutcome.Updated);
+        ParentLinkId(updates[6]).ShouldBe(42);
+        result.Items[0].Message.ShouldBe("Parent link added.");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_UpdateChildWithExistingExternalParent_DoesNotAddDuplicateLink()
+    {
+        var client = Substitute.For<ITfsClient>();
+        var updates = new Dictionary<int, IReadOnlyList<WorkItemPatchOperation>>();
+
+        client.GetWorkItemAsync(6, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem
+            {
+                Id = 6,
+                Relations =
+                [
+                    new TfsWorkItemRelation
+                    {
+                        Rel = WorkItemFields.ParentRelation,
+                        Url = new Uri("https://dev.azure.com/org/_apis/wit/workItems/42"),
+                    },
+                ],
+            }));
+        client.UpdateWorkItemAsync(
+                Arg.Any<int>(),
+                Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                updates[call.ArgAt<int>(0)] = (IReadOnlyList<WorkItemPatchOperation>)call[1];
+                return Task.FromResult(new TfsWorkItem { Id = call.ArgAt<int>(0) });
+            });
+
+        SyncPlan plan = CreatePlan(Item("child", id: 6, parentId: 42));
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
+
+        result.Items[0].Outcome.ShouldBe(SyncItemOutcome.Unchanged);
+        updates.ShouldBeEmpty();
+        await client.Received(1).GetWorkItemAsync(6, Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -143,12 +227,12 @@ public sealed class SyncExecutorTests
                 return Task.FromResult(new TfsWorkItem { Id = call.ArgAt<int>(0) });
             });
 
-        ResolvedWorkItem parent = Item("parent", id: 5, title: "Parent") with
-        {
-            Children = [Item("child", id: 6, title: "Child")],
-        };
+        SyncPlan plan = CreatePlan(
+            Item("parent", id: 5, title: "Parent"),
+            Item("child", id: 6, title: "Child", parentKey: "parent"));
 
-        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl).ExecuteAsync(CreatePlan(parent), TestContext.Current.CancellationToken);
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
 
         result.Items[1].Outcome.ShouldBe(SyncItemOutcome.Updated);
         updates[6].ShouldNotContain(static operation => operation.Path == "/relations/-");
@@ -173,12 +257,12 @@ public sealed class SyncExecutorTests
                 return Task.FromResult(new TfsWorkItem { Id = call.ArgAt<int>(0) });
             });
 
-        ResolvedWorkItem parent = Item("parent", id: 5, title: "Parent") with
-        {
-            Children = [Item("child", id: 6, title: "Child")],
-        };
+        SyncPlan plan = CreatePlan(
+            Item("parent", id: 5, title: "Parent"),
+            Item("child", id: 6, title: "Child", parentKey: "parent"));
 
-        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl).ExecuteAsync(CreatePlan(parent), TestContext.Current.CancellationToken);
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
 
         result.Items[1].Outcome.ShouldBe(SyncItemOutcome.Updated);
         ParentLinkId(updates[6]).ShouldBe(5);
@@ -204,13 +288,13 @@ public sealed class SyncExecutorTests
                     : Task.FromResult(new TfsWorkItem { Id = 200 });
             });
 
-        ResolvedWorkItem failing = Item("a", type: "Task", title: "A") with
-        {
-            Children = [Item("a-child", type: "Task", title: "A child")],
-        };
+        SyncPlan plan = CreatePlan(
+            Item("a", type: "Task", title: "A"),
+            Item("a-child", type: "Task", title: "A child", parentKey: "a"),
+            Item("b", type: "Task", title: "B"));
 
-        SyncPlan plan = CreatePlan(failing, Item("b", type: "Task", title: "B"));
-        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl).ExecuteAsync(plan, TestContext.Current.CancellationToken);
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
 
         result.Items.Select(static item => item.Key).ShouldBe(["a", "a-child", "b"]);
         result.Items.Select(static item => item.Outcome).ShouldBe(
@@ -237,7 +321,8 @@ public sealed class SyncExecutorTests
         var client = Substitute.For<ITfsClient>();
         SyncPlan plan = CreatePlan(Item("root", id: 3));
 
-        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl).ExecuteAsync(plan, TestContext.Current.CancellationToken);
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
 
         result.Items.ShouldHaveSingleItem().Outcome.ShouldBe(SyncItemOutcome.Unchanged);
         client.ReceivedCalls().ShouldBeEmpty();
@@ -263,9 +348,9 @@ public sealed class SyncExecutorTests
             () => new SyncExecutor(client, BaseUrl).ExecuteAsync(plan, source.Token));
     }
 
-    private static SyncPlan CreatePlan(params ResolvedWorkItem[] roots)
+    private static SyncPlan CreatePlan(params ResolvedWorkItem[] items)
     {
-        Result<SyncPlan> result = SyncPlanner.Create(roots, "P", Canonicalizer);
+        Result<SyncPlan> result = SyncPlanner.Create(items, "P", Canonicalizer);
         result.IsSuccess.ShouldBeTrue();
         return result.Value;
     }
@@ -294,7 +379,8 @@ public sealed class SyncExecutorTests
         int? id = null,
         string? type = "Task",
         string? title = null,
-        IReadOnlyList<ResolvedWorkItem>? children = null) =>
+        string? parentKey = null,
+        int? parentId = null) =>
         new()
         {
             Key = key,
@@ -305,7 +391,8 @@ public sealed class SyncExecutorTests
                 WorkItemType = type,
                 Title = title,
             },
-            Children = children ?? [],
+            ParentKey = parentKey,
+            ParentId = parentId,
         };
 
     private sealed record CreateCall(

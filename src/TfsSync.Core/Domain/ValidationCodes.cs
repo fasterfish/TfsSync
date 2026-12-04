@@ -38,6 +38,18 @@ public static class ValidationCodes
     /// <summary>A required value is missing or invalid.</summary>
     public const string MissingRequiredValue = "TFSSYNC1010";
 
+    /// <summary>A work item declares both <c>parent</c> and <c>parentId</c>.</summary>
+    public const string ParentConflict = "TFSSYNC1011";
+
+    /// <summary>A work item declares a <c>parentId</c> that is not a positive integer.</summary>
+    public const string InvalidParentId = "TFSSYNC1012";
+
+    /// <summary>A work item references a <c>parent</c> key that is not declared in <c>items</c>.</summary>
+    public const string UnknownParent = "TFSSYNC1013";
+
+    /// <summary>The parent references of a manifest contain a self-reference or a cycle.</summary>
+    public const string ParentCycle = "TFSSYNC1014";
+
     /// <summary>The manifest declares an unsupported schema version.</summary>
     public const string UnsupportedVersion = "TFSSYNC2000";
 

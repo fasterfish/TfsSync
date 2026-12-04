@@ -5,6 +5,9 @@ namespace TfsSync.Core.Application;
 /// </summary>
 public static class ManifestValidator
 {
+    private const int Visiting = 1;
+    private const int Visited = 2;
+
     private static readonly FrozenDictionary<string, string> EmptyFields = FrozenDictionary<string, string>.Empty;
 
     /// <summary>
@@ -12,7 +15,7 @@ public static class ManifestValidator
     /// </summary>
     /// <param name="manifest">The manifest to validate.</param>
     /// <param name="presets">The resolver that flattens preset inheritance.</param>
-    /// <returns>A report containing all issues and, when no errors occurred, the resolved item tree.</returns>
+    /// <returns>A report containing all issues and, when no errors occurred, the resolved items.</returns>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="manifest"/> or <paramref name="presets"/> is <see langword="null"/>.
     /// </exception>
@@ -71,6 +74,8 @@ public static class ManifestValidator
                 resolved.Add(item);
             }
         }
+
+        ValidateParents(manifest, issues);
 
         bool hasErrors = issues.Exists(static issue => issue.Severity == ValidationSeverity.Error);
         return new ValidationReport(issues, hasErrors ? [] : resolved);
@@ -200,31 +205,156 @@ public static class ManifestValidator
             Tags = tags,
         };
 
-        var children = new List<ResolvedWorkItem>(node.Children.Count);
-        for (int index = 0; index < node.Children.Count; index++)
-        {
-            ResolvedWorkItem? child = ValidateItem(
-                manifest,
-                node.Children[index],
-                $"{path}.children[{index}]",
-                presets,
-                keys,
-                issues);
-            if (child is not null)
-            {
-                children.Add(child);
-            }
-        }
-
         return new ResolvedWorkItem
         {
             Key = node.Key,
             Project = manifest.Defaults.Project,
             Id = node.Id,
             Spec = spec,
-            Children = children,
+            ParentKey = Normalize(node.ParentKey),
+            ParentId = node.ParentId,
         };
     }
+
+    private static void ValidateParents(ManifestDocument manifest, List<ValidationIssue> issues)
+    {
+        var declared = new Dictionary<string, WorkItemNode>(StringComparer.OrdinalIgnoreCase);
+        for (int index = 0; index < manifest.Items.Count; index++)
+        {
+            WorkItemNode node = manifest.Items[index];
+            if (string.IsNullOrWhiteSpace(node.Key))
+            {
+                continue;
+            }
+
+            string path = $"items[{index}]";
+            string? parentKey = Normalize(node.ParentKey);
+
+            if (parentKey is not null && node.ParentId is not null)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.ParentConflict,
+                    Message = $"Work item '{node.Key}' declares both parent '{parentKey}' and parentId '{node.ParentId}'; choose one.",
+                    Location = path,
+                });
+            }
+
+            if (node.ParentId is <= 0)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.InvalidParentId,
+                    Message = $"Work item '{node.Key}' declares an invalid parentId '{node.ParentId}'; parentId must be a positive integer.",
+                    Location = $"{path}.parentId",
+                });
+            }
+
+            declared.TryAdd(node.Key, node);
+        }
+
+        foreach (WorkItemNode node in declared.Values)
+        {
+            if (node.ParentId is not null)
+            {
+                continue;
+            }
+
+            string? parentKey = Normalize(node.ParentKey);
+            if (parentKey is not null && !declared.ContainsKey(parentKey))
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.UnknownParent,
+                    Message = $"Work item '{node.Key}' references unknown parent key '{parentKey}'.",
+                    Location = $"{node.Key}.parent",
+                });
+            }
+        }
+
+        ValidateParentCycles(declared, issues);
+    }
+
+    private static void ValidateParentCycles(
+        Dictionary<string, WorkItemNode> declared,
+        List<ValidationIssue> issues)
+    {
+        var state = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var chain = new List<string>();
+
+        foreach (string key in declared.Keys)
+        {
+            Visit(key, declared, state, chain, issues);
+        }
+    }
+
+    private static void Visit(
+        string key,
+        Dictionary<string, WorkItemNode> declared,
+        Dictionary<string, int> state,
+        List<string> chain,
+        List<ValidationIssue> issues)
+    {
+        if (state.TryGetValue(key, out int status))
+        {
+            if (status == Visiting)
+            {
+                ReportCycle(key, chain, issues);
+            }
+
+            return;
+        }
+
+        state[key] = Visiting;
+        chain.Add(key);
+
+        string? parentKey = Normalize(declared[key].ParentKey);
+        if (parentKey is not null && declared[key].ParentId is null)
+        {
+            string canonicalParent = declared.TryGetValue(parentKey, out WorkItemNode? parent)
+                ? parent.Key
+                : parentKey;
+
+            if (string.Equals(canonicalParent, key, StringComparison.OrdinalIgnoreCase))
+            {
+                ReportCycle(key, chain, issues);
+            }
+            else if (declared.ContainsKey(canonicalParent))
+            {
+                Visit(canonicalParent, declared, state, chain, issues);
+            }
+        }
+
+        chain.RemoveAt(chain.Count - 1);
+        state[key] = Visited;
+    }
+
+    private static void ReportCycle(string repeatedKey, List<string> chain, List<ValidationIssue> issues)
+    {
+        int start = chain.FindIndex(item => string.Equals(item, repeatedKey, StringComparison.OrdinalIgnoreCase));
+        if (start < 0)
+        {
+            return;
+        }
+
+        var cycle = new List<string>(chain.Count - start + 1);
+        cycle.AddRange(chain.Skip(start));
+        cycle.Add(chain[start]);
+
+        issues.Add(new ValidationIssue
+        {
+            Severity = ValidationSeverity.Error,
+            Code = ValidationCodes.ParentCycle,
+            Message = $"Work item parent cycle detected: {string.Join(" -> ", cycle)}.",
+            Location = chain[start],
+        });
+    }
+
+    private static string? Normalize(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static string ResolveDescriptionFile(ManifestDocument manifest, string descriptionFile)
     {

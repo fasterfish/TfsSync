@@ -12,7 +12,7 @@ public sealed class ManifestLoaderTests
     private static readonly string SourcePath = Path.Combine(SourceDirectory, "manifest.yaml");
 
     [Fact]
-    public void Parse_ValidManifest_MapsTreeAndDefaults()
+    public void Parse_ValidManifest_MapsFlatItemsAndDefaults()
     {
         const string yaml = """
             version: 1
@@ -32,10 +32,10 @@ public sealed class ManifestLoaderTests
                   System.AreaPath: MyProject\Area
                   Custom.Priority: 1
                 tags: [alpha, beta]
-                children:
-                  - key: child
-                    descriptionFile: child.md
-                    tags: solo
+              - key: child
+                parent: root
+                descriptionFile: child.md
+                tags: solo
             """;
 
         Result<ManifestDocument> result = Loader.Parse(yaml, SourcePath);
@@ -48,7 +48,7 @@ public sealed class ManifestLoaderTests
         manifest.PresetPaths[0].ShouldBe(Path.Combine(SourceDirectory, "presets"));
         manifest.Defaults.Project.ShouldBe("MyProject");
         manifest.Defaults.HtmlProfile.ShouldBe("plain");
-        manifest.Items.ShouldHaveSingleItem();
+        manifest.Items.Count.ShouldBe(2);
 
         WorkItemNode root = manifest.Items[0];
         root.Key.ShouldBe("root");
@@ -60,10 +60,33 @@ public sealed class ManifestLoaderTests
         root.Fields["System.AreaPath"].ShouldBe(@"MyProject\Area");
         root.Fields["Custom.Priority"].ShouldBe("1");
         root.Tags.ShouldBe(["alpha", "beta"], ignoreOrder: false);
-        root.Children.ShouldHaveSingleItem();
-        root.Children[0].Key.ShouldBe("child");
-        root.Children[0].DescriptionFile.ShouldBe("child.md");
-        root.Children[0].WorkItemType.ShouldBeNull();
+        root.ParentKey.ShouldBeNull();
+        root.ParentId.ShouldBeNull();
+
+        WorkItemNode child = manifest.Items[1];
+        child.Key.ShouldBe("child");
+        child.ParentKey.ShouldBe("root");
+        child.ParentId.ShouldBeNull();
+        child.DescriptionFile.ShouldBe("child.md");
+        child.WorkItemType.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Parse_ParentId_MapsExternalParentIdentifier()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - key: child
+                parentId: 1234
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml, SourcePath);
+
+        result.IsSuccess.ShouldBeTrue();
+        WorkItemNode child = result.Value.Items.ShouldHaveSingleItem();
+        child.ParentKey.ShouldBeNull();
+        child.ParentId.ShouldBe(1234);
     }
 
     [Fact]
@@ -197,8 +220,10 @@ public sealed class ManifestLoaderTests
         Result<ManifestDocument> result = Loader.Load(RepositoryPaths.ExampleManifest);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.Items.ShouldHaveSingleItem();
-        result.Value.Items[0].Children.Count.ShouldBe(2);
+        result.Value.Items.Count.ShouldBe(3);
+        result.Value.Items[0].Key.ShouldBe("feat-yaml-sync");
+        result.Value.Items[1].ParentKey.ShouldBe("feat-yaml-sync");
+        result.Value.Items[2].ParentKey.ShouldBe("feat-yaml-sync");
         result.Value.PresetPaths.ShouldHaveSingleItem();
         Path.IsPathRooted(result.Value.PresetPaths[0]).ShouldBeTrue();
     }

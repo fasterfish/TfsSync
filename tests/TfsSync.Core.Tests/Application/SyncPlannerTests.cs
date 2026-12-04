@@ -12,22 +12,16 @@ public sealed class SyncPlannerTests
         new MarkdownCanonicalizer(new HtmlTransformer());
 
     [Fact]
-    public void Create_ThreeLevelTree_FlattensParentFirstAndCountsLinks()
+    public void Create_ThreeLevelHierarchy_FlattensParentFirstAndCountsLinks()
     {
-        ResolvedWorkItem tree = Item(
-            "epic",
-            type: "Epic",
-            title: "Epic",
-            children:
+        Result<SyncPlan> result = SyncPlanner.Create(
             [
-                Item(
-                    "feature",
-                    type: "Feature",
-                    title: "Feature",
-                    children: [Item("task", type: "Task", title: "Task")]),
-            ]);
-
-        Result<SyncPlan> result = SyncPlanner.Create([tree], project: null, Canonicalizer);
+                Item("epic", type: "Epic", title: "Epic"),
+                Item("feature", type: "Feature", title: "Feature", parentKey: "epic"),
+                Item("task", type: "Task", title: "Task", parentKey: "feature"),
+            ],
+            project: null,
+            Canonicalizer);
 
         result.IsSuccess.ShouldBeTrue();
         SyncPlan plan = result.Value;
@@ -40,13 +34,68 @@ public sealed class SyncPlannerTests
     }
 
     [Fact]
+    public void Create_OutOfOrderParentDeclaration_OrdersParentFirst()
+    {
+        Result<SyncPlan> result = SyncPlanner.Create(
+            [
+                Item("task", type: "Task", title: "Task", parentKey: "feature"),
+                Item("epic", type: "Epic", title: "Epic"),
+                Item("feature", type: "Feature", title: "Feature", parentKey: "epic"),
+            ],
+            "P",
+            Canonicalizer);
+
+        result.IsSuccess.ShouldBeTrue();
+        SyncPlan plan = result.Value;
+        plan.Items.Select(static item => item.Key).ShouldBe(["epic", "feature", "task"]);
+        plan.Items.Select(static item => item.Depth).ShouldBe([0, 1, 2]);
+    }
+
+    [Fact]
+    public void Create_OutOfOrderSiblings_PreservesDeclarationOrderAsTieBreaker()
+    {
+        Result<SyncPlan> result = SyncPlanner.Create(
+            [
+                Item("task-b", type: "Task", title: "B", parentKey: "root"),
+                Item("root", type: "Feature", title: "Root"),
+                Item("task-a", type: "Task", title: "A", parentKey: "root"),
+                Item("other", type: "Task", title: "Other"),
+            ],
+            "P",
+            Canonicalizer);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Items.Select(static item => item.Key)
+            .ShouldBe(["root", "task-b", "task-a", "other"]);
+    }
+
+    [Fact]
+    public void Create_ExternalParentId_SetsParentIdAndCountsLink()
+    {
+        Result<SyncPlan> result = SyncPlanner.Create(
+            [Item("child", type: "Task", title: "Child", parentId: 42)],
+            "P",
+            Canonicalizer);
+
+        result.IsSuccess.ShouldBeTrue();
+        SyncPlanItem planned = result.Value.Items.ShouldHaveSingleItem();
+        planned.ParentKey.ShouldBeNull();
+        planned.ParentId.ShouldBe(42);
+        planned.Depth.ShouldBe(0);
+        planned.RequiresParentLink.ShouldBeTrue();
+        result.Value.LinkCount.ShouldBe(1);
+    }
+
+    [Fact]
     public void Create_UpdateWithChild_PreparesUpsertAddOperations()
     {
-        ResolvedWorkItem parent = Item("parent", id: 10, title: "Updated parent");
-        ResolvedWorkItem child = Item("child", type: "Task", title: "New child", children: []);
-        parent = parent with { Children = [child] };
-
-        Result<SyncPlan> result = SyncPlanner.Create([parent], "P", Canonicalizer);
+        Result<SyncPlan> result = SyncPlanner.Create(
+            [
+                Item("parent", id: 10, title: "Updated parent"),
+                Item("child", type: "Task", title: "New child", parentKey: "parent"),
+            ],
+            "P",
+            Canonicalizer);
 
         result.IsSuccess.ShouldBeTrue();
         SyncPlan plan = result.Value;
@@ -158,14 +207,13 @@ public sealed class SyncPlannerTests
     [Fact]
     public void Create_ProjectOverride_AppliesToEveryItem()
     {
-        ResolvedWorkItem tree = Item(
-            "root",
-            type: "Task",
-            title: "Root",
-            project: "Manifest",
-            children: [Item("child", type: "Task", title: "Child", project: "Manifest")]);
-
-        Result<SyncPlan> result = SyncPlanner.Create([tree], "Overridden", Canonicalizer);
+        Result<SyncPlan> result = SyncPlanner.Create(
+            [
+                Item("root", type: "Task", title: "Root", project: "Manifest"),
+                Item("child", type: "Task", title: "Child", project: "Manifest", parentKey: "root"),
+            ],
+            "Overridden",
+            Canonicalizer);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.Items.ShouldAllBe(static item => item.Project == "Overridden");
@@ -195,6 +243,34 @@ public sealed class SyncPlannerTests
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.DuplicateWorkItemKey);
     }
 
+    [Fact]
+    public void Create_UnknownParent_Fails()
+    {
+        Result<SyncPlan> result = SyncPlanner.Create(
+            [Item("child", type: "Task", title: "Child", parentKey: "ghost")],
+            "P",
+            Canonicalizer);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.UnknownParent);
+    }
+
+    [Fact]
+    public void Create_ParentCycle_FailsWithClearChain()
+    {
+        Result<SyncPlan> result = SyncPlanner.Create(
+            [
+                Item("a", type: "Task", title: "A", parentKey: "b"),
+                Item("b", type: "Task", title: "B", parentKey: "a"),
+            ],
+            "P",
+            Canonicalizer);
+
+        result.IsFailure.ShouldBeTrue();
+        ValidationIssue issue = result.Issues.Single(candidate => candidate.Code == ValidationCodes.ParentCycle);
+        issue.Message.ShouldContain("a -> b -> a");
+    }
+
     private static ResolvedWorkItem Item(
         string key,
         int? id = null,
@@ -203,7 +279,8 @@ public sealed class SyncPlannerTests
         string? markdown = null,
         string? profile = null,
         string? project = "P",
-        IReadOnlyList<ResolvedWorkItem>? children = null) =>
+        string? parentKey = null,
+        int? parentId = null) =>
         new()
         {
             Key = key,
@@ -216,6 +293,7 @@ public sealed class SyncPlannerTests
                 DescriptionMarkdown = markdown,
                 HtmlProfile = profile,
             },
-            Children = children ?? [],
+            ParentKey = parentKey,
+            ParentId = parentId,
         };
 }
