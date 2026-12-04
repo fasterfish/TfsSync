@@ -14,11 +14,15 @@ internal static class CommandSupport
     /// <param name="console">The target console.</param>
     /// <param name="manifests">The manifest service.</param>
     /// <param name="path">The manifest path.</param>
+    /// <param name="suppressWarnings">
+    /// When <see langword="true"/>, warnings are not written unless validation also produced errors.
+    /// </param>
     /// <returns>The validated manifest, or <see langword="null"/> when loading or validation failed.</returns>
     public static ValidatedManifest? Load(
         IAnsiConsole console,
         ManifestService manifests,
-        string path)
+        string path,
+        bool suppressWarnings = false)
     {
         ArgumentNullException.ThrowIfNull(console);
         ArgumentNullException.ThrowIfNull(manifests);
@@ -31,9 +35,18 @@ internal static class CommandSupport
             return null;
         }
 
-        ReportWriter.WriteIssues(console, result.Value.Report.Issues);
+        if (!suppressWarnings)
+        {
+            ReportWriter.WriteIssues(console, result.Value.Report.Issues);
+        }
+
         if (result.Value.Report.HasErrors)
         {
+            if (suppressWarnings)
+            {
+                ReportWriter.WriteIssues(console, result.Value.Report.Issues);
+            }
+
             console.MarkupLine("[red]Manifest validation failed.[/]");
             return null;
         }

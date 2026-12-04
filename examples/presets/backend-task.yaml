@@ -1,8 +1,14 @@
+# Backend task preset: inherits `base` through `extends`, adds Task defaults,
+# readable field aliases, and additional tags.
 name: backend-task
 extends: base
 workItemType: Task
+fieldAliases:
+  priority: Microsoft.VSTS.Common.Priority
+  storyPoints: Microsoft.VSTS.Scheduling.StoryPoints
 fields:
-  Microsoft.VSTS.Common.Priority: 2
+  priority: 2
+  storyPoints: 3
 tags:
   - backend
   - dotnet

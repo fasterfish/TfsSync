@@ -1,0 +1,88 @@
+using System.Text.Json;
+using TfsSync.Core.Application.Sync;
+
+namespace TfsSync.Cli.Infrastructure;
+
+/// <summary>
+/// Writes the <c>apply --json</c> payloads without any Spectre.Console tables or markup.
+/// </summary>
+internal static class ApplyJsonWriter
+{
+    /// <summary>
+    /// Writes the dry-run payload for <paramref name="plan"/>.
+    /// </summary>
+    /// <param name="console">The target console.</param>
+    /// <param name="plan">The plan to serialize.</param>
+    public static void WriteDryRun(IAnsiConsole console, SyncPlan plan)
+    {
+        ArgumentNullException.ThrowIfNull(console);
+        ArgumentNullException.ThrowIfNull(plan);
+
+        var payload = new ApplyDryRunJson
+        {
+            DryRun = true,
+            CreateCount = plan.CreateCount,
+            UpdateCount = plan.UpdateCount,
+            LinkCount = plan.LinkCount,
+            Items = plan.Items.Select(static item => new ApplyDryRunItemJson
+            {
+                Key = item.Key,
+                Operation = item.Operation == SyncOperationKind.Create ? "create" : "update",
+                Depth = item.Depth,
+                ParentKey = item.ParentKey,
+                ParentId = item.ParentId,
+                Project = item.Project,
+                WorkItemType = item.WorkItemType,
+                Title = item.Title,
+                Id = item.Id,
+            }).ToArray(),
+        };
+
+        Write(console, JsonSerializer.Serialize(payload, CliJsonContext.Default.ApplyDryRunJson));
+    }
+
+    /// <summary>
+    /// Writes the live execution payload.
+    /// </summary>
+    /// <param name="console">The target console.</param>
+    /// <param name="result">The execution result to serialize.</param>
+    /// <param name="writeBackApplied">Whether created identifiers were written back to the manifest.</param>
+    public static void WriteLive(IAnsiConsole console, SyncExecutionResult result, bool writeBackApplied)
+    {
+        ArgumentNullException.ThrowIfNull(console);
+        ArgumentNullException.ThrowIfNull(result);
+
+        var payload = new ApplyLiveJson
+        {
+            DryRun = false,
+            WriteBackApplied = writeBackApplied,
+            CreatedCount = result.CreatedCount,
+            UpdatedCount = result.UpdatedCount,
+            UnchangedCount = result.UnchangedCount,
+            SkippedCount = result.SkippedCount,
+            FailedCount = result.FailedCount,
+            Items = result.Items.Select(static item => new ApplyLiveItemJson
+            {
+                Key = item.Key,
+                Outcome = FormatOutcome(item.Outcome),
+                Id = item.Id,
+                Message = item.Message,
+            }).ToArray(),
+        };
+
+        Write(console, JsonSerializer.Serialize(payload, CliJsonContext.Default.ApplyLiveJson));
+    }
+
+    private static string FormatOutcome(SyncItemOutcome outcome) => outcome switch
+    {
+        SyncItemOutcome.Created => "created",
+        SyncItemOutcome.Updated => "updated",
+        SyncItemOutcome.Unchanged => "unchanged",
+        SyncItemOutcome.Skipped => "skipped",
+        SyncItemOutcome.Failed => "failed",
+        _ => "unknown",
+    };
+
+    private static void Write(IAnsiConsole console, string json) =>
+        console.Profile.Out.Writer.WriteLine(json);
+}

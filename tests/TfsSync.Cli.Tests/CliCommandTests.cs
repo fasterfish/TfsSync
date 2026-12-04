@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace TfsSync.Cli.Tests;
 
 public sealed class CliCommandTests
@@ -56,9 +58,12 @@ public sealed class CliCommandTests
     }
 
     [Fact]
-    public void Plan_ExampleManifest_PrintsCreateAndLinkOperations()
+    public void Apply_DryRun_ExampleManifest_PrintsCreateAndLinkOperations()
     {
-        (int exitCode, string output) = CliRunner.Run("plan", RepositoryPaths.ExampleManifest);
+        (int exitCode, string output) = CliRunner.Run(
+            "apply",
+            RepositoryPaths.ExampleManifest,
+            "--dry-run");
 
         exitCode.ShouldBe(0);
         output.ShouldContain("CREATE");
@@ -67,7 +72,7 @@ public sealed class CliCommandTests
     }
 
     [Fact]
-    public void Plan_ExternalParentId_RendersParentIdLink()
+    public void Apply_DryRun_ExternalParentId_RendersParentIdLink()
     {
         using var directory = new TemporaryDirectory();
         string manifest = directory.WriteFile(
@@ -83,7 +88,7 @@ public sealed class CliCommandTests
                 parentId: 1234
             """);
 
-        (int exitCode, string output) = CliRunner.Run("plan", manifest);
+        (int exitCode, string output) = CliRunner.Run("apply", manifest, "--dry-run");
 
         exitCode.ShouldBe(0);
         output.ShouldContain("LINK -> #1234");
@@ -115,7 +120,7 @@ public sealed class CliCommandTests
     }
 
     [Fact]
-    public void Plan_InvalidManifest_ReturnsInvalidInput()
+    public void Apply_DryRun_InvalidManifest_ReturnsInvalidInput()
     {
         using var directory = new TemporaryDirectory();
         Directory.CreateDirectory(Path.Combine(directory.Path, "presets"));
@@ -128,7 +133,7 @@ public sealed class CliCommandTests
                 title: "Missing type"
             """);
 
-        (int exitCode, string _) = CliRunner.Run("plan", manifest);
+        (int exitCode, string _) = CliRunner.Run("apply", manifest, "--dry-run");
 
         exitCode.ShouldBe(2);
     }
@@ -222,10 +227,184 @@ public sealed class CliCommandTests
         output.ShouldContain("positive integer");
     }
 
+    [Fact]
+    public void Inspect_NoArguments_RendersUsageAndHelp()
+    {
+        (int exitCode, string output) = CliRunner.Run("inspect");
+
+        exitCode.ShouldBe(2);
+        output.ShouldContain("USAGE");
+        output.ShouldContain("inspect");
+        output.ShouldContain("--url");
+    }
+
+    [Fact]
+    public void Apply_DryRun_InvalidUrl_ReturnsInvalidInput()
+    {
+        (int exitCode, string output) = CliRunner.Run(
+            "apply",
+            RepositoryPaths.ExampleManifest,
+            "--dry-run",
+            "--url",
+            "ftp://tfs.local/");
+
+        exitCode.ShouldBe(2);
+        output.ShouldContain("absolute HTTP");
+    }
+
+    [Fact]
+    public void Apply_DryRun_ManifestDefaultCloudUrlWithProject_ReturnsInvalidInput()
+    {
+        using var directory = new TemporaryDirectory();
+        string manifest = directory.WriteFile(
+            "manifest.yaml",
+            """
+            version: "1"
+            defaults:
+              project: P
+              url: "https://dev.azure.com/org/project"
+            items:
+              - key: root
+                id: 1
+            """);
+
+        (int exitCode, string output) = CliRunner.Run("apply", manifest, "--dry-run");
+
+        exitCode.ShouldBe(2);
+        output.ShouldContain("organization URL");
+    }
+
+    [Fact]
+    public void Apply_DryRun_WithoutConnectionSettings_RendersOfflinePlan()
+    {
+        using var directory = new TemporaryDirectory();
+        string manifest = directory.WriteFile(
+            "manifest.yaml",
+            """
+            version: "1"
+            defaults:
+              project: P
+            items:
+              - key: root
+                type: Task
+                title: "Offline"
+            """);
+
+        string? previousUrl = Environment.GetEnvironmentVariable("TFS_URL");
+        Environment.SetEnvironmentVariable("TFS_URL", null);
+        try
+        {
+            (int exitCode, string output) = CliRunner.Run("apply", manifest, "--dry-run");
+
+            exitCode.ShouldBe(0);
+            output.ShouldContain("Dry run");
+            output.ShouldContain("CREATE");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TFS_URL", previousUrl);
+        }
+    }
+
+    [Fact]
+    public void Apply_DryRun_Json_WritesSingleJsonObject()
+    {
+        (int exitCode, string output) = CliRunner.Run(
+            "apply",
+            RepositoryPaths.ExampleManifest,
+            "--dry-run",
+            "--json");
+
+        exitCode.ShouldBe(0);
+        output.TrimStart().StartsWith('{').ShouldBeTrue();
+        output.ShouldNotContain("Sync plan");
+
+        using JsonDocument document = JsonDocument.Parse(output);
+        JsonElement root = document.RootElement;
+        root.GetProperty("dryRun").GetBoolean().ShouldBeTrue();
+        root.GetProperty("createCount").GetInt32().ShouldBe(3);
+        root.GetProperty("updateCount").GetInt32().ShouldBe(1);
+        root.GetProperty("linkCount").GetInt32().ShouldBe(3);
+
+        JsonElement items = root.GetProperty("items");
+        items.GetArrayLength().ShouldBe(4);
+        items[0].GetProperty("key").GetString().ShouldBe("feat-yaml-sync");
+        items[0].GetProperty("operation").GetString().ShouldBe("create");
+        items[0].GetProperty("parentId").ValueKind.ShouldBe(JsonValueKind.Null);
+
+        JsonElement existing = items.EnumerateArray()
+            .Single(item => item.GetProperty("key").GetString() == "task-existing-follow-up");
+        existing.GetProperty("operation").GetString().ShouldBe("update");
+        existing.GetProperty("parentId").GetInt32().ShouldBe(1234);
+        existing.GetProperty("id").GetInt32().ShouldBe(4242);
+    }
+
+    [Fact]
+    public void Apply_DryRun_Json_SuppressesValidationWarnings()
+    {
+        using var directory = new TemporaryDirectory();
+        string manifest = directory.WriteFile(
+            "manifest.yaml",
+            """
+            version: "1"
+            items:
+              - key: root
+                type: Task
+                title: "Root"
+            """);
+
+        (int exitCode, string output) = CliRunner.Run(
+            "apply",
+            manifest,
+            "--dry-run",
+            "--json",
+            "--project",
+            "P");
+
+        exitCode.ShouldBe(0);
+        output.TrimStart().StartsWith('{').ShouldBeTrue();
+        output.ShouldNotContain("TFSSYNC2001");
+        output.ShouldNotContain("WARN");
+
+        using JsonDocument document = JsonDocument.Parse(output);
+        document.RootElement.GetProperty("createCount").GetInt32().ShouldBe(1);
+    }
+
+    [Fact]
+    public void EveryExampleManifest_ValidatesAndPlansOffline()
+    {
+        string? previousUrl = Environment.GetEnvironmentVariable("TFS_URL");
+        string? previousAuth = Environment.GetEnvironmentVariable("TFS_AUTH");
+        Environment.SetEnvironmentVariable("TFS_URL", null);
+        Environment.SetEnvironmentVariable("TFS_AUTH", null);
+        try
+        {
+            string[] manifests = Directory.GetFiles(RepositoryPaths.ExamplesDirectory, "*.yaml");
+            manifests.ShouldNotBeEmpty();
+
+            foreach (string manifest in manifests)
+            {
+                (int validateExit, string validateOutput) = CliRunner.Run("validate", manifest);
+                validateExit.ShouldBe(0, $"{manifest} failed validation:\n{validateOutput}");
+
+                (int dryRunExit, string dryRunOutput) = CliRunner.Run("apply", manifest, "--dry-run");
+                dryRunExit.ShouldBe(0, $"{manifest} failed dry-run:\n{dryRunOutput}");
+                dryRunOutput.ShouldContain("Dry run");
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TFS_URL", previousUrl);
+            Environment.SetEnvironmentVariable("TFS_AUTH", previousAuth);
+        }
+    }
+
     private static class RepositoryPaths
     {
         public static string ExampleManifest { get; } =
             Path.Combine(FindRoot(), "examples", "manifest.yaml");
+
+        public static string ExamplesDirectory { get; } = Path.Combine(FindRoot(), "examples");
 
         private static string FindRoot()
         {

@@ -79,6 +79,36 @@ internal static class FieldAliasSupport
     }
 
     /// <summary>
+    /// Reports a fields block that declares a reserved top-level field.
+    /// </summary>
+    /// <param name="location">The location of the <c>fields</c> block.</param>
+    /// <param name="fields">The raw fields declared in one block.</param>
+    /// <param name="issues">The issue list that receives validation errors.</param>
+    public static void ReportReservedFields(
+        string location,
+        IReadOnlyDictionary<string, string> fields,
+        List<ValidationIssue> issues)
+    {
+        foreach (string field in fields.Keys)
+        {
+            string normalized = field.Trim();
+            if (!ReservedFields.Contains(normalized))
+            {
+                continue;
+            }
+
+            issues.Add(new ValidationIssue
+            {
+                Severity = ValidationSeverity.Error,
+                Code = ValidationCodes.ReservedField,
+                Message = $"The reserved field '{normalized}' must not be declared in fields; "
+                    + "use title, descriptionMarkdown/descriptionFile, or tags instead.",
+                Location = $"{location}.{normalized}",
+            });
+        }
+    }
+
+    /// <summary>
     /// Reports a fields block that declares both an alias and the alias target reference name.
     /// </summary>
     /// <param name="location">The issue location prefix.</param>

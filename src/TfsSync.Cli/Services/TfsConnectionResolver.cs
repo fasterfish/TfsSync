@@ -26,27 +26,36 @@ internal static class TfsConnectionResolver
     private const string CloudHost = "dev.azure.com";
 
     /// <summary>
-    /// Resolves the client options. Flags take precedence over environment variables.
+    /// Resolves the client options. Precedence is flags, then environment variables, then manifest
+    /// defaults, then built-in defaults.
     /// </summary>
     /// <param name="url">The <c>--url</c> flag value.</param>
     /// <param name="auth">The <c>--auth</c> flag value.</param>
     /// <param name="apiVersion">The <c>--api-version</c> flag value.</param>
     /// <param name="readEnvironment">Reads an environment variable by name.</param>
+    /// <param name="defaultUrl">The <c>defaults.url</c> fallback from the manifest.</param>
+    /// <param name="defaultAuth">The <c>defaults.auth</c> fallback from the manifest.</param>
+    /// <param name="defaultApiVersion">The <c>defaults.apiVersion</c> fallback from the manifest.</param>
     /// <returns>The resolved options, or the configuration error that prevents creating them.</returns>
     public static TfsConnectionResolution Resolve(
         string? url,
         string? auth,
         string? apiVersion,
-        Func<string, string?> readEnvironment)
+        Func<string, string?> readEnvironment,
+        string? defaultUrl = null,
+        string? defaultAuth = null,
+        string? defaultApiVersion = null)
     {
         ArgumentNullException.ThrowIfNull(readEnvironment);
 
-        string? resolvedUrl = FirstNonBlank(url, readEnvironment(UrlVariable));
+        string? resolvedUrl = FirstNonBlank(
+            FirstNonBlank(url, readEnvironment(UrlVariable)),
+            defaultUrl);
         if (resolvedUrl is null)
         {
             return new TfsConnectionResolution(
                 null,
-                $"A TFS collection URL is required. Pass --url or set {UrlVariable}.");
+                $"A TFS collection URL is required. Pass --url, set {UrlVariable}, or declare defaults.url.");
         }
 
         if (!Uri.TryCreate(resolvedUrl, UriKind.Absolute, out Uri? baseUri)
@@ -66,7 +75,9 @@ internal static class TfsConnectionResolver
                 + $"{ProjectVariable}, or defaults.project.");
         }
 
-        string? authValue = FirstNonBlank(auth, readEnvironment(AuthVariable));
+        string? authValue = FirstNonBlank(
+            FirstNonBlank(auth, readEnvironment(AuthVariable)),
+            defaultAuth);
         string? patValue = readEnvironment(PatVariable);
         string? pat = string.IsNullOrWhiteSpace(patValue) ? null : patValue.Trim();
 
@@ -90,7 +101,10 @@ internal static class TfsConnectionResolver
         }
 
         string resolvedApiVersion =
-            FirstNonBlank(apiVersion, readEnvironment(ApiVersionVariable)) ?? DefaultApiVersion;
+            FirstNonBlank(
+                FirstNonBlank(apiVersion, readEnvironment(ApiVersionVariable)),
+                defaultApiVersion)
+            ?? DefaultApiVersion;
 
         var options = new TfsClientOptions
         {
@@ -101,6 +115,22 @@ internal static class TfsConnectionResolver
         };
 
         return new TfsConnectionResolution(options, null);
+    }
+
+    /// <summary>
+    /// Determines whether any source configures a collection URL.
+    /// </summary>
+    /// <param name="url">The <c>--url</c> flag value.</param>
+    /// <param name="readEnvironment">Reads an environment variable by name.</param>
+    /// <param name="defaultUrl">The <c>defaults.url</c> fallback from the manifest.</param>
+    /// <returns><see langword="true"/> when a non-blank URL is configured anywhere.</returns>
+    public static bool IsUrlConfigured(
+        string? url,
+        Func<string, string?> readEnvironment,
+        string? defaultUrl = null)
+    {
+        ArgumentNullException.ThrowIfNull(readEnvironment);
+        return FirstNonBlank(FirstNonBlank(url, readEnvironment(UrlVariable)), defaultUrl) is not null;
     }
 
     /// <summary>

@@ -200,6 +200,7 @@ public static class ManifestValidator
             manifest.FieldAliases,
         ]);
         FieldAliasSupport.ReportCollisions(path, node.Fields, aliases, issues);
+        FieldAliasSupport.ReportReservedFields($"{path}.fields", node.Fields, issues);
 
         IReadOnlyDictionary<string, string> presetFields = preset?.Fields ?? EmptyFields;
         var fields = ValueMerger.MergeFields(
@@ -215,7 +216,7 @@ public static class ManifestValidator
             Title = node.Title,
             DescriptionMarkdown = node.DescriptionMarkdown,
             DescriptionFile = descriptionFile,
-            HtmlProfile = preset?.HtmlProfile ?? manifest.Defaults.HtmlProfile,
+            HtmlProfile = node.HtmlProfile ?? preset?.HtmlProfile ?? manifest.Defaults.HtmlProfile,
             Fields = fields,
             Tags = tags,
         };
