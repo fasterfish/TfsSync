@@ -9,6 +9,7 @@ public static class ManifestValidator
     private const int Visited = 2;
 
     private static readonly FrozenDictionary<string, string> EmptyFields = FrozenDictionary<string, string>.Empty;
+    private static readonly FrozenDictionary<string, string> EmptyAliases = FrozenDictionary<string, string>.Empty;
 
     /// <summary>
     /// Validates <paramref name="manifest"/> and resolves every work item using <paramref name="presets"/>.
@@ -57,6 +58,8 @@ public static class ManifestValidator
                 Location = "items",
             });
         }
+
+        FieldAliasSupport.ReportReservedAliases("manifest", manifest.FieldAliases, issues);
 
         var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var resolved = new List<ResolvedWorkItem>(manifest.Items.Count);
@@ -191,7 +194,19 @@ public static class ManifestValidator
             });
         }
 
-        var fields = ValueMerger.MergeFields([preset?.Fields ?? EmptyFields, node.Fields]);
+        FrozenDictionary<string, string> aliases = FieldAliasSupport.Merge(
+        [
+            preset?.FieldAliases ?? EmptyAliases,
+            manifest.FieldAliases,
+        ]);
+        FieldAliasSupport.ReportCollisions(path, node.Fields, aliases, issues);
+
+        IReadOnlyDictionary<string, string> presetFields = preset?.Fields ?? EmptyFields;
+        var fields = ValueMerger.MergeFields(
+        [
+            FieldAliasSupport.NormalizeFields(presetFields, aliases),
+            FieldAliasSupport.NormalizeFields(node.Fields, aliases),
+        ]);
         IReadOnlyList<string> tags = ValueMerger.MergeTags([preset?.Tags ?? [], node.Tags]);
 
         var spec = new WorkItemSpec

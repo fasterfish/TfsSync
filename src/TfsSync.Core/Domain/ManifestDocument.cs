@@ -30,6 +30,11 @@ public sealed record ManifestDocument
     public ManifestDefaults Defaults { get; init; } = new();
 
     /// <summary>
+    /// Gets the manifest-wide field aliases that override preset aliases, mapping an alias to a TFS field reference name.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> FieldAliases { get; init; } = FrozenDictionary<string, string>.Empty;
+
+    /// <summary>
     /// Gets the flat list of work items declared by the manifest.
     /// </summary>
     public IReadOnlyList<WorkItemNode> Items { get; init; } = [];

@@ -297,6 +297,136 @@ public sealed class ManifestValidatorTests
         report.Items[0].Spec.HtmlProfile.ShouldBe("inline-styled");
     }
 
+    [Fact]
+    public void Validate_ManifestFieldAlias_OverridesPresetAliasForItemFields()
+    {
+        var catalog = new PresetCatalog(
+        [
+            new PresetDocument
+            {
+                Name = "base",
+                WorkItemType = "Task",
+                FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["area"] = "System.AreaPath",
+                },
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["area"] = "PresetArea",
+                },
+            },
+        ]);
+        ManifestDocument manifest = CreateManifest(
+            new WorkItemNode
+            {
+                Key = "root",
+                Preset = "base",
+                Title = "Root",
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["area"] = "ItemArea",
+                },
+            }) with
+        {
+            FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["area"] = "System.IterationPath",
+            },
+        };
+
+        ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
+
+        report.HasErrors.ShouldBeFalse();
+        IReadOnlyDictionary<string, string> fields = report.Items[0].Spec.Fields;
+        fields.ContainsKey("area").ShouldBeFalse();
+        fields["System.AreaPath"].ShouldBe("PresetArea");
+        fields["System.IterationPath"].ShouldBe("ItemArea");
+    }
+
+    [Fact]
+    public void Validate_ItemAliasAndCanonicalName_MergeIntoOneField()
+    {
+        var catalog = new PresetCatalog(
+        [
+            new PresetDocument
+            {
+                Name = "base",
+                WorkItemType = "Task",
+                FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["priority"] = "Microsoft.VSTS.Common.Priority",
+                },
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["priority"] = "2",
+                },
+            },
+        ]);
+        ManifestDocument manifest = CreateManifest(
+            new WorkItemNode
+            {
+                Key = "root",
+                Preset = "base",
+                Title = "Root",
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Microsoft.VSTS.Common.Priority"] = "1",
+                },
+            });
+
+        ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
+
+        report.HasErrors.ShouldBeFalse();
+        IReadOnlyDictionary<string, string> fields = report.Items[0].Spec.Fields;
+        fields.Count.ShouldBe(1);
+        fields.ContainsKey("priority").ShouldBeFalse();
+        fields["Microsoft.VSTS.Common.Priority"].ShouldBe("1");
+    }
+
+    [Fact]
+    public void Validate_ItemAliasAndTargetInSameFieldsBlock_ReportsCollision()
+    {
+        ManifestDocument manifest = CreateManifest(
+            new WorkItemNode
+            {
+                Key = "root",
+                Id = 1,
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["priority"] = "2",
+                    ["Microsoft.VSTS.Common.Priority"] = "1",
+                },
+            }) with
+        {
+            FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["priority"] = "Microsoft.VSTS.Common.Priority",
+            },
+        };
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeTrue();
+        report.Issues.ShouldContain(issue => issue.Code == ValidationCodes.FieldAliasCollision);
+    }
+
+    [Fact]
+    public void Validate_ReservedManifestFieldAlias_ReportsError()
+    {
+        ManifestDocument manifest = CreateManifest(new WorkItemNode { Key = "root", Id = 1 }) with
+        {
+            FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["tags"] = "System.Tags",
+            },
+        };
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeTrue();
+        report.Issues.ShouldContain(issue => issue.Code == ValidationCodes.ReservedFieldAlias);
+    }
+
     private static ValidationReport Validate(ManifestDocument manifest)
     {
         return ManifestValidator.Validate(manifest, new PresetResolver(new PresetCatalog([])));

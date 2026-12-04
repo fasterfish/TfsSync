@@ -81,6 +81,10 @@ public sealed class ManifestLoader
         string? version = ReadVersion(model.Version, normalizedSource, issues);
 
         IReadOnlyList<string> presetPaths = BuildPresetPaths(model, normalizedSource, issues);
+
+        string aliasesLocation = YamlDocumentSupport.CombineLocation(normalizedSource, "fieldAliases");
+        YamlDocumentSupport.TryBuildFieldAliases(model.FieldAliases, aliasesLocation, issues, out var fieldAliases);
+
         var items = new List<WorkItemNode>(model.Items?.Count ?? 0);
         if (model.Items is not null)
         {
@@ -112,6 +116,7 @@ public sealed class ManifestLoader
                 Project = YamlDocumentSupport.NormalizeOptionalText(model.Defaults?.Project),
                 HtmlProfile = YamlDocumentSupport.NormalizeOptionalText(model.Defaults?.HtmlProfile),
             },
+            FieldAliases = fieldAliases,
             Items = items,
         });
     }
