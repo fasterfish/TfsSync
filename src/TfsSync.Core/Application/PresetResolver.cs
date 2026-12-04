@@ -50,7 +50,7 @@ public sealed class PresetResolver
                 return Result.Fail<PresetDocument>(issues);
             }
 
-            merged = merged is null ? declaration : MergeDeclaration(merged, declaration);
+            merged = MergeDeclaration(merged, declaration, issues);
         }
 
         if (merged is null)
@@ -59,7 +59,12 @@ public sealed class PresetResolver
             return Result.Fail<PresetDocument>(issues);
         }
 
-        return Result.Ok(merged with { Extends = [] });
+        if (issues.Count > 0)
+        {
+            return Result.Fail<PresetDocument>(issues);
+        }
+
+        return Result.Ok(merged);
     }
 
     private bool CollectOrder(
@@ -118,15 +123,35 @@ public sealed class PresetResolver
         return true;
     }
 
-    private static PresetDocument MergeDeclaration(PresetDocument parent, PresetDocument declaration) => new()
+    private static PresetDocument MergeDeclaration(
+        PresetDocument? parent,
+        PresetDocument declaration,
+        List<ValidationIssue> issues)
     {
-        Name = declaration.Name,
-        Extends = [],
-        WorkItemType = declaration.WorkItemType ?? parent.WorkItemType,
-        HtmlProfile = declaration.HtmlProfile ?? parent.HtmlProfile,
-        Fields = ValueMerger.MergeFields([parent.Fields, declaration.Fields]),
-        Tags = ValueMerger.MergeTags([parent.Tags, declaration.Tags]),
-    };
+        FrozenDictionary<string, string> aliases = parent is null
+            ? FieldAliasSupport.Merge([declaration.FieldAliases])
+            : FieldAliasSupport.Merge([parent.FieldAliases, declaration.FieldAliases]);
+
+        FieldAliasSupport.ReportReservedAliases(declaration.Name, declaration.FieldAliases, issues);
+        FieldAliasSupport.ReportCollisions(declaration.Name, declaration.Fields, aliases, issues);
+
+        IReadOnlyDictionary<string, string> parentFields = parent?.Fields ?? FrozenDictionary<string, string>.Empty;
+
+        return new PresetDocument
+        {
+            Name = declaration.Name,
+            Extends = [],
+            WorkItemType = declaration.WorkItemType ?? parent?.WorkItemType,
+            HtmlProfile = declaration.HtmlProfile ?? parent?.HtmlProfile,
+            FieldAliases = aliases,
+            Fields = ValueMerger.MergeFields(
+            [
+                FieldAliasSupport.NormalizeFields(parentFields, aliases),
+                FieldAliasSupport.NormalizeFields(declaration.Fields, aliases),
+            ]),
+            Tags = ValueMerger.MergeTags([parent?.Tags ?? [], declaration.Tags]),
+        };
+    }
 
     private static ValidationIssue CreateMissingPresetIssue(string presetName) => new()
     {

@@ -1,3 +1,4 @@
+using TfsSync.Core.Application;
 using TfsSync.Core.Application.Html;
 using TfsSync.Core.Application.Sync;
 using TfsSync.Core.Domain;
@@ -108,6 +109,57 @@ public sealed class SyncPlannerTests
         plan.Items[1].Operation.ShouldBe(SyncOperationKind.Create);
         plan.Items[1].ParentKey.ShouldBe("parent");
         plan.Items[1].Operations.ShouldAllBe(static operation => operation.Kind == PatchOperationKind.Add);
+    }
+
+    [Fact]
+    public void Create_ResolvedFieldAlias_ProducesCanonicalPatchPath()
+    {
+        var catalog = new PresetCatalog(
+        [
+            new PresetDocument
+            {
+                Name = "base",
+                WorkItemType = "Task",
+                FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["priority"] = "Microsoft.VSTS.Common.Priority",
+                },
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["priority"] = "2",
+                },
+            },
+        ]);
+        ManifestDocument manifest = new()
+        {
+            Version = "1",
+            Defaults = new ManifestDefaults { Project = "P" },
+            Items =
+            [
+                new WorkItemNode
+                {
+                    Key = "root",
+                    Preset = "base",
+                    Title = "Root",
+                    Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["priority"] = "1",
+                    },
+                },
+            ],
+        };
+
+        ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
+        report.HasErrors.ShouldBeFalse();
+
+        Result<SyncPlan> result = SyncPlanner.Create(report.Items, project: null, Canonicalizer);
+
+        result.IsSuccess.ShouldBeTrue();
+        IReadOnlyList<WorkItemPatchOperation> operations = result.Value.Items[0].Operations;
+        WorkItemPatchOperation priority = operations.Single(static operation =>
+            operation.Path == "/fields/Microsoft.VSTS.Common.Priority");
+        priority.Value.ShouldBe("1");
+        operations.ShouldNotContain(static operation => operation.Path == "/fields/priority");
     }
 
     [Fact]

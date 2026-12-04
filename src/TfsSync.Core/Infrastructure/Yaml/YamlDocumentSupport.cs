@@ -286,6 +286,53 @@ internal static class YamlDocumentSupport
     }
 
     /// <summary>
+    /// Builds the immutable alias dictionary from raw YAML alias values.
+    /// </summary>
+    /// <param name="raw">The raw alias mapping, or <see langword="null"/>.</param>
+    /// <param name="location">The issue location for schema errors.</param>
+    /// <param name="issues">The issue list that receives schema errors.</param>
+    /// <param name="aliases">The normalized aliases when the method succeeds.</param>
+    /// <returns><see langword="true"/> when every alias has a non-empty key and target; otherwise <see langword="false"/>.</returns>
+    public static bool TryBuildFieldAliases(
+        Dictionary<string, object?>? raw,
+        string location,
+        List<ValidationIssue> issues,
+        out FrozenDictionary<string, string> aliases)
+    {
+        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (raw is not null)
+        {
+            foreach (KeyValuePair<string, object?> pair in raw)
+            {
+                if (string.IsNullOrWhiteSpace(pair.Key))
+                {
+                    issues.Add(CreateSchemaIssue(
+                        ValidationCodes.InvalidSchema,
+                        "Field alias names must not be empty.",
+                        location));
+                    aliases = FrozenDictionary<string, string>.Empty;
+                    return false;
+                }
+
+                if (!TryConvertScalar(pair.Value, out string target) || target.Trim().Length == 0)
+                {
+                    issues.Add(CreateSchemaIssue(
+                        ValidationCodes.InvalidSchema,
+                        $"Field alias '{pair.Key.Trim()}' must target a non-empty scalar field reference name.",
+                        $"{location}.{pair.Key.Trim()}"));
+                    aliases = FrozenDictionary<string, string>.Empty;
+                    return false;
+                }
+
+                result[pair.Key.Trim()] = target.Trim();
+            }
+        }
+
+        aliases = result.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+        return true;
+    }
+
+    /// <summary>
     /// Formats a YAML line number with its optional source path.
     /// </summary>
     /// <param name="sourcePath">The source path, or <see langword="null"/>.</param>

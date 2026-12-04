@@ -39,6 +39,74 @@ public sealed class PresetLoaderTests
     }
 
     [Fact]
+    public void Parse_FieldAliases_MapsAliasesAndPreservesRawFieldKeys()
+    {
+        const string yaml = """
+            name: backend-task
+            fieldAliases:
+              priority: Microsoft.VSTS.Common.Priority
+              area: " System.AreaPath "
+            fields:
+              priority: 2
+            """;
+
+        Result<PresetDocument> result = Loader.Parse(yaml);
+
+        result.IsSuccess.ShouldBeTrue();
+        PresetDocument preset = result.Value;
+        preset.FieldAliases["priority"].ShouldBe("Microsoft.VSTS.Common.Priority");
+        preset.FieldAliases["AREA"].ShouldBe("System.AreaPath");
+        preset.Fields.ContainsKey("priority").ShouldBeTrue();
+        preset.Fields.ContainsKey("Microsoft.VSTS.Common.Priority").ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Parse_BlankFieldAliasName_ReportsSchemaError()
+    {
+        const string yaml = """
+            name: backend-task
+            fieldAliases:
+              "": Microsoft.VSTS.Common.Priority
+            """;
+
+        Result<PresetDocument> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
+    }
+
+    [Fact]
+    public void Parse_BlankFieldAliasTarget_ReportsSchemaError()
+    {
+        const string yaml = """
+            name: backend-task
+            fieldAliases:
+              priority: "   "
+            """;
+
+        Result<PresetDocument> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
+    }
+
+    [Fact]
+    public void Parse_NonScalarFieldAliasTarget_ReportsSchemaError()
+    {
+        const string yaml = """
+            name: backend-task
+            fieldAliases:
+              priority:
+                nested: Microsoft.VSTS.Common.Priority
+            """;
+
+        Result<PresetDocument> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
+    }
+
+    [Fact]
     public void Parse_ScalarExtendsAndDuplicateParents_NormalizesAndDeduplicates()
     {
         const string yaml = """

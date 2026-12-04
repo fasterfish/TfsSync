@@ -96,6 +96,8 @@ presetsPaths:                       # preset files or directories to load
 defaults:                           # manifest-wide fallbacks
   project: MyProject                 # project; --project / TFS_PROJECT take precedence
   htmlProfile: inline-styled         # plain | default | inline-styled
+fieldAliases:                       # optional readable names -> TFS field reference names
+  priority: Microsoft.VSTS.Common.Priority
 items:
   - key: feat-sync                   # unique logical key inside this manifest
     preset: base                     # optional preset name (see inheritance below)
@@ -105,7 +107,7 @@ items:
       ## Goal
       Sync work items from YAML.
     fields:                          # case-insensitive field overrides; win over the preset
-      Microsoft.VSTS.Common.Priority: 2
+      priority: 2                    # alias resolves to Microsoft.VSTS.Common.Priority
     tags: [automation]               # merged case-insensitively with preset tags
   - key: task-api
     parent: feat-sync                # parent = key of another item in this manifest
@@ -131,9 +133,12 @@ user-defined preset `name:` — not a reserved keyword.
 ```yaml
 name: base                       # how manifests and extends: refer to this preset
 htmlProfile: inline-styled       # optional HTML profile for dependent items
+fieldAliases:                    # optional readable names, inherited through extends
+  area: System.AreaPath
+  iteration: System.IterationPath
 fields:                          # optional field defaults, merged left-to-right
-  System.AreaPath: MyProject
-  System.IterationPath: MyProject
+  area: MyProject
+  iteration: MyProject
 tags: [tfssync]                  # optional tags, deduplicated case-insensitively
 ```
 
@@ -143,8 +148,10 @@ tags: [tfssync]                  # optional tags, deduplicated case-insensitivel
 name: backend-task               # the preset a manifest item selects via preset:
 extends: base                    # scalar or list; parents apply left-to-right
 workItemType: Task               # optional default type for items using this preset
+fieldAliases:
+  priority: Microsoft.VSTS.Common.Priority
 fields:
-  Microsoft.VSTS.Common.Priority: 2
+  priority: 2                    # resolves to the canonical reference name
 tags: [backend, dotnet]
 ```
 
@@ -154,6 +161,10 @@ Merged result of `backend-task` (what items selecting it inherit):
 name: backend-task
 workItemType: Task
 htmlProfile: inline-styled
+fieldAliases:
+  area: System.AreaPath
+  iteration: System.IterationPath
+  priority: Microsoft.VSTS.Common.Priority
 fields:
   System.AreaPath: MyProject
   System.IterationPath: MyProject
@@ -164,6 +175,13 @@ tags: [tfssync, backend, dotnet]
 The child overrides its parents, later parents override earlier ones, field names compare
 case-insensitively (first-seen spelling wins), and tags dedupe case-insensitively keeping
 first-seen casing. Item `type`, `fields`, and `tags` win over the merged preset.
+
+`fieldAliases` maps short names to TFS field reference names. Aliases merge across `extends`
+(later parents and the child win, case-insensitively), manifest-level aliases override preset
+aliases, and alias keys in `fields` are resolved to their canonical names before merging, so
+`priority` and `Microsoft.VSTS.Common.Priority` land in the same field. Aliases that target
+`System.Title`, `System.Description`, or `System.Tags` are rejected, as is declaring both an
+alias and its target in the same `fields` block.
 
 ### HTML profiles
 
@@ -179,8 +197,10 @@ All profiles always strip `<style>` and `<script>`.
 
 Codes are stable and machine-readable. `TFSSYNC1000–1010` cover YAML/schema, description,
 preset, key, and required-value errors; `TFSSYNC1011–1014` cover parent-link errors (both parent
-styles, non-positive id, unknown key, cycles); `TFSSYNC2000–2002` are warnings for an unsupported
-manifest version, a missing `defaults.project`, and an empty manifest. Errors block `apply`.
+styles, non-positive id, unknown key, cycles); `TFSSYNC1015–1016` cover field alias errors (a
+reserved target field, both an alias and its target in one `fields` block); `TFSSYNC2000–2002`
+are warnings for an unsupported manifest version, a missing `defaults.project`, and an empty
+manifest. Errors block `apply`.
 
 ## Development
 

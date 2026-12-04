@@ -35,6 +35,11 @@ public sealed record PresetDocument
     public IReadOnlyDictionary<string, string> Fields { get; init; } = FrozenDictionary<string, string>.Empty;
 
     /// <summary>
+    /// Gets the short field aliases contributed by the preset, mapping an alias to a TFS field reference name.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> FieldAliases { get; init; } = FrozenDictionary<string, string>.Empty;
+
+    /// <summary>
     /// Gets the tags contributed by the preset.
     /// </summary>
     public IReadOnlyList<string> Tags { get; init; } = [];
