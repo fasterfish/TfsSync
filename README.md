@@ -1,138 +1,213 @@
 # TfsSync
 
-`tfssync` is a .NET 10 command-line tool that declares, validates, plans, and synchronizes
-work item hierarchies (Epic → Feature → User Story → Task/Bug) on **self-hosted TFS /
-Azure DevOps Server** and **Azure DevOps Services (Cloud)**. Work items live in a compact YAML
-manifest, styled with reusable cascading presets, and documented in Markdown rendered to
+`tfssync` is a command-line tool that declares, validates, plans, and pushes work items to **self-hosted TFS /
+Azure DevOps Server** and **Azure DevOps Services (Cloud)**. Work items are defined in a flat
+YAML manifest, styled with reusable cascading presets, and documented in Markdown rendered to
 canonical TFS-friendly HTML.
 
-- **Cascading YAML presets** — inherit through `extends`, override per team or item type, with
-  cycle detection and deterministic merges.
-- **Deterministic, parent-first sync** — `plan` prints the exact `CREATE` / `UPDATE` / `LINK`
-  order before anything is sent, and one failing branch never aborts the others.
+- **Cascading YAML presets** — inherit through `extends`, override per team or item type, and
+  define readable `fieldAliases`, with cycle detection and deterministic merges.
+- **Deterministic, parent-first execution** — `plan` prints the exact `CREATE` / `UPDATE` /
+  `LINK` order before anything is sent, and one failing branch never aborts sibling branches.
 - **Server + Cloud** — one REST client for both URL shapes, PAT or NTLM, with typed errors and
   `Retry-After`/backoff retries.
 
-## Requirements
-
-- [.NET 10 SDK](https://dotnet.microsoft.com/download) (`10.0.1xx`, pinned by `global.json`)
-- A TFS / Azure DevOps collection URL and, unless NTLM on Windows is used, a PAT with
-  **Work Items (Read, write, & manage)** scope.
-
 ## Quick start
 
-```bash
-git clone <repository-url> && cd TfsSync
-dotnet build TfsSync.slnx -c Release
+Standalone self-contained single-file binaries are the primary distribution — no Docker or
+preinstalled .NET runtime is required:
 
-# Fully offline: validate, plan, and dry-run the bundled example
-dotnet run --project src/TfsSync.Cli -- validate examples/manifest.yaml
-dotnet run --project src/TfsSync.Cli -- plan examples/manifest.yaml
-dotnet run --project src/TfsSync.Cli -- apply examples/manifest.yaml --dry-run
-```
-
-Standalone self-contained single-file binaries are the primary distribution: extract
-`tfssync-v<version>-win-x64.zip` or `tfssync-v<version>-linux-x64.tar.gz` from GitHub Releases and
-run the single executable; no Docker or preinstalled .NET runtime is required.
-
-## TFS URL vs project
-
-`TFS_URL` (or `--url`) is always the **collection/organization root** and never includes a
-project name; the project is passed separately via `--project`, then `TFS_PROJECT`, then
-`defaults.project`. Passing `https://dev.azure.com/org/project` is rejected with a clear error,
-and any HTTP `404` repeats the reminder to point `--url` at the collection root.
+1. Download `tfssync-v<version>-win-x64.zip` or `tfssync-v<version>-linux-x64.tar.gz` from
+   [GitHub Releases](https://github.com/fasterfish/TfsSync/releases) and extract the single
+   executable (`tfssync.exe` or `tfssync`).
+2. Validate and preview the bundled example completely offline:
 
 ```bash
-# On-prem TFS / Azure DevOps Server — Windows identity (NTLM) or a PAT
-export TFS_URL="https://tfs.local/tfs/DefaultCollection/"   # no project here
-export TFS_PROJECT="MyProject"                               # project goes here
-tfssync inspect 42 --auth ntlm                               # or: --auth pat + TFS_PAT=...
-
-# Azure DevOps Services (Cloud) — PAT only
-export TFS_URL="https://dev.azure.com/my-org/"               # organization only
-export TFS_PAT="<token>"
-tfssync inspect 42 --auth pat --project MyProject
+tfssync validate examples/manifest.yaml
+tfssync plan examples/manifest.yaml
 ```
 
-PATs are never written to logs, URLs, or exception messages; both URL shapes normalize to a
-trailing `/` and resolve to `{base}{project}/_apis/wit/workitems`.
+*(To build from source instead, see [Development](#development).)*
+
+## How it works (lifecycle & safety)
+
+`tfssync` is **stateless**: it maintains no local state file and **never modifies your YAML
+files**.
+
+- **Items without `id` → `CREATE`**: Every `apply` creates a new work item in TFS. To update
+  those items on later runs instead of creating duplicates, copy the IDs from the `apply`
+  summary table into `id:` in your manifest.
+- **Items with `id` → `UPDATE`**: Sends a JSON Patch (`add`/upsert) for the fields resolved
+  from the manifest/preset. Omitted fields and an omitted description are left untouched on the
+  server. **Tags caveat**: TFS stores `System.Tags` as a single string, so specifying `tags` on
+  an `UPDATE` replaces the item's existing tags.
+- **Parent links (`parent` / `parentId`)**: Attaches `System.LinkTypes.Hierarchy-Reverse` if
+  not already linked to that parent; existing relations are never removed.
+- **No deletions**: `tfssync` **never deletes** work items in TFS, even if removed from YAML.
+- **`plan` vs `apply --dry-run`**: Both run offline against your local manifest and presets
+  without querying TFS for live server diff; `apply --dry-run` runs the full `apply` command
+  pipeline up to execution and prints the plan without sending HTTP requests.
+
+### Typical workflow
+
+1. **Author** a manifest and reusable presets, then run `tfssync validate manifest.yaml` and
+   `tfssync render-html manifest.yaml` to verify schema and HTML output.
+2. **Preview** the topological execution tree with `tfssync plan manifest.yaml`.
+3. **Apply** with `tfssync apply manifest.yaml` and record any newly created IDs in `id:` if you
+   plan to manage those items ongoing.
 
 ## Configuration
 
 | Variable | Purpose | Default |
 | --- | --- | --- |
-| `TFS_URL` | Collection/organization root (`--url` overrides) | required |
-| `TFS_PROJECT` | Default project (`--project` overrides) | `defaults.project` |
-| `TFS_PAT` | Personal Access Token for `pat` auth | — |
+| `TFS_URL` | Collection/organization root **without** project name (`--url` overrides) | required |
+| `TFS_PROJECT` | Target project (`--project` overrides) | `defaults.project` |
+| `TFS_PAT` | Personal Access Token for `pat` auth (needs *Work Items: Read, write, & manage*) | — |
 | `TFS_AUTH` | `none`, `pat`, or `ntlm` (`--auth` overrides) | `pat` when `TFS_PAT` is set, else `none` |
-| `TFS_API_VERSION` | `api-version` query value (`--api-version` overrides) | `6.0` |
+| `TFS_API_VERSION` | `api-version` query value (`6.0` for Server 2020+/Cloud; `5.0`/`5.1` for TFS 2018/2019) | `6.0` |
 
-Flags always win over environment variables, which win over manifest defaults.
+Flags override environment variables, which override manifest defaults:
+
+- **`TFS_URL` vs project**: Always point `TFS_URL` at the collection/organization root and pass
+  the project separately via `--project`, `TFS_PROJECT`, or `defaults.project`.
+- **Authentication**: When `TFS_PAT` is unset, `--auth` defaults to `none` (anonymous/local
+  test endpoints). On Windows corporate TFS, pass `--auth ntlm` (or `TFS_AUTH=ntlm`) to use
+  your current Windows domain credentials automatically (NTLM is Windows-only).
+
+**PowerShell (On-prem TFS with Windows NTLM):**
+
+```powershell
+$env:TFS_URL = "[https://tfs.local/tfs/DefaultCollection/](https://tfs.local/tfs/DefaultCollection/)"
+$env:TFS_PROJECT = "MyProject"
+tfssync apply examples/manifest.yaml --auth ntlm
+```
+
+**Bash (Azure DevOps Services Cloud or On-prem TFS with PAT):**
+
+```bash
+export TFS_URL="[https://dev.azure.com/my-org/](https://dev.azure.com/my-org/)"
+export TFS_PAT="<token>"
+tfssync apply examples/manifest.yaml --project MyProject
+```
+
+PATs are never written to logs, URLs, or exception messages.
 
 ## CLI reference
 
 | Command | Description |
 | --- | --- |
-| `validate <manifest>` | Loads the manifest, resolves presets, and reports issues without network access. |
-| `render-html <path> [--profile <plain\|default\|inline-styled>]` | Renders a `.md` file or every manifest description to canonical TFS HTML. |
-| `plan <manifest> [--project <name>]` | Prints the parent-first `CREATE`/`UPDATE`/`LINK` tree. |
-| `apply <manifest> [--project <name>] [--dry-run]` | Executes the plan parent-first, mapping created keys to their new IDs and linking external `parentId` items. |
-| `inspect <id>` | Fetches a work item and prints its fields and relations. |
+| `validate <manifest>` | Loads the manifest, resolves presets, and reports issues offline. |
+| `render-html <path> [--profile <plain\|default\|inline-styled>]` | Renders a `.md` file or every manifest description to canonical TFS HTML on `stdout`. |
+| `plan <manifest> [--project <name>]` | Prints the parent-first `CREATE` / `UPDATE` / `LINK` tree offline. |
+| `apply <manifest> [--project <name>] [--dry-run]` | Executes the plan parent-first, linking created parent keys and external `parentId` items. |
+| `inspect <id>` | Fetches a work item by collection-wide ID and prints its fields and relations. |
 
 Connection options (`inspect`, `apply`): `--url <URL>`, `--auth <none\|pat\|ntlm>`,
 `--api-version <VERSION>`. Exit codes: `0` success, `1` runtime failure (TFS/HTTP error, failed
 branch, cancellation), `2` invalid input, manifest, or configuration.
 
+### Example `plan` & `apply` output
+
+```text
+$ tfssync plan examples/manifest.yaml
+Sync plan
+└── CREATE feat-yaml-sync YAML-based Work Item Sync
+    ├── CREATE task-preset-engine Implement cascading YAML preset resolver LINK -> feat-yaml-sync
+    └── CREATE task-tfs-client Implement Server/Cloud compatible REST client LINK -> feat-yaml-sync
+3 create(s), 0 update(s), 2 parent link(s).
+```
+
+`apply` prints a summary table mapping each `key` to its outcome (`CREATED`, `UPDATED`,
+`UNCHANGED`, `SKIPPED`, `FAILED`) and assigned TFS `Id`. If a parent fails, its descendants are
+marked `SKIPPED` while independent branches continue.
+
 ## Manifest & presets
 
-Paths (`presetsPaths`, `descriptionFile`) are resolved relative to the manifest file's directory.
-`items` is a flat list: declarations may appear in any order and the planner topologically sorts
-parents before children, preserving YAML order as the tie-breaker.
+- **Relative paths** (`presetsPaths`, `descriptionFile`) resolve relative to the **manifest
+  file's directory** (not the current working directory).
+- **`items` is a flat list**: declarations may appear in any order; the planner topologically
+  sorts parents before children, preserving YAML order as the tie-breaker.
+- **Supported relations**: parent/child hierarchy only (`parent` for an item in the same
+  manifest, or `parentId` for an existing TFS work item ID).
 
 ```yaml
-version: "1"                        # schema version; must be "1"
-presetsPaths:                       # preset files or directories to load
+version: "1"                        # expected schema version (other values emit warning TFSSYNC2000)
+presetsPaths:                       # directories of preset files (non-recursive *.yaml / *.yml)
   - ./presets                       # relative to this manifest's directory
 defaults:                           # manifest-wide fallbacks
-  project: MyProject                 # project; --project / TFS_PROJECT take precedence
-  htmlProfile: inline-styled         # plain | default | inline-styled
+  project: MyProject                 # overridden by --project or TFS_PROJECT
+  htmlProfile: inline-styled         # plain | default | inline-styled (preset overrides defaults)
 fieldAliases:                       # optional readable names -> TFS field reference names
   priority: Microsoft.VSTS.Common.Priority
+  storyPoints: Microsoft.VSTS.Scheduling.StoryPoints
 items:
-  - key: feat-sync                   # unique logical key inside this manifest
-    preset: base                     # optional preset name (see inheritance below)
-    type: Feature                    # required on create unless the preset sets workItemType
+  - key: feat-sync                   # required unique key inside this manifest
+    preset: base                     # optional single preset name (use preset extends for composition)
+    type: Feature                    # required on create unless set by preset
     title: "Declarative work items"  # required on create
-    descriptionMarkdown: |           # inline Markdown, rendered to TFS HTML
+    descriptionMarkdown: |           # inline Markdown, rendered to System.Description
       ## Goal
       Sync work items from YAML.
-    fields:                          # case-insensitive field overrides; win over the preset
-      priority: 2                    # alias resolves to Microsoft.VSTS.Common.Priority
+    fields:                          # scalar overrides (strings, numbers, booleans)
+      priority: 2                    # resolves to Microsoft.VSTS.Common.Priority
+      System.ValueArea: Business     # raw TFS field reference names also work as-is
     tags: [automation]               # merged case-insensitively with preset tags
   - key: task-api
-    parent: feat-sync                # parent = key of another item in this manifest
+    parent: feat-sync                # links to another item in this manifest by key
     preset: backend-task
     title: "Implement the REST client"
     descriptionFile: ./docs/api.md   # alternative to descriptionMarkdown; mutually exclusive
+    fields:
+      priority: 1                    # overrides priority: 2 from backend-task preset
+      storyPoints: 5                 # resolves to Microsoft.VSTS.Scheduling.StoryPoints
   - key: task-existing
-    id: 1234                         # update this work item instead of creating one
-    parentId: 5678                   # parentId = existing TFS id; mutually exclusive with parent
+    id: 1234                         # update existing work item #1234 instead of creating one
+    parentId: 5678                   # link to existing TFS item #5678; mutually exclusive with parent
 ```
 
-`key` is always required; `id` turns an item into an update and skips the create-only
-`type`/`title` requirements. Declaring both description sources, both parent styles, or a
-non-positive id is a validation error.
+Notes on fields & Markdown:
+
+- `descriptionMarkdown` and `descriptionFile` always write to `System.Description`. For `Bug`
+  templates that display `Microsoft.VSTS.TCM.ReproSteps`, set it explicitly under `fields`.
+- Markdown is parsed with Markdig (`UseAdvancedExtensions()` — CommonMark + GFM tables, task
+  lists, fenced code, blockquotes). `<style>`, `<script>`, and `on*` attributes are stripped;
+  local image links are kept as-is and not uploaded as TFS attachments.
+- User fields such as `System.AssignedTo` are passed as strings in whatever format your TFS
+  server expects (display name, `DOMAIN\user`, or email).
+
+### Field aliases
+
+Instead of repeating long TFS reference names like `Microsoft.VSTS.Common.Priority` on every
+work item, you can define `fieldAliases` in presets and/or at the top level of `manifest.yaml`
+(`alias: Reference.Name`):
+
+- **Where to define**: in any preset file (`fieldAliases:`) and/or at the root of
+  `manifest.yaml` (`fieldAliases:`).
+- **Inheritance & override**: aliases are inherited across preset `extends` chains
+  case-insensitively (later parents and child presets override earlier ones), and manifest-level
+  `fieldAliases` override aliases from presets.
+- **Canonical merge**: alias keys inside `fields:` are expanded to their target TFS reference
+  names *before* field layers are merged. For example, if a preset sets `priority: 2` and a
+  manifest item sets `Microsoft.VSTS.Common.Priority: 1`, both target the same field and resolve
+  to `1`. Any key not found in `fieldAliases` is passed through unchanged.
+- **Restrictions**:
+  - Aliases cannot target `System.Title`, `System.Description`, or `System.Tags` (use the
+    dedicated top-level item properties `title`, `descriptionMarkdown`/`descriptionFile`, and
+    `tags` instead).
+  - Declaring both an alias and its target reference name in the same `fields:` block (for
+    example, both `priority` and `Microsoft.VSTS.Common.Priority`) fails validation.
 
 ### Preset inheritance
 
-Presets are ordinary YAML files inside `presetsPaths`. In the snippets below, `base` is a
-user-defined preset `name:` — not a reserved keyword.
+Each directory in `presetsPaths` is scanned at its top level for `*.yaml` and `*.yml` files;
+duplicate `name:` declarations across files fail validation. In the snippets below, `base` is
+simply a user-defined preset `name:` — not a reserved keyword.
 
 `presets/base.yaml`:
 
 ```yaml
 name: base                       # how manifests and extends: refer to this preset
-htmlProfile: inline-styled       # optional HTML profile for dependent items
+htmlProfile: inline-styled       # optional HTML profile (overrides defaults.htmlProfile)
 fieldAliases:                    # optional readable names, inherited through extends
   area: System.AreaPath
   iteration: System.IterationPath
@@ -172,16 +247,16 @@ fields:
 tags: [tfssync, backend, dotnet]
 ```
 
-The child overrides its parents, later parents override earlier ones, field names compare
-case-insensitively (first-seen spelling wins), and tags dedupe case-insensitively keeping
-first-seen casing. Item `type`, `fields`, and `tags` win over the merged preset.
+Merge precedence:
 
-`fieldAliases` maps short names to TFS field reference names. Aliases merge across `extends`
-(later parents and the child win, case-insensitively), manifest-level aliases override preset
-aliases, and alias keys in `fields` are resolved to their canonical names before merging, so
-`priority` and `Microsoft.VSTS.Common.Priority` land in the same field. Aliases that target
-`System.Title`, `System.Description`, or `System.Tags` are rejected, as is declaring both an
-alias and its target in the same `fields` block.
+- **Scalars (`workItemType`, `htmlProfile`)**: child preset wins over parents; manifest item
+  `type` wins over the preset.
+- **`fields`**: matched case-insensitively after expanding `fieldAliases`; later parents and
+  child presets override earlier ones, and item `fields` override the merged preset. Top-level
+  fields (`System.Title`, `System.Description`, `System.Tags`) are controlled by item properties
+  and ignored if placed in `fields`.
+- **`tags`**: combined across parent presets, child preset, and manifest item, deduplicated
+  case-insensitively while preserving first-seen casing.
 
 ### HTML profiles
 
@@ -191,20 +266,19 @@ alias and its target in the same `fields` block.
 | `default` | Sanitized HTML wrapped in a `<div class="tfs-description-content">` container. |
 | `inline-styled` | Wrapped HTML plus compact inline styles for tables, code blocks, and blockquotes so formatting survives the TFS Web UI without admin CSS. |
 
-All profiles always strip `<style>` and `<script>`.
+### Validation
 
-### Validation codes
-
-Codes are stable and machine-readable. `TFSSYNC1000–1010` cover YAML/schema, description,
-preset, key, and required-value errors; `TFSSYNC1011–1014` cover parent-link errors (both parent
-styles, non-positive id, unknown key, cycles); `TFSSYNC1015–1016` cover field alias errors (a
-reserved target field, both an alias and its target in one `fields` block); `TFSSYNC2000–2002`
-are warnings for an unsupported manifest version, a missing `defaults.project`, and an empty
-manifest. Errors block `apply`.
+Validation produces stable machine-readable codes (`TFSSYNC1xxx` errors block `apply`;
+`TFSSYNC2xxx` warnings do not). See [docs/validation-codes.md](docs/validation-codes.md) for the
+full code reference.
 
 ## Development
 
+Requires [.NET 10 SDK](https://dotnet.microsoft.com/download) (`10.0.1xx`, pinned by
+`global.json`):
+
 ```bash
+git clone [https://github.com/fasterfish/TfsSync.git](https://github.com/fasterfish/TfsSync.git) && cd TfsSync
 dotnet format TfsSync.slnx --verify-no-changes
 dotnet build TfsSync.slnx -c Release
 dotnet test --solution TfsSync.slnx -c Release --filter "Category!=Integration"
@@ -216,25 +290,6 @@ with a mocked `HttpMessageHandler` and NetArchTest boundaries); **CLI contracts*
 (`TfsSync.Integration.Tests`, tagged `Category=Integration`, skipped unless
 `TFS_INTEGRATION_URL`, `TFS_INTEGRATION_PROJECT`, and `TFS_INTEGRATION_PAT` are set).
 
-## CI & releases
-
-- `.github/workflows/ci.yml` runs on pushes to `main`, `auto/**`, `feat/**` and on pull requests
-  with an `ubuntu-latest` + `windows-latest` matrix (restore, format, Release build, offline
-  tests). A `publish-smoke` job publishes `linux-x64` and `win-x64`, asserts each output is
-  exactly one file, then runs `--help` and `validate examples/manifest.yaml`.
-- `.github/workflows/release.yml` runs on `v*.*.*` tags after validating SemVer: verifies
-  format/build/tests on both OSes, publishes one self-contained single-file executable per RID
-  (no sidecar DLL/XML files), and creates a GitHub Release with generated notes,
-  `tfssync-v<version>-win-x64.zip`, `tfssync-v<version>-linux-x64.tar.gz`, and `SHA256SUMS.txt`.
-
-Cut a release by merging to `main` and pushing a tag:
-
-```bash
-git tag v0.1.0
-git push origin v0.1.0
-```
-
-Verify downloaded assets with `sha256sum -c SHA256SUMS.txt` (`Get-FileHash` on Windows).
 Architecture decisions live in `docs/adr/`.
 
 [MIT](LICENSE)
