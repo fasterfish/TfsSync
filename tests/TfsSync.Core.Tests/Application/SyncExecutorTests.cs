@@ -18,7 +18,7 @@ public sealed class SyncExecutorTests
     {
         ITfsClient client = Substitute.For<ITfsClient>();
         int nextId = 100;
-        List<CreateCall> creates = new List<CreateCall>();
+        List<CreateCall> creates = [];
 
         client.CreateWorkItemAsync(
                 Arg.Any<string>(),
@@ -107,7 +107,7 @@ public sealed class SyncExecutorTests
     public async Task ExecuteAsync_CreateWithExternalParentId_LinksDirectly()
     {
         ITfsClient client = Substitute.For<ITfsClient>();
-        List<CreateCall> creates = new List<CreateCall>();
+        List<CreateCall> creates = [];
 
         client.CreateWorkItemAsync(
                 Arg.Any<string>(),

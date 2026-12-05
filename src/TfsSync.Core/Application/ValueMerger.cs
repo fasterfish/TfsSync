@@ -30,7 +30,7 @@ internal static class ValueMerger
     public static IReadOnlyList<string> MergeTags(IEnumerable<IReadOnlyList<string>> layers)
     {
         HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        List<string> merged = new List<string>();
+        List<string> merged = [];
         foreach (IReadOnlyList<string> layer in layers)
         {
             foreach (string tag in layer)

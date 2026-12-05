@@ -29,7 +29,7 @@ public static class Result
     {
         ArgumentNullException.ThrowIfNull(issues);
 
-        IReadOnlyList<ValidationIssue> materialized = issues as IReadOnlyList<ValidationIssue> ?? issues.ToList();
+        IReadOnlyList<ValidationIssue> materialized = issues as IReadOnlyList<ValidationIssue> ?? [.. issues];
         if (materialized.Count == 0)
         {
             throw new ArgumentException("A failed result must contain at least one validation issue.", nameof(issues));

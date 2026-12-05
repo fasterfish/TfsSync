@@ -32,8 +32,8 @@ public static class ManifestIdPatcher
             return yaml;
         }
 
-        List<string> texts = new List<string>();
-        List<string> endings = new List<string>();
+        List<string> texts = [];
+        List<string> endings = [];
         SplitLines(yaml, texts, endings);
 
         int itemsIndex = FindItemsLine(texts);
@@ -50,7 +50,7 @@ public static class ManifestIdPatcher
         }
 
         string newline = DetectNewLine(endings);
-        List<(int Index, string Text)> insertions = new List<(int Index, string Text)>();
+        List<(int Index, string Text)> insertions = [];
 
         for (int index = 0; index < texts.Count; index++)
         {

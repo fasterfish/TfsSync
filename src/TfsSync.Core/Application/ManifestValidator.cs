@@ -25,7 +25,7 @@ public static class ManifestValidator
         ArgumentNullException.ThrowIfNull(manifest);
         ArgumentNullException.ThrowIfNull(presets);
 
-        List<ValidationIssue> issues = new List<ValidationIssue>();
+        List<ValidationIssue> issues = [];
         if (!string.Equals(manifest.Version, "1", StringComparison.Ordinal))
         {
             issues.Add(new ValidationIssue
@@ -299,7 +299,7 @@ public static class ManifestValidator
         List<ValidationIssue> issues)
     {
         Dictionary<string, int> state = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        List<string> chain = new List<string>();
+        List<string> chain = [];
 
         foreach (string key in declared.Keys)
         {

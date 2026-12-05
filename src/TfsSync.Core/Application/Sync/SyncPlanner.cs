@@ -33,7 +33,7 @@ public static class SyncPlanner
         ArgumentNullException.ThrowIfNull(canonicalizer);
 
         string? projectOverride = string.IsNullOrWhiteSpace(project) ? null : project.Trim();
-        List<ValidationIssue> issues = new List<ValidationIssue>();
+        List<ValidationIssue> issues = [];
         Dictionary<string, ResolvedWorkItem> byKey = new Dictionary<string, ResolvedWorkItem>(StringComparer.OrdinalIgnoreCase);
         List<ResolvedWorkItem> declarationOrder = new List<ResolvedWorkItem>(items.Count);
 
@@ -73,7 +73,7 @@ public static class SyncPlanner
         List<SyncPlanItem> planItems = new List<SyncPlanItem>(declarationOrder.Count);
         Dictionary<string, int> depths = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, int> state = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        List<string> chain = new List<string>();
+        List<string> chain = [];
 
         foreach (ResolvedWorkItem item in declarationOrder)
         {

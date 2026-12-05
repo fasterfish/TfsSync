@@ -109,7 +109,7 @@ public sealed partial class HtmlTransformer : IHtmlTransformer
             }
         }
 
-        List<string> missing = new List<string>();
+        List<string> missing = [];
         foreach (string declaration in style.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             int colon = declaration.IndexOf(':');

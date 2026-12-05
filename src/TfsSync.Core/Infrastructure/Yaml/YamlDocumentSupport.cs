@@ -131,7 +131,7 @@ internal static class YamlDocumentSupport
         List<ValidationIssue> issues,
         out IReadOnlyList<string> extends)
     {
-        List<string> result = new List<string>();
+        List<string> result = [];
         HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         if (raw is null)
@@ -191,7 +191,7 @@ internal static class YamlDocumentSupport
         List<ValidationIssue> issues,
         out IReadOnlyList<string> tags)
     {
-        List<string> result = new List<string>();
+        List<string> result = [];
         HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         if (raw is null)

@@ -4,13 +4,13 @@ namespace TfsSync.Core.Tests.Application;
 
 public sealed class TfsClientOptionsTests
 {
-    public static TheoryData<Uri> BaseUrls => new()
-    {
+    public static TheoryData<Uri> BaseUrls =>
+    [
         new Uri("https://tfs.local/tfs/DefaultCollection"),
         new Uri("https://tfs.local/tfs/DefaultCollection/"),
         new Uri("https://dev.azure.com/my-org"),
-        new Uri("https://dev.azure.com/my-org/"),
-    };
+        new Uri("https://dev.azure.com/my-org/")
+    ];
 
     [Theory]
     [MemberData(nameof(BaseUrls))]

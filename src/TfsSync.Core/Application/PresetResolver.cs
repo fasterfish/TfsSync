@@ -30,10 +30,10 @@ public sealed class PresetResolver
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(presetName);
 
-        List<string> order = new List<string>();
+        List<string> order = [];
         HashSet<string> emitted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        List<string> stack = new List<string>();
-        List<ValidationIssue> issues = new List<ValidationIssue>();
+        List<string> stack = [];
+        List<ValidationIssue> issues = [];
 
         bool collected = CollectOrder(presetName, order, emitted, stack, issues);
         if (!collected || issues.Count > 0)

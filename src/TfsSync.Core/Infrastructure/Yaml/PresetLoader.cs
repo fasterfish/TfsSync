@@ -79,7 +79,7 @@ public sealed class PresetLoader
             ]);
         }
 
-        List<ValidationIssue> issues = new List<ValidationIssue>();
+        List<ValidationIssue> issues = [];
         string? name = YamlDocumentSupport.NormalizeOptionalText(model.Name);
         if (name is null)
         {
@@ -130,8 +130,8 @@ public sealed class PresetLoader
     {
         ArgumentNullException.ThrowIfNull(directories);
 
-        List<ValidationIssue> issues = new List<ValidationIssue>();
-        List<PresetDocument> presets = new List<PresetDocument>();
+        List<ValidationIssue> issues = [];
+        List<PresetDocument> presets = [];
         Dictionary<string, string> names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (string directory in directories)
@@ -192,11 +192,14 @@ public sealed class PresetLoader
     {
         try
         {
-            return Directory
-                .EnumerateFiles(directory, "*", SearchOption.TopDirectoryOnly)
-                .Where(static file => Extensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
-                .OrderBy(static file => file, StringComparer.Ordinal)
-                .ToList();
+            return
+            [
+                .. Directory
+                    .EnumerateFiles(directory, "*", SearchOption.TopDirectoryOnly)
+                    .Where(static file =>
+                        Extensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
+                    .OrderBy(static file => file, StringComparer.Ordinal)
+            ];
         }
         catch (IOException exception)
         {

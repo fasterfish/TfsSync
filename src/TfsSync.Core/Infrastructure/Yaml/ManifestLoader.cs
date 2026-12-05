@@ -77,7 +77,7 @@ public sealed class ManifestLoader
             ]);
         }
 
-        List<ValidationIssue> issues = new List<ValidationIssue>();
+        List<ValidationIssue> issues = [];
         string? version = ReadVersion(model.Version, normalizedSource, issues);
 
         IReadOnlyList<string> presetPaths = BuildPresetPaths(model, normalizedSource, issues);
@@ -183,7 +183,7 @@ public sealed class ManifestLoader
         string? sourcePath,
         List<ValidationIssue> issues)
     {
-        List<object?> configured = new List<object?>();
+        List<object?> configured = [];
         if (model.PresetsPaths is not null)
         {
             configured.AddRange(model.PresetsPaths);
