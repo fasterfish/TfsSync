@@ -8,7 +8,7 @@ public sealed class PresetResolverTests
     [Fact]
     public void Resolve_MultiLevelInheritance_MergesScalarsFieldsAndTags()
     {
-        var catalog = new PresetCatalog(
+        PresetCatalog catalog = new PresetCatalog(
         [
             new PresetDocument
             {
@@ -63,7 +63,7 @@ public sealed class PresetResolverTests
     [Fact]
     public void Resolve_DiamondInheritance_AppliesParentsInDeclarationOrder()
     {
-        var catalog = new PresetCatalog(
+        PresetCatalog catalog = new PresetCatalog(
         [
             new PresetDocument
             {
@@ -110,7 +110,7 @@ public sealed class PresetResolverTests
     [Fact]
     public void Resolve_FieldKeysMergeCaseInsensitivelyKeepingFirstSpelling()
     {
-        var catalog = new PresetCatalog(
+        PresetCatalog catalog = new PresetCatalog(
         [
             new PresetDocument
             {
@@ -136,7 +136,7 @@ public sealed class PresetResolverTests
     [Fact]
     public void Resolve_FieldAliasAndCanonicalName_MergeIntoOneCanonicalField()
     {
-        var catalog = new PresetCatalog(
+        PresetCatalog catalog = new PresetCatalog(
         [
             new PresetDocument
             {
@@ -174,7 +174,7 @@ public sealed class PresetResolverTests
     [Fact]
     public void Resolve_FieldAliasInheritance_ChildOverridesParentCaseInsensitively()
     {
-        var catalog = new PresetCatalog(
+        PresetCatalog catalog = new PresetCatalog(
         [
             new PresetDocument
             {
@@ -216,7 +216,7 @@ public sealed class PresetResolverTests
     [Fact]
     public void Resolve_AliasAndTargetInSameFieldsBlock_ReportsCollision()
     {
-        var catalog = new PresetCatalog(
+        PresetCatalog catalog = new PresetCatalog(
         [
             new PresetDocument
             {
@@ -242,7 +242,7 @@ public sealed class PresetResolverTests
     [Fact]
     public void Resolve_ReservedFieldAlias_ReportsError()
     {
-        var catalog = new PresetCatalog(
+        PresetCatalog catalog = new PresetCatalog(
         [
             new PresetDocument
             {
@@ -263,7 +263,7 @@ public sealed class PresetResolverTests
     [Fact]
     public void Resolve_Cycle_ReportsCycleWithChain()
     {
-        var catalog = new PresetCatalog(
+        PresetCatalog catalog = new PresetCatalog(
         [
             new PresetDocument { Name = "a", Extends = ["b"] },
             new PresetDocument { Name = "b", Extends = ["a"] },
@@ -280,7 +280,7 @@ public sealed class PresetResolverTests
     [Fact]
     public void Resolve_SelfCycle_ReportsCycle()
     {
-        var catalog = new PresetCatalog([new PresetDocument { Name = "loop", Extends = ["loop"] }]);
+        PresetCatalog catalog = new PresetCatalog([new PresetDocument { Name = "loop", Extends = ["loop"] }]);
 
         Result<PresetDocument> result = new PresetResolver(catalog).Resolve("loop");
 
@@ -291,7 +291,7 @@ public sealed class PresetResolverTests
     [Fact]
     public void Resolve_MissingPreset_ReportsMissingPreset()
     {
-        var resolver = new PresetResolver(new PresetCatalog([]));
+        PresetResolver resolver = new PresetResolver(new PresetCatalog([]));
 
         Result<PresetDocument> result = resolver.Resolve("ghost");
 
@@ -304,7 +304,7 @@ public sealed class PresetResolverTests
     [Fact]
     public void Resolve_IsCaseInsensitive()
     {
-        var catalog = new PresetCatalog([new PresetDocument { Name = "Base", WorkItemType = "Feature" }]);
+        PresetCatalog catalog = new PresetCatalog([new PresetDocument { Name = "Base", WorkItemType = "Feature" }]);
 
         Result<PresetDocument> result = new PresetResolver(catalog).Resolve("base");
 

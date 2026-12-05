@@ -17,8 +17,8 @@ internal static class PlanRenderer
         ArgumentNullException.ThrowIfNull(console);
         ArgumentNullException.ThrowIfNull(plan);
 
-        var tree = new Tree("[bold]Sync plan[/]");
-        var nodes = new Dictionary<string, TreeNode>(StringComparer.OrdinalIgnoreCase);
+        Tree tree = new Tree("[bold]Sync plan[/]");
+        Dictionary<string, TreeNode> nodes = new Dictionary<string, TreeNode>(StringComparer.OrdinalIgnoreCase);
 
         foreach (SyncPlanItem item in plan.Items)
         {

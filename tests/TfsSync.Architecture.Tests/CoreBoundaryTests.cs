@@ -1,6 +1,7 @@
 using System.Reflection;
 using NetArchTest.Rules;
 using TfsSync.Core;
+using TestResult = NetArchTest.Rules.TestResult;
 
 namespace TfsSync.Architecture.Tests;
 
@@ -12,7 +13,7 @@ public sealed class CoreBoundaryTests
     [Fact]
     public void DomainDoesNotDependOnOuterLayersOrLibraries()
     {
-        var result = Types.InAssembly(CoreAssembly)
+        TestResult result = Types.InAssembly(CoreAssembly)
             .That().ResideInNamespace("TfsSync.Core.Domain")
             .ShouldNot().HaveDependencyOnAny(
                 "TfsSync.Core.Application",
@@ -30,7 +31,7 @@ public sealed class CoreBoundaryTests
     [Fact]
     public void ApplicationDoesNotDependOnInfrastructureOrCli()
     {
-        var result = Types.InAssembly(CoreAssembly)
+        TestResult result = Types.InAssembly(CoreAssembly)
             .That().ResideInNamespace("TfsSync.Core.Application")
             .ShouldNot().HaveDependencyOnAny("TfsSync.Core.Infrastructure", "TfsSync.Cli")
             .GetResult();
@@ -41,7 +42,7 @@ public sealed class CoreBoundaryTests
     [Fact]
     public void ApplicationDoesNotDependOnMarkdig()
     {
-        var result = Types.InAssembly(CoreAssembly)
+        TestResult result = Types.InAssembly(CoreAssembly)
             .That().ResideInNamespace("TfsSync.Core.Application")
             .ShouldNot().HaveDependencyOnAny("Markdig")
             .GetResult();
@@ -52,7 +53,7 @@ public sealed class CoreBoundaryTests
     [Fact]
     public void CoreDoesNotDependOnCliOrSpectreConsole()
     {
-        var result = Types.InAssembly(CoreAssembly)
+        TestResult result = Types.InAssembly(CoreAssembly)
             .ShouldNot().HaveDependencyOnAny("TfsSync.Cli", "Spectre.Console")
             .GetResult();
 
@@ -62,7 +63,7 @@ public sealed class CoreBoundaryTests
     [Fact]
     public void CoreAndCliInterfacesStartWithI()
     {
-        var result = Types.InAssemblies([CoreAssembly, CliAssembly])
+        TestResult result = Types.InAssemblies([CoreAssembly, CliAssembly])
             .That().AreInterfaces()
             .Should().HaveNameStartingWith("I", StringComparison.Ordinal)
             .GetResult();
@@ -73,7 +74,7 @@ public sealed class CoreBoundaryTests
     [Fact]
     public void CliCommandsAreSealed()
     {
-        var result = Types.InAssembly(CliAssembly)
+        TestResult result = Types.InAssembly(CliAssembly)
             .That().ImplementInterface(typeof(Spectre.Console.Cli.ICommand))
             .Should().BeSealed()
             .GetResult();
@@ -84,7 +85,7 @@ public sealed class CoreBoundaryTests
     [Fact]
     public void CliCommandsAreNamedWithCommandSuffix()
     {
-        var result = Types.InAssembly(CliAssembly)
+        TestResult result = Types.InAssembly(CliAssembly)
             .That().ImplementInterface(typeof(Spectre.Console.Cli.ICommand))
             .Should().HaveNameEndingWith("Command", StringComparison.Ordinal)
             .GetResult();
@@ -95,7 +96,7 @@ public sealed class CoreBoundaryTests
     [Fact]
     public void CustomExceptionsEndWithException()
     {
-        var result = Types.InAssemblies([CoreAssembly, CliAssembly])
+        TestResult result = Types.InAssemblies([CoreAssembly, CliAssembly])
             .That().Inherit(typeof(Exception))
             .Should().HaveNameEndingWith("Exception", StringComparison.Ordinal)
             .GetResult();
@@ -105,7 +106,7 @@ public sealed class CoreBoundaryTests
 
     private static void AssertSuccessful(NetArchTest.Rules.TestResult result)
     {
-        var failingTypes = result.FailingTypeNames is null
+        string failingTypes = result.FailingTypeNames is null
             ? string.Empty
             : string.Join(", ", result.FailingTypeNames);
         result.IsSuccessful.ShouldBeTrue($"Architecture violations: {failingTypes}");

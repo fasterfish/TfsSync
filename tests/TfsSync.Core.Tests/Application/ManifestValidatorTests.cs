@@ -66,7 +66,7 @@ public sealed class ManifestValidatorTests
     [Fact]
     public void Validate_BothDescriptionSources_ReportsConflict()
     {
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
         directory.WriteFile("description.md", "# Body");
         ManifestDocument manifest = CreateManifest(
             Path.Combine(directory.Path, "manifest.yaml"),
@@ -88,7 +88,7 @@ public sealed class ManifestValidatorTests
     [Fact]
     public void Validate_MissingDescriptionFile_ReportsError()
     {
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
         ManifestDocument manifest = CreateManifest(
             Path.Combine(directory.Path, "manifest.yaml"),
             new WorkItemNode
@@ -108,7 +108,7 @@ public sealed class ManifestValidatorTests
     [Fact]
     public void Validate_DescriptionFile_ResolvesAbsolutePath()
     {
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
         string descriptionPath = directory.WriteFile("docs/description.md", "# Body");
         ManifestDocument manifest = CreateManifest(
             Path.Combine(directory.Path, "manifest.yaml"),
@@ -242,7 +242,7 @@ public sealed class ManifestValidatorTests
     [Fact]
     public void Validate_TagsFromPresetAndItem_DeduplicateCaseInsensitively()
     {
-        var catalog = new PresetCatalog(
+        PresetCatalog catalog = new PresetCatalog(
         [
             new PresetDocument { Name = "base", Tags = ["Alpha", "beta"] },
         ]);
@@ -286,7 +286,7 @@ public sealed class ManifestValidatorTests
     [Fact]
     public void Validate_PresetHtmlProfile_OverridesManifestDefault()
     {
-        var catalog = new PresetCatalog(
+        PresetCatalog catalog = new PresetCatalog(
         [
             new PresetDocument { Name = "base", WorkItemType = "Task", HtmlProfile = "inline-styled" },
         ]);
@@ -306,7 +306,7 @@ public sealed class ManifestValidatorTests
     [Fact]
     public void Validate_ManifestFieldAlias_OverridesPresetAliasForItemFields()
     {
-        var catalog = new PresetCatalog(
+        PresetCatalog catalog = new PresetCatalog(
         [
             new PresetDocument
             {
@@ -352,7 +352,7 @@ public sealed class ManifestValidatorTests
     [Fact]
     public void Validate_ItemAliasAndCanonicalName_MergeIntoOneField()
     {
-        var catalog = new PresetCatalog(
+        PresetCatalog catalog = new PresetCatalog(
         [
             new PresetDocument
             {
@@ -433,15 +433,9 @@ public sealed class ManifestValidatorTests
         report.Issues.ShouldContain(issue => issue.Code == ValidationCodes.ReservedFieldAlias);
     }
 
-    private static ValidationReport Validate(ManifestDocument manifest)
-    {
-        return ManifestValidator.Validate(manifest, new PresetResolver(new PresetCatalog([])));
-    }
+    private static ValidationReport Validate(ManifestDocument manifest) => ManifestValidator.Validate(manifest, new PresetResolver(new PresetCatalog([])));
 
-    private static ManifestDocument CreateManifest(params WorkItemNode[] items)
-    {
-        return CreateManifest(null, items);
-    }
+    private static ManifestDocument CreateManifest(params WorkItemNode[] items) => CreateManifest(null, items);
 
     private static ManifestDocument CreateManifest(
         string? sourcePath,

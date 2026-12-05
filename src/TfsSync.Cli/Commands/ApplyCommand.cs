@@ -128,8 +128,8 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
 
         try
         {
-            using var client = new TfsHttpClient(connection.Options);
-            var executor = new SyncExecutor(client, connection.Options.BaseUrl);
+            using TfsHttpClient client = new TfsHttpClient(connection.Options);
+            SyncExecutor executor = new SyncExecutor(client, connection.Options.BaseUrl);
             SyncExecutionResult result = await executor
                 .ExecuteAsync(plan, cancellationToken)
                 .ConfigureAwait(false);
@@ -220,7 +220,7 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
         out bool applied)
     {
         applied = false;
-        var createdIds = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, int> createdIds = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (SyncRunResult item in result.Items)
         {
             if (item.Outcome == SyncItemOutcome.Created && item.Id is { } id)

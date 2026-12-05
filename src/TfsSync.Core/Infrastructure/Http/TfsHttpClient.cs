@@ -127,16 +127,6 @@ public sealed class TfsHttpClient : ITfsClient, IDisposable
         return await ReadWorkItemAsync(response, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <inheritdoc />
-    public async Task DeleteWorkItemAsync(int id, CancellationToken cancellationToken = default)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(id);
-
-        Uri uri = BuildWorkItemUri(id, expandRelations: false);
-        using HttpResponseMessage response = await SendWithRetryAsync(HttpMethod.Delete, uri, body: null, cancellationToken)
-            .ConfigureAwait(false);
-    }
-
     /// <summary>
     /// Releases the HTTP resources owned by the client.
     /// </summary>
@@ -173,7 +163,7 @@ public sealed class TfsHttpClient : ITfsClient, IDisposable
 
     private static HttpRequestMessage CreateRequest(HttpMethod method, Uri uri, string? body)
     {
-        var request = new HttpRequestMessage(method, uri);
+        HttpRequestMessage request = new HttpRequestMessage(method, uri);
         if (body is not null)
         {
             request.Content = new StringContent(body, Encoding.UTF8, JsonPatchMediaType);

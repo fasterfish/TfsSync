@@ -7,7 +7,7 @@ public sealed class CliAssemblyTests
     [Fact]
     public void CliAssemblyIsAnExecutableNamedTfssync()
     {
-        var assembly = Assembly.Load("tfssync");
+        Assembly assembly = Assembly.Load("tfssync");
 
         assembly.GetName().Name.ShouldBe("tfssync");
         assembly.EntryPoint.ShouldNotBeNull();

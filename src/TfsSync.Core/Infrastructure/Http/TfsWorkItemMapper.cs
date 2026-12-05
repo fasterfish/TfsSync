@@ -44,7 +44,7 @@ internal static class TfsWorkItemMapper
             return FrozenDictionary<string, string>.Empty;
         }
 
-        var result = new Dictionary<string, string>(values.Count, StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> result = new Dictionary<string, string>(values.Count, StringComparer.OrdinalIgnoreCase);
         foreach ((string key, JsonElement value) in values)
         {
             result[key] = ToText(value);

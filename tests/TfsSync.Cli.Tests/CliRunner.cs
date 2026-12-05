@@ -6,7 +6,7 @@ internal static class CliRunner
 {
     public static (int ExitCode, string Output) Run(params string[] args)
     {
-        var writer = new StringWriter();
+        StringWriter writer = new StringWriter();
         IAnsiConsole console = AnsiConsole.Create(new AnsiConsoleSettings
         {
             ColorSystem = ColorSystemSupport.NoColors,

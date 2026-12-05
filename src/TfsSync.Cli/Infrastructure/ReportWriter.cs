@@ -23,7 +23,7 @@ internal static class ReportWriter
             return;
         }
 
-        var table = new Table()
+        Table table = new Table()
             .Border(TableBorder.Rounded)
             .AddColumn("Severity")
             .AddColumn("Code")
@@ -56,7 +56,7 @@ internal static class ReportWriter
         ArgumentNullException.ThrowIfNull(console);
         ArgumentNullException.ThrowIfNull(result);
 
-        var table = new Table()
+        Table table = new Table()
             .Border(TableBorder.Rounded)
             .AddColumn("Key")
             .AddColumn("Outcome")

@@ -8,19 +8,13 @@ public sealed class HtmlTransformerTests
     private readonly HtmlTransformer _transformer = new();
 
     [Fact]
-    public void Transform_NullHtml_ThrowsArgumentNullException()
-    {
-        Should.Throw<ArgumentNullException>(() => _transformer.Transform(null!, HtmlStyleProfile.Plain));
-    }
+    public void Transform_NullHtml_ThrowsArgumentNullException() => Should.Throw<ArgumentNullException>(() => _transformer.Transform(null!, HtmlStyleProfile.Plain));
 
     [Theory]
     [InlineData(HtmlStyleProfile.Plain)]
     [InlineData(HtmlStyleProfile.Default)]
     [InlineData(HtmlStyleProfile.InlineStyled)]
-    public void Transform_EmptyHtml_ReturnsEmptyForEveryProfile(HtmlStyleProfile profile)
-    {
-        _transformer.Transform(string.Empty, profile).ShouldBeEmpty();
-    }
+    public void Transform_EmptyHtml_ReturnsEmptyForEveryProfile(HtmlStyleProfile profile) => _transformer.Transform(string.Empty, profile).ShouldBeEmpty();
 
     [Fact]
     public void Transform_Plain_ReturnsBodyWithoutWrapper()

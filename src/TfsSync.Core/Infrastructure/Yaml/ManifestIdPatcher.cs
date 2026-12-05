@@ -32,8 +32,8 @@ public static class ManifestIdPatcher
             return yaml;
         }
 
-        var texts = new List<string>();
-        var endings = new List<string>();
+        List<string> texts = [];
+        List<string> endings = [];
         SplitLines(yaml, texts, endings);
 
         int itemsIndex = FindItemsLine(texts);
@@ -50,7 +50,7 @@ public static class ManifestIdPatcher
         }
 
         string newline = DetectNewLine(endings);
-        var insertions = new List<(int Index, string Text)>();
+        List<(int Index, string Text)> insertions = [];
 
         for (int index = 0; index < texts.Count; index++)
         {
@@ -118,7 +118,7 @@ public static class ManifestIdPatcher
             }
         }
 
-        var builder = new StringBuilder(yaml.Length + (insertions.Count * 16));
+        StringBuilder builder = new StringBuilder(yaml.Length + (insertions.Count * 16));
         for (int index = 0; index < texts.Count; index++)
         {
             builder.Append(texts[index]).Append(endings[index]);
@@ -157,18 +157,8 @@ public static class ManifestIdPatcher
         }
     }
 
-    private static string DetectNewLine(List<string> endings)
-    {
-        foreach (string ending in endings)
-        {
-            if (ending.Length > 0)
-            {
-                return ending;
-            }
-        }
-
-        return "\n";
-    }
+    private static string DetectNewLine(List<string> endings) =>
+        endings.FirstOrDefault(ending => ending.Length > 0) ?? "\n";
 
     private static int FindItemsLine(List<string> texts)
     {

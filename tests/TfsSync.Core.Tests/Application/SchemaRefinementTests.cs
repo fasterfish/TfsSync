@@ -8,7 +8,7 @@ public sealed class SchemaRefinementTests
     [Fact]
     public void Validate_ItemHtmlProfile_OverridesPresetAndManifestDefault()
     {
-        var catalog = new PresetCatalog(
+        PresetCatalog catalog = new PresetCatalog(
         [
             new PresetDocument { Name = "base", WorkItemType = "Task", HtmlProfile = "inline-styled" },
         ]);
@@ -49,7 +49,7 @@ public sealed class SchemaRefinementTests
     [Fact]
     public void Validate_ReservedFieldInPresetFields_ReportsReservedField()
     {
-        var catalog = new PresetCatalog(
+        PresetCatalog catalog = new PresetCatalog(
         [
             new PresetDocument
             {
