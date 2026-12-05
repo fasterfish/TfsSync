@@ -12,7 +12,7 @@ public sealed class WorkItemLinksYamlTests
     {
         const string yaml = """
             version: "1"
-            defaults:
+            tfs:
               project: P
             items:
               - key: root
@@ -92,6 +92,42 @@ public sealed class WorkItemLinksYamlTests
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
+    }
+
+    [Fact]
+    public void Parse_LinksNull_SucceedsWithNoLinks()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - key: root
+                links: null
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Items.ShouldHaveSingleItem().Links.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Parse_LinksDuplicateKeysCaseInsensitive_ReportsParseError()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - key: root
+                links:
+                  related: root
+                  Related: root
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidYaml);
+        result.Issues.ShouldContain(
+            issue => issue.Message.Contains("Duplicate key 'Related' in links.", StringComparison.Ordinal));
     }
 
     [Fact]

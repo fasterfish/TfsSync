@@ -95,4 +95,14 @@ jobs:
           fi
 
           "./out/${{ matrix.rid }}/${{ matrix.executable }}" --help
-          "./out/${{ matrix.rid }}/${{ matrix.executable }}" validate examples/manifest.yaml
+
+          # Validate every bundled example; fail when none are found.
+          shopt -s nullglob
+          manifests=(examples/*/manifest.yaml)
+          if [ ${#manifests[@]} -eq 0 ]; then
+            echo "No examples/*/manifest.yaml files were found." >&2
+            exit 1
+          fi
+          for manifest in "${manifests[@]}"; do
+            "./out/${{ matrix.rid }}/${{ matrix.executable }}" validate "$manifest"
+          done

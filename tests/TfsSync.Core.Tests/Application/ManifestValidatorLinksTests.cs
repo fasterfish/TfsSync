@@ -73,9 +73,12 @@ public sealed class ManifestValidatorLinksTests
             Item("root", id: 1, presets: ["base"], links: Links("blocks", Key("other"))),
             Item("other", id: 2)) with
         {
-            LinkAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            Defaults = new ManifestDefaults
             {
-                ["blocks"] = "Custom.Manifest.Blocks",
+                LinkAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["blocks"] = "Custom.Manifest.Blocks",
+                },
             },
         };
 
@@ -118,9 +121,12 @@ public sealed class ManifestValidatorLinksTests
     {
         ManifestDocument manifest = CreateManifest(Item("root", id: 1)) with
         {
-            LinkAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            Defaults = new ManifestDefaults
             {
-                ["parent"] = "System.LinkTypes.Related",
+                LinkAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["parent"] = "System.LinkTypes.Related",
+                },
             },
         };
 
@@ -244,7 +250,7 @@ public sealed class ManifestValidatorLinksTests
     private static ManifestDocument CreateManifest(params WorkItemNode[] items) => new()
     {
         Version = "1",
-        Defaults = new ManifestDefaults { Project = "P" },
+        Tfs = new TfsSettings { Project = "P" },
         Items = items,
     };
 

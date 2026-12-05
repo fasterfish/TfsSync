@@ -12,7 +12,7 @@ public sealed class CliCommandTests
         exitCode.ShouldBe(0);
         output.ShouldContain("WITHOUT");
         output.ShouldContain("TFS_PROJECT");
-        output.ShouldContain("defaults.project");
+        output.ShouldContain("tfs.project");
     }
 
     [Fact]
@@ -96,7 +96,7 @@ public sealed class CliCommandTests
             "manifest.yaml",
             """
             version: "1"
-            defaults:
+            tfs:
               project: P
             items:
               - key: root
@@ -132,8 +132,8 @@ public sealed class CliCommandTests
             "--dry-run");
 
         exitCode.ShouldBe(0);
-        output.ShouldContain("LINK Dependency-Forward -> #4321");
-        output.ShouldContain("LINK Related -> task-preset-engine");
+        output.ShouldContain("LINK Dependency-Reverse -> task-preset-engine");
+        output.ShouldContain("LINK Related -> #1234");
         output.ShouldContain("5 link(s)");
     }
 
@@ -145,7 +145,7 @@ public sealed class CliCommandTests
             "manifest.yaml",
             """
             version: "1"
-            defaults:
+            tfs:
               project: P
             items:
               - key: child
@@ -168,7 +168,7 @@ public sealed class CliCommandTests
             "manifest.yaml",
             """
             version: "1"
-            defaults:
+            tfs:
               project: P
             items:
               - key: a
@@ -319,14 +319,14 @@ public sealed class CliCommandTests
     }
 
     [Fact]
-    public void Apply_DryRun_ManifestDefaultCloudUrlWithProject_ReturnsInvalidInput()
+    public void Apply_DryRun_TfsCloudUrlWithProject_ReturnsInvalidInput()
     {
         using TemporaryDirectory directory = new TemporaryDirectory();
         string manifest = directory.WriteFile(
             "manifest.yaml",
             """
             version: "1"
-            defaults:
+            tfs:
               project: P
               url: "https://dev.azure.com/org/project"
             items:
@@ -348,7 +348,7 @@ public sealed class CliCommandTests
             "manifest.yaml",
             """
             version: "1"
-            defaults:
+            tfs:
               project: P
             items:
               - key: root
@@ -401,17 +401,22 @@ public sealed class CliCommandTests
 
         JsonElement presetEngine = items.EnumerateArray()
             .Single(item => item.GetProperty("key").GetString() == "task-preset-engine");
-        JsonElement idLink = presetEngine.GetProperty("links").EnumerateArray().ShouldHaveSingleItem();
-        idLink.GetProperty("rel").GetString().ShouldBe("System.LinkTypes.Dependency-Forward");
-        idLink.GetProperty("targetId").GetInt32().ShouldBe(4321);
-        idLink.GetProperty("targetKey").ValueKind.ShouldBe(JsonValueKind.Null);
+        presetEngine.GetProperty("links").GetArrayLength().ShouldBe(0);
 
-        JsonElement tfsClient = items.EnumerateArray()
-            .Single(item => item.GetProperty("key").GetString() == "task-tfs-client");
-        JsonElement keyLink = tfsClient.GetProperty("links").EnumerateArray().ShouldHaveSingleItem();
-        keyLink.GetProperty("rel").GetString().ShouldBe("System.LinkTypes.Related");
-        keyLink.GetProperty("targetKey").GetString().ShouldBe("task-preset-engine");
-        keyLink.GetProperty("targetId").ValueKind.ShouldBe(JsonValueKind.Null);
+        JsonElement tfsClientLinks = items.EnumerateArray()
+            .Single(item => item.GetProperty("key").GetString() == "task-tfs-client")
+            .GetProperty("links");
+        tfsClientLinks.GetArrayLength().ShouldBe(2);
+
+        JsonElement predecessorLink = tfsClientLinks[0];
+        predecessorLink.GetProperty("rel").GetString().ShouldBe("System.LinkTypes.Dependency-Reverse");
+        predecessorLink.GetProperty("targetKey").GetString().ShouldBe("task-preset-engine");
+        predecessorLink.GetProperty("targetId").ValueKind.ShouldBe(JsonValueKind.Null);
+
+        JsonElement relatedLink = tfsClientLinks[1];
+        relatedLink.GetProperty("rel").GetString().ShouldBe("System.LinkTypes.Related");
+        relatedLink.GetProperty("targetId").GetInt32().ShouldBe(1234);
+        relatedLink.GetProperty("targetKey").ValueKind.ShouldBe(JsonValueKind.Null);
 
         JsonElement existing = items.EnumerateArray()
             .Single(item => item.GetProperty("key").GetString() == "task-existing-follow-up");
@@ -460,8 +465,11 @@ public sealed class CliCommandTests
         Environment.SetEnvironmentVariable("TFS_AUTH", null);
         try
         {
-            string[] manifests = Directory.GetFiles(RepositoryPaths.ExamplesDirectory, "*.yaml");
-            manifests.ShouldNotBeEmpty();
+            string[] manifests = Directory.GetFiles(
+                RepositoryPaths.ExamplesDirectory,
+                "manifest.yaml",
+                SearchOption.AllDirectories);
+            manifests.Length.ShouldBeGreaterThanOrEqualTo(4);
 
             foreach (string manifest in manifests)
             {
@@ -503,8 +511,9 @@ public sealed class CliCommandTests
             version: "1"
             presetsPaths:
               - ./presets
-            defaults:
+            tfs:
               project: P
+            defaults:
               presets: [base]
               type: Task
             items:
@@ -528,10 +537,55 @@ public sealed class CliCommandTests
         }
     }
 
+    [Fact]
+    public void Apply_DryRun_InlinePresetsAndDefaultsFieldsAndTags_PlansOffline()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        string manifest = directory.WriteFile(
+            "manifest.yaml",
+            """
+            version: "1"
+            writeBack: false
+            tfs:
+              project: P
+            inlinePresets:
+              - name: base
+                type: Task
+                fieldAliases:
+                  priority: Microsoft.VSTS.Common.Priority
+                fields:
+                  priority: 2
+            defaults:
+              presets: [base]
+              fields:
+                iteration: 'P\Sprint 1'
+              tags:
+                - sprint-1
+            items:
+              - key: inline-task
+                title: "Uses inline presets and defaults"
+            """);
+
+        string? previousUrl = Environment.GetEnvironmentVariable("TFS_URL");
+        Environment.SetEnvironmentVariable("TFS_URL", null);
+        try
+        {
+            (int exitCode, string output) = CliRunner.Run("apply", manifest, "--dry-run");
+
+            exitCode.ShouldBe(0);
+            output.ShouldContain("CREATE");
+            output.ShouldContain("inline-task");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TFS_URL", previousUrl);
+        }
+    }
+
     private static class RepositoryPaths
     {
         public static string ExampleManifest { get; } =
-            Path.Combine(FindRoot(), "examples", "manifest.yaml");
+            Path.Combine(FindRoot(), "examples", "03-presets-and-defaults", "manifest.yaml");
 
         public static string ExamplesDirectory { get; } = Path.Combine(FindRoot(), "examples");
 

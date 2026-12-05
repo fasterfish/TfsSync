@@ -1,0 +1,55 @@
+# Approach 4: Presets + `defaults`, all self-contained in a single manifest via `inlinePresets`.
+#   tfssync validate examples/04-inline-presets-all-in-one/manifest.yaml
+#   tfssync apply examples/04-inline-presets-all-in-one/manifest.yaml --dry-run
+version: "1"
+writeBack: false
+
+tfs:
+  project: TfsSyncSandbox
+
+inlinePresets:
+  - name: base
+    htmlProfile: inline-styled
+    fieldAliases:
+      area: System.AreaPath
+      iteration: System.IterationPath
+      priority: Microsoft.VSTS.Common.Priority
+    fields:
+      area: TfsSyncSandbox
+    tags:
+      - tfssync
+
+  - name: backend-task
+    presets: [base]
+    type: Task
+    fields:
+      priority: 2
+    tags:
+      - backend
+
+defaults:
+  presets: [backend-task]
+  fields:
+    iteration: 'TfsSyncSandbox\Sprint 42'
+  tags:
+    - sprint-42
+
+items:
+  - key: feat-self-contained
+    presets: [base]
+    type: Feature
+    title: "Self-contained sprint manifest"
+    descriptionMarkdown: |
+      Uses `inlinePresets` together with `defaults` in a single YAML file.
+
+  - key: task-worker
+    parent: feat-self-contained
+    title: "Add background worker"
+
+  - key: task-metrics
+    parent: feat-self-contained
+    title: "Expose health and metrics"
+    fields:
+      priority: 1
+    links:
+      predecessor: [task-worker]

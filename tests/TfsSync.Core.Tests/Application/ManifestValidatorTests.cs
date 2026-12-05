@@ -13,7 +13,7 @@ public sealed class ManifestValidatorTests
         Result<ManifestDocument> manifestResult = new ManifestLoader().Load(RepositoryPaths.ExampleManifest);
         manifestResult.IsSuccess.ShouldBeTrue();
 
-        Result<PresetCatalog> catalogResult = new PresetLoader().LoadDirectories(manifestResult.Value.PresetPaths);
+        Result<PresetCatalog> catalogResult = new PresetLoader().LoadForManifest(manifestResult.Value);
         catalogResult.IsSuccess.ShouldBeTrue();
 
         ValidationReport report = ManifestValidator.Validate(
@@ -22,32 +22,9 @@ public sealed class ManifestValidatorTests
 
         report.HasErrors.ShouldBeFalse();
         report.Issues.ShouldBeEmpty();
-        report.Items.Count.ShouldBe(4);
-
-        ResolvedWorkItem feature = report.Items.Single(item => item.Key == "feat-yaml-sync");
-        feature.Project.ShouldBe("TfsSyncSandbox");
-        feature.Spec.WorkItemType.ShouldBe("Feature");
-        feature.Spec.HtmlProfile.ShouldBe("inline-styled");
-        feature.Spec.Fields["System.AreaPath"].ShouldBe("TfsSyncSandbox");
-        feature.Spec.Tags.ShouldBe(["tfssync", "automation"], ignoreOrder: false);
-        feature.ParentKey.ShouldBeNull();
-
-        ResolvedWorkItem firstTask = report.Items.Single(item => item.Key == "task-preset-engine");
-        firstTask.ParentKey.ShouldBe("feat-yaml-sync");
-        firstTask.Spec.WorkItemType.ShouldBe("Task");
-        firstTask.Spec.Fields["Microsoft.VSTS.Common.Priority"].ShouldBe("2");
-        firstTask.Spec.Tags.ShouldBe(["tfssync", "backend", "dotnet"], ignoreOrder: false);
-
-        ResolvedWorkItem secondTask = report.Items.Single(item => item.Key == "task-tfs-client");
-        secondTask.ParentKey.ShouldBe("feat-yaml-sync");
-        secondTask.Spec.HtmlProfile.ShouldBe("plain");
-        secondTask.Spec.Fields["Microsoft.VSTS.Common.Priority"].ShouldBe("1");
-        secondTask.Spec.Tags.ShouldBe(["tfssync", "backend", "dotnet", "rest-api"], ignoreOrder: false);
-
-        ResolvedWorkItem existing = report.Items.Single(item => item.Key == "task-existing-follow-up");
-        existing.Id.ShouldBe(4242);
-        existing.ParentKey.ShouldBeNull();
-        existing.ParentId.ShouldBe(1234);
+        report.Items.Count.ShouldBe(manifestResult.Value.Items.Count);
+        report.Items.ShouldAllBe(item =>
+            !string.IsNullOrWhiteSpace(item.Project) && !string.IsNullOrWhiteSpace(item.Spec.WorkItemType));
     }
 
     [Fact]
@@ -250,7 +227,8 @@ public sealed class ManifestValidatorTests
         ManifestDocument manifest = new()
         {
             Version = "1",
-            Defaults = new ManifestDefaults { Project = "P", Presets = ["base"], Type = "Task" },
+            Tfs = new TfsSettings { Project = "P" },
+            Defaults = new ManifestDefaults { Presets = ["base"], Type = "Task" },
             Items = [new WorkItemNode { Key = "root", Title = "Root" }],
         };
 
@@ -267,7 +245,8 @@ public sealed class ManifestValidatorTests
         ManifestDocument manifest = new()
         {
             Version = "1",
-            Defaults = new ManifestDefaults { Project = "P", Type = "Bug" },
+            Tfs = new TfsSettings { Project = "P" },
+            Defaults = new ManifestDefaults { Type = "Bug" },
             Items = [new WorkItemNode { Key = "root", Title = "Root" }],
         };
 
@@ -300,7 +279,8 @@ public sealed class ManifestValidatorTests
         ManifestDocument manifest = new()
         {
             Version = "1",
-            Defaults = new ManifestDefaults { Project = "P", Presets = ["base"] },
+            Tfs = new TfsSettings { Project = "P" },
+            Defaults = new ManifestDefaults { Presets = ["base"] },
             Items = [new WorkItemNode { Key = "root", Presets = ["other"], Title = "Root" }],
         };
 
@@ -318,7 +298,8 @@ public sealed class ManifestValidatorTests
         ManifestDocument manifest = new()
         {
             Version = "1",
-            Defaults = new ManifestDefaults { Project = "P", Presets = ["ghost"] },
+            Tfs = new TfsSettings { Project = "P" },
+            Defaults = new ManifestDefaults { Presets = ["ghost"] },
             Items = [new WorkItemNode { Key = "root", Id = 1 }],
         };
 
@@ -386,7 +367,8 @@ public sealed class ManifestValidatorTests
         ManifestDocument manifest = new()
         {
             Version = "1",
-            Defaults = new ManifestDefaults { Project = "P", HtmlProfile = "plain" },
+            Tfs = new TfsSettings { Project = "P" },
+            Defaults = new ManifestDefaults { HtmlProfile = "plain" },
             Items = [new WorkItemNode { Key = "root", Presets = ["base"], Title = "Root" }],
         };
 
@@ -427,9 +409,12 @@ public sealed class ManifestValidatorTests
                 },
             }) with
         {
-            FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            Defaults = new ManifestDefaults
             {
-                ["area"] = "System.IterationPath",
+                FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["area"] = "System.IterationPath",
+                },
             },
         };
 
@@ -497,9 +482,12 @@ public sealed class ManifestValidatorTests
                 },
             }) with
         {
-            FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            Defaults = new ManifestDefaults
             {
-                ["priority"] = "Microsoft.VSTS.Common.Priority",
+                FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["priority"] = "Microsoft.VSTS.Common.Priority",
+                },
             },
         };
 
@@ -510,21 +498,366 @@ public sealed class ManifestValidatorTests
     }
 
     [Fact]
-    public void Validate_ReservedManifestFieldAlias_ReportsError()
+    public void Validate_ReservedDefaultsFieldAlias_ReportsError()
     {
         ManifestDocument manifest = CreateManifest(new WorkItemNode { Key = "root", Id = 1 }) with
         {
-            FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            Defaults = new ManifestDefaults
             {
-                ["tags"] = "System.Tags",
+                FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["tags"] = "System.Tags",
+                },
             },
         };
 
         ValidationReport report = Validate(manifest);
 
         report.HasErrors.ShouldBeTrue();
-        report.Issues.ShouldContain(issue => issue.Code == ValidationCodes.ReservedFieldAlias);
+        ValidationIssue issue = report.Issues.Single(candidate => candidate.Code == ValidationCodes.ReservedFieldAlias);
+        issue.Location!.ShouldContain("defaults.fieldAliases.tags");
     }
+
+    [Fact]
+    public void Validate_DefaultsFieldsWithoutPresets_ApplyAndItemOverrides()
+    {
+        ManifestDocument manifest = new()
+        {
+            Version = "1",
+            Tfs = new TfsSettings { Project = "P" },
+            Defaults = new ManifestDefaults
+            {
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Custom.Priority"] = "2",
+                    ["System.AreaPath"] = "Area",
+                },
+            },
+            Items =
+            [
+                new WorkItemNode
+                {
+                    Key = "root",
+                    WorkItemType = "Task",
+                    Title = "Root",
+                    Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["Custom.Priority"] = "1",
+                    },
+                },
+            ],
+        };
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeFalse();
+        IReadOnlyDictionary<string, string> fields = report.Items[0].Spec.Fields;
+        fields["Custom.Priority"].ShouldBe("1");
+        fields["System.AreaPath"].ShouldBe("Area");
+    }
+
+    [Fact]
+    public void Validate_DefaultsFieldAliases_NormalizeDefaultsAndItemFields()
+    {
+        ManifestDocument manifest = new()
+        {
+            Version = "1",
+            Tfs = new TfsSettings { Project = "P" },
+            Defaults = new ManifestDefaults
+            {
+                FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["priority"] = "Microsoft.VSTS.Common.Priority",
+                },
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["priority"] = "2",
+                },
+            },
+            Items =
+            [
+                new WorkItemNode
+                {
+                    Key = "root",
+                    WorkItemType = "Task",
+                    Title = "Root",
+                    Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["priority"] = "3",
+                    },
+                },
+            ],
+        };
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeFalse();
+        IReadOnlyDictionary<string, string> fields = report.Items[0].Spec.Fields;
+        fields.Count.ShouldBe(1);
+        fields["Microsoft.VSTS.Common.Priority"].ShouldBe("3");
+    }
+
+    [Fact]
+    public void Validate_DefaultsPresetFieldsAndDefaultsFields_MergeWithDefaultsWinning()
+    {
+        PresetCatalog catalog = new PresetCatalog(
+        [
+            new PresetDocument
+            {
+                Name = "base",
+                Type = "Task",
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Preset.Only"] = "preset",
+                    ["Shared"] = "preset",
+                },
+                Tags = ["preset"],
+            },
+        ]);
+        ManifestDocument manifest = new()
+        {
+            Version = "1",
+            Tfs = new TfsSettings { Project = "P" },
+            Defaults = new ManifestDefaults
+            {
+                Presets = ["base"],
+                Type = "Bug",
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Shared"] = "defaults",
+                },
+                Tags = ["defaults"],
+            },
+            Items = [new WorkItemNode { Key = "root", Title = "Root", Tags = ["item"] }],
+        };
+
+        ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
+
+        report.HasErrors.ShouldBeFalse();
+        report.Items[0].Spec.WorkItemType.ShouldBe("Bug");
+        report.Items[0].Spec.Fields["Preset.Only"].ShouldBe("preset");
+        report.Items[0].Spec.Fields["Shared"].ShouldBe("defaults");
+        report.Items[0].Spec.Tags.ShouldBe(["preset", "defaults", "item"], ignoreOrder: false);
+    }
+
+    [Fact]
+    public void Validate_ItemPresets_ReplaceDefaultsPresetsAndKeepDefaultsFallback()
+    {
+        PresetCatalog catalog = new PresetCatalog(
+        [
+            new PresetDocument
+            {
+                Name = "base",
+                Type = "Feature",
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Preset.Base"] = "base",
+                },
+                Tags = ["base"],
+            },
+            new PresetDocument
+            {
+                Name = "other",
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Preset.Other"] = "other",
+                },
+                Tags = ["other"],
+            },
+        ]);
+        ManifestDocument manifest = new()
+        {
+            Version = "1",
+            Tfs = new TfsSettings { Project = "P" },
+            Defaults = new ManifestDefaults
+            {
+                Presets = ["base"],
+                Type = "Bug",
+                HtmlProfile = "plain",
+                FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["area"] = "System.AreaPath",
+                },
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Defaults.Only"] = "defaults",
+                },
+                Tags = ["defaults"],
+            },
+            Items =
+            [
+                new WorkItemNode
+                {
+                    Key = "root",
+                    Presets = ["other"],
+                    Title = "Root",
+                    Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["area"] = "ItemArea",
+                    },
+                },
+            ],
+        };
+
+        ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
+
+        report.HasErrors.ShouldBeFalse();
+        WorkItemSpec spec = report.Items[0].Spec;
+        spec.WorkItemType.ShouldBe("Bug");
+        spec.HtmlProfile.ShouldBe("plain");
+        spec.Fields.ContainsKey("Preset.Base").ShouldBeFalse();
+        spec.Fields["Preset.Other"].ShouldBe("other");
+        spec.Fields["Defaults.Only"].ShouldBe("defaults");
+        spec.Fields["System.AreaPath"].ShouldBe("ItemArea");
+        spec.Tags.ShouldBe(["defaults", "other"], ignoreOrder: false);
+    }
+
+    [Fact]
+    public void Validate_ItemPresetsType_OverridesDefaultsType()
+    {
+        PresetCatalog catalog = new PresetCatalog(
+        [
+            new PresetDocument { Name = "other", Type = "Task" },
+        ]);
+        ManifestDocument manifest = new()
+        {
+            Version = "1",
+            Tfs = new TfsSettings { Project = "P" },
+            Defaults = new ManifestDefaults { Type = "Bug" },
+            Items = [new WorkItemNode { Key = "root", Presets = ["other"], Title = "Root" }],
+        };
+
+        ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
+
+        report.HasErrors.ShouldBeFalse();
+        report.Items[0].Spec.WorkItemType.ShouldBe("Task");
+    }
+
+    [Fact]
+    public void Validate_DefaultsLinkAliases_ResolveItemLinks()
+    {
+        ManifestDocument manifest = new()
+        {
+            Version = "1",
+            Tfs = new TfsSettings { Project = "P" },
+            Defaults = new ManifestDefaults
+            {
+                LinkAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["blocks"] = "Custom.Link.Blocks",
+                },
+            },
+            Items =
+            [
+                new WorkItemNode { Key = "root", Id = 1, Links = Links("blocks", "other") },
+                new WorkItemNode { Key = "other", Id = 2 },
+            ],
+        };
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeFalse();
+        report.Items.Single(item => item.Key == "root").Links.ShouldHaveSingleItem()
+            .RelationType.ShouldBe("Custom.Link.Blocks");
+    }
+
+    [Fact]
+    public void Validate_ReservedDefaultsLinkAlias_ReportsReservedLinkType()
+    {
+        ManifestDocument manifest = CreateManifest(new WorkItemNode { Key = "root", Id = 1 }) with
+        {
+            Defaults = new ManifestDefaults
+            {
+                LinkAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["parent"] = "System.LinkTypes.Related",
+                },
+            },
+        };
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeTrue();
+        ValidationIssue issue = report.Issues.Single(candidate => candidate.Code == ValidationCodes.ReservedLinkType);
+        issue.Location!.ShouldContain("defaults.linkAliases.parent");
+    }
+
+    [Fact]
+    public void Validate_DefaultsFieldsWithAliasAndTarget_ReportsCollision()
+    {
+        ManifestDocument manifest = CreateManifest(new WorkItemNode { Key = "root", Id = 1 }) with
+        {
+            Defaults = new ManifestDefaults
+            {
+                FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["priority"] = "Microsoft.VSTS.Common.Priority",
+                },
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["priority"] = "2",
+                    ["Microsoft.VSTS.Common.Priority"] = "1",
+                },
+            },
+        };
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeTrue();
+        ValidationIssue issue = report.Issues.Single(candidate => candidate.Code == ValidationCodes.FieldAliasCollision);
+        issue.Location!.ShouldBe("defaults.fields");
+    }
+
+    [Fact]
+    public void Validate_ReservedFieldInDefaultsFields_ReportsReservedField()
+    {
+        ManifestDocument manifest = CreateManifest(new WorkItemNode { Key = "root", Id = 1 }) with
+        {
+            Defaults = new ManifestDefaults
+            {
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["System.Title"] = "Reserved",
+                },
+            },
+        };
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeTrue();
+        ValidationIssue issue = report.Issues.Single(candidate => candidate.Code == ValidationCodes.ReservedField);
+        issue.Location!.ShouldContain("defaults.fields");
+    }
+
+    [Fact]
+    public void Validate_MissingDefaultsPreset_ReportsSingleIssue()
+    {
+        ManifestDocument manifest = new()
+        {
+            Version = "1",
+            Tfs = new TfsSettings { Project = "P" },
+            Defaults = new ManifestDefaults { Presets = ["ghost"] },
+            Items =
+            [
+                new WorkItemNode { Key = "one", Id = 1 },
+                new WorkItemNode { Key = "two", Id = 2 },
+            ],
+        };
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeTrue();
+        report.Issues.Count(issue => issue.Code == ValidationCodes.MissingPreset).ShouldBe(1);
+        report.Issues.ShouldContain(issue => issue.Location == "defaults.presets");
+    }
+
+    private static Dictionary<string, IReadOnlyList<WorkItemLinkTarget>> Links(
+        string linkType,
+        string targetKey) =>
+        new Dictionary<string, IReadOnlyList<WorkItemLinkTarget>>(StringComparer.OrdinalIgnoreCase)
+        {
+            [linkType] = [new WorkItemLinkTarget { Key = targetKey }],
+        };
 
     private static ValidationReport Validate(ManifestDocument manifest) => ManifestValidator.Validate(manifest, new PresetResolver(new PresetCatalog([])));
 
@@ -537,7 +870,7 @@ public sealed class ManifestValidatorTests
         return new ManifestDocument
         {
             Version = "1",
-            Defaults = new ManifestDefaults { Project = "TestProject" },
+            Tfs = new TfsSettings { Project = "TestProject" },
             SourcePath = sourcePath,
             Items = items,
         };

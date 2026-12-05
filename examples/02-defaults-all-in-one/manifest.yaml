@@ -1,0 +1,45 @@
+# Approach 2: All-in-one without presets — everything lives in one manifest using `defaults`
+# and on-premises TFS connection settings in `tfs`.
+#   tfssync validate examples/02-defaults-all-in-one/manifest.yaml
+#   tfssync apply examples/02-defaults-all-in-one/manifest.yaml --dry-run
+version: "1"
+writeBack: false
+
+tfs:
+  url: "https://tfs.company.local/tfs/DefaultCollection/"
+  auth: ntlm
+  apiVersion: "5.1"
+  project: MyProject
+
+defaults:
+  type: Task
+  htmlProfile: inline-styled
+  fieldAliases:
+    area: System.AreaPath
+    iteration: System.IterationPath
+    priority: Microsoft.VSTS.Common.Priority
+  linkAliases:
+    blockedBy: System.LinkTypes.Dependency-Reverse
+  fields:
+    area: MyProject\Backend
+    iteration: 'MyProject\Sprint 42'
+    priority: 2
+  tags:
+    - sprint-42
+    - onprem
+
+items:
+  - key: task-connectivity
+    title: "Verify on-premises TFS connectivity"
+    descriptionMarkdown: |
+      Run `tfssync apply examples/02-defaults-all-in-one/manifest.yaml --dry-run`
+      before sending any requests to the server.
+
+  - key: task-smoke-deploy
+    title: "Run smoke verification in staging"
+    fields:
+      priority: 1
+    tags:
+      - release
+    links:
+      blockedBy: [task-connectivity]

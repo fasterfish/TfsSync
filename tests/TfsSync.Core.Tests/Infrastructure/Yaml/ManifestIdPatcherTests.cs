@@ -197,6 +197,96 @@ public sealed class ManifestIdPatcherTests
             """);
     }
 
+    [Fact]
+    public void Patch_InlinePresetsBeforeItems_AreNeverPatched()
+    {
+        const string yaml = """
+            version: "1"
+            inlinePresets:
+              -
+                name: base
+                fields:
+                  key: Custom.Key
+            items:
+              - key: alpha
+                title: Alpha
+            """;
+
+        string patched = ManifestIdPatcher.Patch(
+            yaml,
+            CreatedIds(("alpha", 1), ("Custom.Key", 99)));
+
+        patched.ShouldBe(
+            """
+            version: "1"
+            inlinePresets:
+              -
+                name: base
+                fields:
+                  key: Custom.Key
+            items:
+              - key: alpha
+                id: 1
+                title: Alpha
+            """);
+    }
+
+    [Fact]
+    public void Patch_InlinePresetsAfterItems_AreNeverPatched()
+    {
+        const string yaml = """
+            items:
+              - key: alpha
+                title: Alpha
+            inlinePresets:
+              -
+                name: alpha
+                fields:
+                  key: Custom.Key
+            """;
+
+        string patched = ManifestIdPatcher.Patch(
+            yaml,
+            CreatedIds(("alpha", 1), ("Custom.Key", 99)));
+
+        patched.ShouldBe(
+            """
+            items:
+              - key: alpha
+                id: 1
+                title: Alpha
+            inlinePresets:
+              -
+                name: alpha
+                fields:
+                  key: Custom.Key
+            """);
+    }
+
+    [Fact]
+    public void Patch_InlinePresetWithSameNameAsItem_PatchesOnlyTheItem()
+    {
+        const string yaml = """
+            inlinePresets:
+              - name: alpha
+            items:
+              - key: alpha
+                title: Alpha
+            """;
+
+        string patched = ManifestIdPatcher.Patch(yaml, CreatedIds(("alpha", 7)));
+
+        patched.ShouldBe(
+            """
+            inlinePresets:
+              - name: alpha
+            items:
+              - key: alpha
+                id: 7
+                title: Alpha
+            """);
+    }
+
     private static Dictionary<string, int> CreatedIds(params (string Key, int Id)[] values) =>
         values.ToDictionary(
             static pair => pair.Key,

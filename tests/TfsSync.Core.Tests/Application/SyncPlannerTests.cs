@@ -133,7 +133,7 @@ public sealed class SyncPlannerTests
         ManifestDocument manifest = new()
         {
             Version = "1",
-            Defaults = new ManifestDefaults { Project = "P" },
+            Tfs = new TfsSettings { Project = "P" },
             Items =
             [
                 new WorkItemNode
