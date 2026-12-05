@@ -4,6 +4,7 @@ using TfsSync.Core.Application.Html;
 using TfsSync.Core.Application.Sync;
 using TfsSync.Core.Domain;
 using TfsSync.Core.Infrastructure.Markdown;
+using TfsSync.Core.Tests.TestSupport;
 
 namespace TfsSync.Core.Tests.Application;
 
@@ -131,7 +132,7 @@ public sealed class SyncExecutorTests
         creates.ShouldHaveSingleItem();
         ParentLinkId(creates[0].Operations).ShouldBe(42);
         result.Items.ShouldHaveSingleItem().Outcome.ShouldBe(SyncItemOutcome.Created);
-        result.Items[0].Message.ShouldBe("Linked to external parent #42.");
+        result.Items[0].Message.ShouldBe("Task, linked to #42");
     }
 
     [Fact]
@@ -141,7 +142,15 @@ public sealed class SyncExecutorTests
         Dictionary<int, IReadOnlyList<WorkItemPatchOperation>> updates = new Dictionary<int, IReadOnlyList<WorkItemPatchOperation>>();
 
         client.GetWorkItemAsync(6, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(new TfsWorkItem { Id = 6, Rev = 1 }));
+            .Returns(Task.FromResult(new TfsWorkItem
+            {
+                Id = 6,
+                Rev = 1,
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [WorkItemFields.Title] = "Child",
+                },
+            }));
         client.UpdateWorkItemAsync(
                 Arg.Any<int>(),
                 Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
@@ -158,7 +167,7 @@ public sealed class SyncExecutorTests
 
         result.Items[0].Outcome.ShouldBe(SyncItemOutcome.Updated);
         ParentLinkId(updates[6]).ShouldBe(42);
-        result.Items[0].Message.ShouldBe("Parent link added.");
+        result.Items[0].Message.ShouldBe("rev 1 -> 2: parent link added");
     }
 
     [Fact]
@@ -251,6 +260,16 @@ public sealed class SyncExecutorTests
 
         client.GetWorkItemAsync(Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(call => Task.FromResult(new TfsWorkItem { Id = call.ArgAt<int>(0), Rev = 1 }));
+        client.GetWorkItemAsync(6, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem
+            {
+                Id = 6,
+                Rev = 1,
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [WorkItemFields.Title] = "Child",
+                },
+            }));
         client.UpdateWorkItemAsync(
                 Arg.Any<int>(),
                 Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
@@ -270,7 +289,7 @@ public sealed class SyncExecutorTests
 
         result.Items[1].Outcome.ShouldBe(SyncItemOutcome.Updated);
         ParentLinkId(updates[6]).ShouldBe(5);
-        result.Items[1].Message.ShouldBe("Parent link added.");
+        result.Items[1].Message.ShouldBe("rev 1 -> 2: parent link added");
     }
 
     [Fact]
@@ -329,6 +348,7 @@ public sealed class SyncExecutorTests
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
 
         result.Items.ShouldHaveSingleItem().Outcome.ShouldBe(SyncItemOutcome.Unchanged);
+        result.Items[0].Message.ShouldBe("No changes");
         client.ReceivedCalls().ShouldBeEmpty();
     }
 
@@ -352,6 +372,7 @@ public sealed class SyncExecutorTests
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
 
         result.Items.ShouldHaveSingleItem().Outcome.ShouldBe(SyncItemOutcome.Unchanged);
+        result.Items[0].Message.ShouldBe("Up to date (rev 1)");
         await client.DidNotReceive().UpdateWorkItemAsync(
             Arg.Any<int>(),
             Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
@@ -473,10 +494,173 @@ public sealed class SyncExecutorTests
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
 
         result.Items.ShouldHaveSingleItem().Outcome.ShouldBe(SyncItemOutcome.Unchanged);
+        result.Items[0].Message.ShouldBe("Up to date (rev 5, no-op)");
         await client.Received(1).UpdateWorkItemAsync(
             3,
             Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
             Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Create_ReportsTypeRevisionAndParentInDetails()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        int nextId = 100;
+        client.CreateWorkItemAsync(
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(_ => Task.FromResult(new TfsWorkItem { Id = nextId++, Rev = 1 }));
+
+        SyncPlan plan = CreatePlan(
+            Item("parent", type: "Feature", title: "Parent"),
+            Item("child", type: "Task", title: "Child", parentKey: "parent"));
+
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
+
+        result.Items[0].Message.ShouldBe("Feature (rev 1)");
+        result.Items[1].Message.ShouldBe("Task (rev 1), linked to parent 'parent'");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CreateWithoutRevision_OmitsRevisionFromDetails()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        client.CreateWorkItemAsync(
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem { Id = 77 }));
+
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(CreatePlan(Item("root", type: "Task", title: "Root")), TestContext.Current.CancellationToken);
+
+        result.Items.ShouldHaveSingleItem().Message.ShouldBe("Task");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Update_ReportsRevisionAndShortFieldNames()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        client.GetWorkItemAsync(3, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem
+            {
+                Id = 3,
+                Rev = 4,
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [WorkItemFields.Title] = "Old",
+                    ["Microsoft.VSTS.Common.Priority"] = "3",
+                },
+            }));
+        client.UpdateWorkItemAsync(
+                Arg.Any<int>(),
+                Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem { Id = 3, Rev = 5 }));
+
+        SyncPlan plan = CreatePlan(Item(
+            "root",
+            id: 3,
+            title: "New",
+            fields: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Microsoft.VSTS.Common.Priority"] = "2",
+            }));
+
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
+
+        result.Items.ShouldHaveSingleItem().Message.ShouldBe("rev 4 -> 5: Title, Priority");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_UpdateWithManyFields_ListsFirstThreeAndRemainder()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        client.GetWorkItemAsync(3, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem
+            {
+                Id = 3,
+                Rev = 1,
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Custom.A"] = "0",
+                    ["Custom.B"] = "0",
+                    ["Custom.C"] = "0",
+                    ["Custom.D"] = "0",
+                },
+            }));
+        client.UpdateWorkItemAsync(
+                Arg.Any<int>(),
+                Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem { Id = 3, Rev = 2 }));
+
+        SyncPlan plan = CreatePlan(Item(
+            "root",
+            id: 3,
+            fields: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Custom.A"] = "1",
+                ["Custom.B"] = "1",
+                ["Custom.C"] = "1",
+                ["Custom.D"] = "1",
+            }));
+
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
+
+        result.Items.ShouldHaveSingleItem().Message.ShouldBe("rev 1 -> 2: A, B, C, +1 more");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_WithLogger_WritesProgressDiffAndOutcomes()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        client.GetWorkItemAsync(3, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem
+            {
+                Id = 3,
+                Rev = 1,
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [WorkItemFields.Title] = "Old",
+                },
+            }));
+        client.UpdateWorkItemAsync(
+                Arg.Any<int>(),
+                Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem { Id = 3, Rev = 2 }));
+        client.CreateWorkItemAsync(
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem { Id = 100, Rev = 1 }));
+
+        SyncPlan plan = CreatePlan(
+            Item("task-api", id: 3, title: "New"),
+            Item("feat", type: "Feature", title: "Feature"));
+
+        RecordingDiagnosticLogger logger = new();
+        await new SyncExecutor(client, BaseUrl, logger)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
+
+        logger.Entries.ShouldAllBe(static entry => entry.Stage == "sync");
+        logger.Entries.ShouldContain(static entry =>
+            entry.Message == "[1/2] task-api: UPDATE #3 — fetching current state");
+        logger.Entries.ShouldContain(static entry =>
+            entry.Message == "[1/2] task-api: diff -> 1 field(s) changed [System.Title], parent link needed: false");
+        logger.Entries.ShouldContain(static entry =>
+            entry.Message == "[1/2] task-api: UPDATED #3 — rev 1 -> 2: Title");
+        logger.Entries.ShouldContain(static entry => entry.Message == "[2/2] feat: CREATE Feature in P");
+        logger.Entries.ShouldContain(static entry =>
+            entry.Message == "[2/2] feat: CREATED #100 — Feature (rev 1)");
     }
 
     [Fact]

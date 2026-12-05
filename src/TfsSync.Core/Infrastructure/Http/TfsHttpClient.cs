@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using TfsSync.Core.Application;
 using TfsSync.Core.Application.Api;
 
 namespace TfsSync.Core.Infrastructure.Http;
@@ -23,14 +25,16 @@ public sealed class TfsHttpClient : ITfsClient, IDisposable
     private readonly TimeProvider _timeProvider;
     private readonly Uri _baseUrl;
     private readonly HttpClient _httpClient;
+    private readonly IDiagnosticLogger _logger;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TfsHttpClient"/> class with the default handler wiring.
     /// </summary>
     /// <param name="options">The client options.</param>
+    /// <param name="logger">The optional diagnostic logger; when omitted, diagnostics are discarded.</param>
     /// <exception cref="ArgumentException"><paramref name="options"/> contains an invalid setting.</exception>
-    public TfsHttpClient(TfsClientOptions options)
-        : this(options, handler: null, TimeProvider.System, disposeHandler: true)
+    public TfsHttpClient(TfsClientOptions options, IDiagnosticLogger? logger = null)
+        : this(options, handler: null, TimeProvider.System, disposeHandler: true, logger)
     {
     }
 
@@ -39,10 +43,11 @@ public sealed class TfsHttpClient : ITfsClient, IDisposable
     /// </summary>
     /// <param name="options">The client options.</param>
     /// <param name="handler">The handler that sends HTTP requests; it remains owned by the caller.</param>
+    /// <param name="logger">The optional diagnostic logger; when omitted, diagnostics are discarded.</param>
     /// <exception cref="ArgumentNullException"><paramref name="handler"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="options"/> contains an invalid setting.</exception>
-    public TfsHttpClient(TfsClientOptions options, HttpMessageHandler handler)
-        : this(options, handler, TimeProvider.System, disposeHandler: false)
+    public TfsHttpClient(TfsClientOptions options, HttpMessageHandler handler, IDiagnosticLogger? logger = null)
+        : this(options, handler, TimeProvider.System, disposeHandler: false, logger)
     {
     }
 
@@ -52,10 +57,15 @@ public sealed class TfsHttpClient : ITfsClient, IDisposable
     /// <param name="options">The client options.</param>
     /// <param name="handler">The handler that sends HTTP requests; it remains owned by the caller.</param>
     /// <param name="timeProvider">The time source used for retry backoff.</param>
+    /// <param name="logger">The optional diagnostic logger; when omitted, diagnostics are discarded.</param>
     /// <exception cref="ArgumentNullException"><paramref name="handler"/> or <paramref name="timeProvider"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="options"/> contains an invalid setting.</exception>
-    public TfsHttpClient(TfsClientOptions options, HttpMessageHandler handler, TimeProvider timeProvider)
-        : this(options, handler, timeProvider, disposeHandler: false)
+    public TfsHttpClient(
+        TfsClientOptions options,
+        HttpMessageHandler handler,
+        TimeProvider timeProvider,
+        IDiagnosticLogger? logger = null)
+        : this(options, handler, timeProvider, disposeHandler: false, logger)
     {
     }
 
@@ -63,7 +73,8 @@ public sealed class TfsHttpClient : ITfsClient, IDisposable
         TfsClientOptions options,
         HttpMessageHandler? handler,
         TimeProvider timeProvider,
-        bool disposeHandler)
+        bool disposeHandler,
+        IDiagnosticLogger? logger)
     {
         ValidateOptions(options);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -71,6 +82,7 @@ public sealed class TfsHttpClient : ITfsClient, IDisposable
         _options = options;
         _timeProvider = timeProvider;
         _baseUrl = options.BaseUrl;
+        _logger = logger ?? NullDiagnosticLogger.Instance;
         _httpClient = handler is null
             ? CreateDefaultHttpClient(options)
             : new HttpClient(handler, disposeHandler) { Timeout = options.Timeout };
@@ -265,9 +277,20 @@ public sealed class TfsHttpClient : ITfsClient, IDisposable
         while (true)
         {
             using HttpRequestMessage request = CreateRequest(method, uri, body);
+            long started = Stopwatch.GetTimestamp();
             HttpResponseMessage response = await _httpClient
                 .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
                 .ConfigureAwait(false);
+
+            HttpStatusCode statusCode = response.StatusCode;
+            if (_logger.IsEnabled)
+            {
+                long elapsedMilliseconds = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                _logger.Log(
+                    "http",
+                    $"{method.Method} {uri.AbsoluteUri} -> {(int)statusCode} "
+                    + $"{response.ReasonPhrase} ({elapsedMilliseconds}ms)");
+            }
 
             if (response.IsSuccessStatusCode)
             {
@@ -287,6 +310,14 @@ public sealed class TfsHttpClient : ITfsClient, IDisposable
             finally
             {
                 response.Dispose();
+            }
+
+            if (_logger.IsEnabled)
+            {
+                _logger.Log(
+                    "http",
+                    $"{method.Method} {uri.AbsoluteUri} -> {(int)statusCode}; "
+                    + $"retrying in {(long)delay.TotalMilliseconds}ms (attempt {attempt + 1}/{_options.MaxRetries})");
             }
 
             await Task.Delay(delay, _timeProvider, cancellationToken).ConfigureAwait(false);
