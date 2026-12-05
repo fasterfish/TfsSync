@@ -187,6 +187,59 @@ public sealed class ApplyJsonLiveTests
         patched.ShouldContain("    id: 502");
     }
 
+    [Fact]
+    public async Task Apply_DeferredLinkFails_StillWritesBackCreatedId()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        string manifest = directory.WriteFile(
+            "manifest.yaml",
+            """
+            version: "1"
+            writeBack: true
+            tfs:
+              project: P
+            items:
+              - key: alpha
+                type: Task
+                title: "Links forward"
+                links:
+                  related: beta
+              - key: beta
+                type: Task
+                title: "Fails"
+            """);
+
+        int creates = 0;
+        await using LoopbackHttpServer server = new(
+            requestCount: 2,
+            respond: (_, method) => method == "POST"
+                ? $$"""{"fields":{},"id":{{500 + ++creates}},"rev":1}"""
+                : """{"id":501,"rev":1,"fields":{}}""",
+            status: (index, _) => index == 1 ? HttpStatusCode.BadRequest : HttpStatusCode.OK);
+
+        (int exitCode, string output) = CliRunner.Run(
+            "apply",
+            manifest,
+            "--url",
+            server.BaseUrl,
+            "--auth",
+            "none",
+            "--json");
+
+        exitCode.ShouldBe(1, output);
+        using JsonDocument document = JsonDocument.Parse(output);
+        JsonElement root = document.RootElement;
+        root.GetProperty("writeBackApplied").GetBoolean().ShouldBeTrue();
+
+        JsonElement alpha = root.GetProperty("items")[0];
+        alpha.GetProperty("outcome").GetString().ShouldBe("failed");
+        alpha.GetProperty("id").GetInt32().ShouldBe(501);
+
+        string patched = await File.ReadAllTextAsync(manifest, TestContext.Current.CancellationToken);
+        patched.ShouldContain("  - key: alpha");
+        patched.ShouldContain("    id: 501");
+    }
+
     private sealed class LoopbackHttpServer : IAsyncDisposable
     {
         private const string ResponseBody = """{"id":501,"rev":1,"fields":{}}""";
@@ -196,11 +249,16 @@ public sealed class ApplyJsonLiveTests
         private readonly Task _serverTask;
         private readonly int _requestCount;
         private readonly Func<int, string, string>? _respond;
+        private readonly Func<int, string, HttpStatusCode>? _status;
 
-        public LoopbackHttpServer(int requestCount = 1, Func<int, string, string>? respond = null)
+        public LoopbackHttpServer(
+            int requestCount = 1,
+            Func<int, string, string>? respond = null,
+            Func<int, string, HttpStatusCode>? status = null)
         {
             _requestCount = requestCount;
             _respond = respond;
+            _status = status;
             _listener = new TcpListener(IPAddress.Loopback, 0);
             _listener.Start();
             int port = ((IPEndPoint)_listener.LocalEndpoint).Port;
@@ -245,7 +303,8 @@ public sealed class ApplyJsonLiveTests
                 byte[] requestBytes = await ReadRequestAsync(stream, cancellationToken);
                 string method = ReadMethod(requestBytes);
                 byte[] body = Encoding.UTF8.GetBytes(_respond?.Invoke(index, method) ?? ResponseBody);
-                string header = $"HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n"
+                HttpStatusCode status = _status?.Invoke(index, method) ?? HttpStatusCode.OK;
+                string header = $"HTTP/1.1 {(int)status} {status}\r\nContent-Type: application/json; charset=utf-8\r\n"
                     + $"Content-Length: {body.Length}\r\nConnection: close\r\n\r\n";
                 await stream.WriteAsync(Encoding.ASCII.GetBytes(header), cancellationToken);
                 await stream.WriteAsync(body, cancellationToken);

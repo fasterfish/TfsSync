@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.ExceptionServices;
 using Microsoft.Extensions.DependencyInjection;
 using TfsSync.Cli.Commands;
@@ -45,6 +46,7 @@ public static class CliApplication
             {
                 config.ConfigureConsole(resolvedConsole);
                 config.SetApplicationName("tfssync");
+                config.SetApplicationVersion(ResolveVersion());
                 config.SetExceptionHandler((exception, _) =>
                 {
                     if (exception is CommandAppException)
@@ -104,6 +106,19 @@ public static class CliApplication
         {
             AnsiConsole.Console = previous;
         }
+    }
+
+    private static string ResolveVersion()
+    {
+        Assembly assembly = typeof(CliApplication).Assembly;
+        string? informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (!string.IsNullOrEmpty(informational))
+        {
+            int metadataStart = informational.IndexOf('+');
+            return metadataStart >= 0 ? informational[..metadataStart] : informational;
+        }
+
+        return assembly.GetName().Version?.ToString(3) ?? "0.0.0";
     }
 
     private static void WriteCommandHelp(CommandApp? app, string[] args)

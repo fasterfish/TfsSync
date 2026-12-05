@@ -16,6 +16,29 @@ public sealed class CliCommandTests
     }
 
     [Fact]
+    public void Version_Flag_PrintsSemanticVersion()
+    {
+        (int exitCode, string output) = CliRunner.Run("--version");
+
+        exitCode.ShouldBe(0);
+        string version = output.Trim();
+        version.ShouldNotBeNullOrWhiteSpace();
+        int separator = version.IndexOfAny(['+', '-']);
+        string numeric = separator >= 0 ? version[..separator] : version;
+        Version.TryParse(numeric, out Version? parsed).ShouldBeTrue($"'{version}' is not a semantic version.");
+        parsed.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void Help_ReferencesExistingExampleManifest()
+    {
+        (int exitCode, string output) = CliRunner.Run("--help");
+
+        exitCode.ShouldBe(0);
+        output.ShouldContain("examples/01-presets-composition/manifest.yaml");
+    }
+
+    [Fact]
     public void Validate_ExampleManifest_ReturnsSuccess()
     {
         (int exitCode, string output) = CliRunner.Run("validate", RepositoryPaths.ExampleManifest);
