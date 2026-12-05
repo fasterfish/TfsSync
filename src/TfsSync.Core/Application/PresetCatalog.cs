@@ -19,7 +19,7 @@ public sealed class PresetCatalog
     {
         ArgumentNullException.ThrowIfNull(presets);
 
-        var index = new Dictionary<string, PresetDocument>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, PresetDocument> index = new Dictionary<string, PresetDocument>(StringComparer.OrdinalIgnoreCase);
         foreach (PresetDocument preset in presets)
         {
             if (preset is null)

@@ -7,7 +7,7 @@ public sealed class DomainModelTests
     [Fact]
     public void WorkItemNode_DefaultsToEmptyCollectionsAndNoDescription()
     {
-        var node = new WorkItemNode { Key = "root" };
+        WorkItemNode node = new WorkItemNode { Key = "root" };
 
         node.Id.ShouldBeNull();
         node.Preset.ShouldBeNull();
@@ -24,7 +24,7 @@ public sealed class DomainModelTests
     [Fact]
     public void WorkItemNode_WithInlineDescription_ReportsDescriptionWithoutConflict()
     {
-        var node = new WorkItemNode
+        WorkItemNode node = new WorkItemNode
         {
             Key = "root",
             DescriptionMarkdown = "# Heading",
@@ -37,7 +37,7 @@ public sealed class DomainModelTests
     [Fact]
     public void WorkItemNode_WithDescriptionFile_ReportsDescriptionWithoutConflict()
     {
-        var node = new WorkItemNode
+        WorkItemNode node = new WorkItemNode
         {
             Key = "root",
             DescriptionFile = "description.md",
@@ -50,7 +50,7 @@ public sealed class DomainModelTests
     [Fact]
     public void WorkItemNode_WithBothDescriptionSources_ReportsConflict()
     {
-        var node = new WorkItemNode
+        WorkItemNode node = new WorkItemNode
         {
             Key = "root",
             DescriptionMarkdown = "# Heading",
@@ -64,7 +64,7 @@ public sealed class DomainModelTests
     [Fact]
     public void WorkItemNode_PreservesParentReferences()
     {
-        var node = new WorkItemNode { Key = "child", ParentKey = "root", ParentId = 42 };
+        WorkItemNode node = new WorkItemNode { Key = "child", ParentKey = "root", ParentId = 42 };
 
         node.ParentKey.ShouldBe("root");
         node.ParentId.ShouldBe(42);
@@ -73,7 +73,7 @@ public sealed class DomainModelTests
     [Fact]
     public void PresetDocument_DefaultsToEmptyFieldsAndTags()
     {
-        var preset = new PresetDocument { Name = "base" };
+        PresetDocument preset = new PresetDocument { Name = "base" };
 
         preset.Extends.ShouldBeEmpty();
         preset.WorkItemType.ShouldBeNull();
@@ -85,7 +85,7 @@ public sealed class DomainModelTests
     [Fact]
     public void ManifestDocument_DefaultsToEmptyPathsAndItemsWithDefaultsInstance()
     {
-        var manifest = new ManifestDocument { Version = "1" };
+        ManifestDocument manifest = new ManifestDocument { Version = "1" };
 
         manifest.PresetPaths.ShouldBeEmpty();
         manifest.Items.ShouldBeEmpty();
@@ -97,7 +97,7 @@ public sealed class DomainModelTests
     [Fact]
     public void ResolvedWorkItem_DefaultsToNoIdAndNoParent()
     {
-        var item = new ResolvedWorkItem
+        ResolvedWorkItem item = new ResolvedWorkItem
         {
             Key = "root",
             Spec = new WorkItemSpec { WorkItemType = "Feature", Title = "Root" },
@@ -114,14 +114,14 @@ public sealed class DomainModelTests
     [Fact]
     public void ValidationIssue_WithSameValues_AreEqual()
     {
-        var first = new ValidationIssue
+        ValidationIssue first = new ValidationIssue
         {
             Severity = ValidationSeverity.Warning,
             Code = "TFSSYNC0002",
             Message = "Check this.",
             Location = "items[0]",
         };
-        var second = first with { };
+        ValidationIssue second = first with { };
 
         first.ShouldBe(second);
     }

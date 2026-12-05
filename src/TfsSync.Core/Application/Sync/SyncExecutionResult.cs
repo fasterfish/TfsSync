@@ -34,28 +34,11 @@ public enum SyncItemOutcome
 /// <summary>
 /// Represents the execution outcome of a single planned work item.
 /// </summary>
-public sealed record SyncRunResult
-{
-    /// <summary>
-    /// Gets the manifest key of the work item.
-    /// </summary>
-    public required string Key { get; init; }
-
-    /// <summary>
-    /// Gets the outcome of the operation.
-    /// </summary>
-    public required SyncItemOutcome Outcome { get; init; }
-
-    /// <summary>
-    /// Gets the work item identifier known after execution, when available.
-    /// </summary>
-    public int? Id { get; init; }
-
-    /// <summary>
-    /// Gets an optional human-readable detail, such as a failure reason.
-    /// </summary>
-    public string? Message { get; init; }
-}
+/// <param name="Key">Gets the manifest key of the work item.</param>
+/// <param name="Outcome">Gets the outcome of the operation.</param>
+/// <param name="Id">Gets the work item identifier known after execution, when available.</param>
+/// <param name="Message">Gets an optional human-readable detail, such as a failure reason.</param>
+public sealed record SyncRunResult(string Key, SyncItemOutcome Outcome, int? Id, string? Message);
 
 /// <summary>
 /// Represents the outcome of executing a <see cref="SyncPlan"/>.

@@ -9,10 +9,7 @@ public sealed class MarkdownCanonicalizerTests
     private readonly MarkdownCanonicalizer _canonicalizer = new(new HtmlTransformer());
 
     [Fact]
-    public void Constructor_NullTransformer_ThrowsArgumentNullException()
-    {
-        Should.Throw<ArgumentNullException>(() => new MarkdownCanonicalizer(null!));
-    }
+    public void Constructor_NullTransformer_ThrowsArgumentNullException() => Should.Throw<ArgumentNullException>(() => new MarkdownCanonicalizer(null!));
 
     [Theory]
     [InlineData(null)]

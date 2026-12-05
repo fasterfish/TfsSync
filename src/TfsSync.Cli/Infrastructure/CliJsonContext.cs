@@ -84,6 +84,4 @@ internal sealed class ApplyLiveItemJson
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(ApplyDryRunJson))]
 [JsonSerializable(typeof(ApplyLiveJson))]
-internal sealed partial class CliJsonContext : JsonSerializerContext
-{
-}
+internal sealed partial class CliJsonContext : JsonSerializerContext;

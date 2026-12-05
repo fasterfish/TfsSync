@@ -57,8 +57,5 @@ public static class HtmlStyleProfileParser
     /// </summary>
     /// <param name="value">The profile name to parse.</param>
     /// <returns>The parsed profile, or <see cref="HtmlStyleProfile.Default"/> for unknown input.</returns>
-    public static HtmlStyleProfile ParseOrDefault(string? value)
-    {
-        return TryParse(value, out HtmlStyleProfile profile) ? profile : HtmlStyleProfile.Default;
-    }
+    public static HtmlStyleProfile ParseOrDefault(string? value) => TryParse(value, out HtmlStyleProfile profile) ? profile : HtmlStyleProfile.Default;
 }

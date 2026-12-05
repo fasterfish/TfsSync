@@ -38,12 +38,4 @@ public interface ITfsClient
         int id,
         IReadOnlyList<WorkItemPatchOperation> operations,
         CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Deletes a work item (soft delete to the recycle bin).
-    /// </summary>
-    /// <param name="id">The numeric work item identifier.</param>
-    /// <param name="cancellationToken">A token that cancels the request.</param>
-    /// <returns>A task that completes when the server accepted the deletion.</returns>
-    Task DeleteWorkItemAsync(int id, CancellationToken cancellationToken = default);
 }

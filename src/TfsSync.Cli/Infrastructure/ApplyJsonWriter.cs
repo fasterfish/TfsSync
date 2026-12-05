@@ -18,24 +18,27 @@ internal static class ApplyJsonWriter
         ArgumentNullException.ThrowIfNull(console);
         ArgumentNullException.ThrowIfNull(plan);
 
-        var payload = new ApplyDryRunJson
+        ApplyDryRunJson payload = new ApplyDryRunJson
         {
             DryRun = true,
             CreateCount = plan.CreateCount,
             UpdateCount = plan.UpdateCount,
             LinkCount = plan.LinkCount,
-            Items = plan.Items.Select(static item => new ApplyDryRunItemJson
-            {
-                Key = item.Key,
-                Operation = item.Operation == SyncOperationKind.Create ? "create" : "update",
-                Depth = item.Depth,
-                ParentKey = item.ParentKey,
-                ParentId = item.ParentId,
-                Project = item.Project,
-                WorkItemType = item.WorkItemType,
-                Title = item.Title,
-                Id = item.Id,
-            }).ToArray(),
+            Items =
+            [
+                .. plan.Items.Select(static item => new ApplyDryRunItemJson
+                {
+                    Key = item.Key,
+                    Operation = item.Operation == SyncOperationKind.Create ? "create" : "update",
+                    Depth = item.Depth,
+                    ParentKey = item.ParentKey,
+                    ParentId = item.ParentId,
+                    Project = item.Project,
+                    WorkItemType = item.WorkItemType,
+                    Title = item.Title,
+                    Id = item.Id,
+                })
+            ],
         };
 
         Write(console, JsonSerializer.Serialize(payload, CliJsonContext.Default.ApplyDryRunJson));
@@ -52,7 +55,7 @@ internal static class ApplyJsonWriter
         ArgumentNullException.ThrowIfNull(console);
         ArgumentNullException.ThrowIfNull(result);
 
-        var payload = new ApplyLiveJson
+        ApplyLiveJson payload = new ApplyLiveJson
         {
             DryRun = false,
             WriteBackApplied = writeBackApplied,
@@ -61,13 +64,16 @@ internal static class ApplyJsonWriter
             UnchangedCount = result.UnchangedCount,
             SkippedCount = result.SkippedCount,
             FailedCount = result.FailedCount,
-            Items = result.Items.Select(static item => new ApplyLiveItemJson
-            {
-                Key = item.Key,
-                Outcome = FormatOutcome(item.Outcome),
-                Id = item.Id,
-                Message = item.Message,
-            }).ToArray(),
+            Items =
+            [
+                .. result.Items.Select(static item => new ApplyLiveItemJson
+                {
+                    Key = item.Key,
+                    Outcome = FormatOutcome(item.Outcome),
+                    Id = item.Id,
+                    Message = item.Message,
+                })
+            ],
         };
 
         Write(console, JsonSerializer.Serialize(payload, CliJsonContext.Default.ApplyLiveJson));

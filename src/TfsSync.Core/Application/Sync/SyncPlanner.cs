@@ -33,9 +33,9 @@ public static class SyncPlanner
         ArgumentNullException.ThrowIfNull(canonicalizer);
 
         string? projectOverride = string.IsNullOrWhiteSpace(project) ? null : project.Trim();
-        var issues = new List<ValidationIssue>();
-        var byKey = new Dictionary<string, ResolvedWorkItem>(StringComparer.OrdinalIgnoreCase);
-        var declarationOrder = new List<ResolvedWorkItem>(items.Count);
+        List<ValidationIssue> issues = [];
+        Dictionary<string, ResolvedWorkItem> byKey = new Dictionary<string, ResolvedWorkItem>(StringComparer.OrdinalIgnoreCase);
+        List<ResolvedWorkItem> declarationOrder = new List<ResolvedWorkItem>(items.Count);
 
         foreach (ResolvedWorkItem item in items)
         {
@@ -70,10 +70,10 @@ public static class SyncPlanner
             return Result.Fail<SyncPlan>(issues);
         }
 
-        var planItems = new List<SyncPlanItem>(declarationOrder.Count);
-        var depths = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var state = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var chain = new List<string>();
+        List<SyncPlanItem> planItems = new List<SyncPlanItem>(declarationOrder.Count);
+        Dictionary<string, int> depths = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, int> state = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        List<string> chain = [];
 
         foreach (ResolvedWorkItem item in declarationOrder)
         {
@@ -187,7 +187,7 @@ public static class SyncPlanner
                 return;
             }
 
-            var cycle = new List<string>(chain.Count - start + 1);
+            List<string> cycle = new List<string>(chain.Count - start + 1);
             cycle.AddRange(chain.Skip(start));
             cycle.Add(chain[start]);
 

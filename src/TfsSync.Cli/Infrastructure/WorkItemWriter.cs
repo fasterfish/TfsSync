@@ -19,7 +19,7 @@ internal static class WorkItemWriter
             $"[bold]Work item #{workItem.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)}[/] "
             + $"[grey]rev {workItem.Rev.ToString(System.Globalization.CultureInfo.InvariantCulture)}[/]");
 
-        var fields = new Table()
+        Table fields = new Table()
             .Border(TableBorder.Rounded)
             .AddColumn("Field")
             .AddColumn("Value");
@@ -36,7 +36,7 @@ internal static class WorkItemWriter
             return;
         }
 
-        var relations = new Table()
+        Table relations = new Table()
             .Border(TableBorder.Rounded)
             .AddColumn("Relation")
             .AddColumn("Target");
