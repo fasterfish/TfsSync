@@ -157,18 +157,8 @@ public static class ManifestIdPatcher
         }
     }
 
-    private static string DetectNewLine(List<string> endings)
-    {
-        foreach (string ending in endings)
-        {
-            if (ending.Length > 0)
-            {
-                return ending;
-            }
-        }
-
-        return "\n";
-    }
+    private static string DetectNewLine(List<string> endings) =>
+        endings.FirstOrDefault(ending => ending.Length > 0) ?? "\n";
 
     private static int FindItemsLine(List<string> texts)
     {
