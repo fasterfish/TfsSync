@@ -56,6 +56,9 @@ public static class ValidationCodes
     /// <summary>A fields block declares both a field alias and its target reference name.</summary>
     public const string FieldAliasCollision = "TFSSYNC1016";
 
+    /// <summary>A fields block declares a reserved top-level field such as <c>System.Title</c>.</summary>
+    public const string ReservedField = "TFSSYNC1017";
+
     /// <summary>The manifest declares an unsupported schema version.</summary>
     public const string UnsupportedVersion = "TFSSYNC2000";
 

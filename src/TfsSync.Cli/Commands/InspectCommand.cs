@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using TfsSync.Core.Application.Api;
 using TfsSync.Core.Infrastructure.Http;
 
@@ -12,6 +13,7 @@ public sealed class InspectSettings : TfsConnectionSettings
     /// Gets or sets the numeric work item identifier.
     /// </summary>
     [CommandArgument(0, "<id>")]
+    [Description("Numeric work item identifier.")]
     public int Id { get; set; }
 }
 

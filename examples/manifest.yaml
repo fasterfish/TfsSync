@@ -1,9 +1,17 @@
+# Runnable example manifest. It validates and plans completely offline:
+#   tfssync validate examples/manifest.yaml
+#   tfssync apply examples/manifest.yaml --dry-run
 version: "1"
 presetsPaths:
   - ./presets
 defaults:
   project: TfsSyncSandbox
   htmlProfile: inline-styled
+  writeBack: true # after a live apply, insert created ids into this file
+fieldAliases:
+  priority: Microsoft.VSTS.Common.Priority
+  storyPoints: Microsoft.VSTS.Scheduling.StoryPoints
+  valueArea: System.ValueArea
 items:
   - key: feat-yaml-sync
     preset: base
@@ -19,17 +27,28 @@ items:
       | CLI | Spectre.Console Commands |
     tags:
       - automation
+
   - key: task-preset-engine
-    parent: feat-yaml-sync
+    parent: feat-yaml-sync # links to another item declared in this manifest
     preset: backend-task
     title: "Implement cascading YAML preset resolver"
     descriptionMarkdown: |
       Support multi-level `extends`, cycle detection, and deterministic field merges.
+
   - key: task-tfs-client
     parent: feat-yaml-sync
     preset: backend-task
+    htmlProfile: plain # item-level override of the preset/default profile
     title: "Implement Server/Cloud compatible REST client"
     fields:
-      Microsoft.VSTS.Common.Priority: 1
+      priority: 1 # alias -> Microsoft.VSTS.Common.Priority, overrides the preset value
     tags:
       - rest-api
+
+  - key: task-existing-follow-up
+    id: 4242 # runtime-specific: update existing work item #4242 instead of creating one
+    parentId: 1234 # runtime-specific: link to existing work item #1234
+    type: Task
+    title: "Follow up on an existing work item"
+    fields:
+      valueArea: Business # alias -> System.ValueArea

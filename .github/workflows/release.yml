@@ -70,6 +70,8 @@ jobs:
             rid: win-x64
           - os: ubuntu-latest
             rid: linux-x64
+          - os: macos-latest
+            rid: osx-arm64
 
     steps:
       - name: Checkout
@@ -106,12 +108,12 @@ jobs:
           -p:Version=$VERSION
           -o out/${{ matrix.rid }}
 
-      - name: Pack archive (Linux)
-        if: runner.os == 'Linux'
+      - name: Pack archive (Linux/macOS)
+        if: runner.os != 'Windows'
         shell: bash
         run: |
           mkdir -p dist
-          tar -czf "dist/tfssync-v${VERSION}-linux-x64.tar.gz" -C "out/linux-x64" .
+          tar -czf "dist/tfssync-v${VERSION}-${{ matrix.rid }}.tar.gz" -C "out/${{ matrix.rid }}" .
 
       - name: Pack archive (Windows)
         if: runner.os == 'Windows'

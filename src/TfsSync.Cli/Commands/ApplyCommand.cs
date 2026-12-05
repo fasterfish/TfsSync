@@ -2,6 +2,7 @@ using TfsSync.Core.Application.Api;
 using TfsSync.Core.Application.Html;
 using TfsSync.Core.Application.Sync;
 using TfsSync.Core.Infrastructure.Http;
+using TfsSync.Core.Infrastructure.Yaml;
 
 namespace TfsSync.Cli.Commands;
 
@@ -23,10 +24,28 @@ public sealed class ApplySettings : TfsConnectionSettings
     public string? Project { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether the plan is printed without contacting TFS.
+    /// Gets or sets a value indicating whether the plan is printed without creating or updating work items.
     /// </summary>
     [CommandOption("--dry-run")]
     public bool DryRun { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether created identifiers are written back into the manifest.
+    /// </summary>
+    [CommandOption("--write-back")]
+    public bool WriteBack { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether identifier write-back is disabled for this run.
+    /// </summary>
+    [CommandOption("--no-write-back")]
+    public bool NoWriteBack { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the result is written as a single JSON object.
+    /// </summary>
+    [CommandOption("--json")]
+    public bool Json { get; set; }
 }
 
 /// <summary>
@@ -63,7 +82,17 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
 
         IAnsiConsole console = AnsiConsole.Console;
 
-        ValidatedManifest? validated = CommandSupport.Load(console, _manifests, settings.Manifest);
+        if (settings.WriteBack && settings.NoWriteBack)
+        {
+            console.MarkupLine("[red]Pass either --write-back or --no-write-back, not both.[/]");
+            return ExitCodes.InvalidInput;
+        }
+
+        ValidatedManifest? validated = CommandSupport.Load(
+            console,
+            _manifests,
+            settings.Manifest,
+            suppressWarnings: settings.Json);
         if (validated is null)
         {
             return ExitCodes.InvalidInput;
@@ -86,16 +115,10 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
 
         if (settings.DryRun)
         {
-            PlanRenderer.Write(console, plan);
-            console.MarkupLine("[yellow]Dry run[/] — no TFS requests were sent.");
-            return ExitCodes.Success;
+            return ExecuteDryRun(console, settings, validated, plan);
         }
 
-        TfsConnectionResolution connection = TfsConnectionResolver.Resolve(
-            settings.Server,
-            settings.Auth,
-            settings.ApiVersion,
-            Environment.GetEnvironmentVariable);
+        TfsConnectionResolution connection = ResolveConnection(settings, validated.Manifest.Defaults);
 
         if (connection.Options is null)
         {
@@ -111,7 +134,34 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
                 .ExecuteAsync(plan, cancellationToken)
                 .ConfigureAwait(false);
 
-            ReportWriter.WriteExecution(console, result);
+            bool writeBackApplied = false;
+            bool writeBack = settings.WriteBack
+                || (!settings.NoWriteBack && validated.Manifest.Defaults.WriteBack);
+
+            if (writeBack)
+            {
+                int writeBackResult = WriteBackCreatedIds(
+                    console,
+                    settings,
+                    validated,
+                    result,
+                    quiet: settings.Json,
+                    out writeBackApplied);
+                if (writeBackResult != ExitCodes.Success)
+                {
+                    return writeBackResult;
+                }
+            }
+
+            if (settings.Json)
+            {
+                ApplyJsonWriter.WriteLive(console, result, writeBackApplied);
+            }
+            else
+            {
+                ReportWriter.WriteExecution(console, result);
+            }
+
             return result.HasFailures ? ExitCodes.RuntimeError : ExitCodes.Success;
         }
         catch (TfsApiException exception)
@@ -130,4 +180,99 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
             return ExitCodes.RuntimeError;
         }
     }
+
+    private static int ExecuteDryRun(
+        IAnsiConsole console,
+        ApplySettings settings,
+        ValidatedManifest validated,
+        SyncPlan plan)
+    {
+        if (TfsConnectionResolver.IsUrlConfigured(
+            settings.Server,
+            Environment.GetEnvironmentVariable,
+            validated.Manifest.Defaults.Url))
+        {
+            TfsConnectionResolution connection = ResolveConnection(settings, validated.Manifest.Defaults);
+            if (connection.Options is null)
+            {
+                console.MarkupLine($"[red]{Markup.Escape(connection.Error ?? "Invalid TFS configuration.")}[/]");
+                return ExitCodes.InvalidInput;
+            }
+        }
+
+        if (settings.Json)
+        {
+            ApplyJsonWriter.WriteDryRun(console, plan);
+            return ExitCodes.Success;
+        }
+
+        PlanRenderer.Write(console, plan);
+        console.MarkupLine("[yellow]Dry run[/] — no TFS requests were sent.");
+        return ExitCodes.Success;
+    }
+
+    private static int WriteBackCreatedIds(
+        IAnsiConsole console,
+        ApplySettings settings,
+        ValidatedManifest validated,
+        SyncExecutionResult result,
+        bool quiet,
+        out bool applied)
+    {
+        applied = false;
+        var createdIds = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (SyncRunResult item in result.Items)
+        {
+            if (item.Outcome == SyncItemOutcome.Created && item.Id is { } id)
+            {
+                createdIds[item.Key] = id;
+            }
+        }
+
+        if (createdIds.Count == 0)
+        {
+            return ExitCodes.Success;
+        }
+
+        string path = validated.Manifest.SourcePath ?? Path.GetFullPath(settings.Manifest);
+        try
+        {
+            string yaml = File.ReadAllText(path);
+            string patched = ManifestIdPatcher.Patch(yaml, createdIds);
+            if (!string.Equals(yaml, patched, StringComparison.Ordinal))
+            {
+                File.WriteAllText(path, patched);
+                if (!quiet)
+                {
+                    console.MarkupLine($"[green]Wrote back {createdIds.Count} created id(s) to {Markup.Escape(path)}.[/]");
+                }
+            }
+
+            applied = true;
+        }
+        catch (IOException exception)
+        {
+            console.MarkupLine($"[red]Could not write ids back to the manifest: {Markup.Escape(exception.Message)}[/]");
+            return ExitCodes.RuntimeError;
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            console.MarkupLine($"[red]Could not write ids back to the manifest: {Markup.Escape(exception.Message)}[/]");
+            return ExitCodes.RuntimeError;
+        }
+
+        return ExitCodes.Success;
+    }
+
+    private static TfsConnectionResolution ResolveConnection(
+        ApplySettings settings,
+        ManifestDefaults defaults) =>
+        TfsConnectionResolver.Resolve(
+            settings.Server,
+            settings.Auth,
+            settings.ApiVersion,
+            Environment.GetEnvironmentVariable,
+            defaults.Url,
+            defaults.Auth,
+            defaults.ApiVersion);
 }

@@ -49,11 +49,51 @@ internal sealed class ManifestYaml
 
 internal sealed class ManifestDefaultsYaml
 {
+    private object? _writeBack;
+    private object? _pat;
+
     [YamlMember(Alias = "project")]
     public string? Project { get; set; }
 
     [YamlMember(Alias = "htmlProfile")]
     public string? HtmlProfile { get; set; }
+
+    [YamlMember(Alias = "url")]
+    public string? Url { get; set; }
+
+    [YamlMember(Alias = "auth")]
+    public string? Auth { get; set; }
+
+    [YamlMember(Alias = "apiVersion")]
+    public string? ApiVersion { get; set; }
+
+    [YamlMember(Alias = "writeBack")]
+    public object? WriteBack
+    {
+        get => _writeBack;
+        set
+        {
+            _writeBack = value;
+            WriteBackDeclared = true;
+        }
+    }
+
+    [YamlIgnore]
+    public bool WriteBackDeclared { get; private set; }
+
+    [YamlMember(Alias = "pat")]
+    public object? Pat
+    {
+        get => _pat;
+        set
+        {
+            _pat = value;
+            PatDeclared = true;
+        }
+    }
+
+    [YamlIgnore]
+    public bool PatDeclared { get; private set; }
 }
 
 internal sealed class WorkItemYaml
@@ -84,6 +124,9 @@ internal sealed class WorkItemYaml
 
     [YamlMember(Alias = "tags")]
     public object? Tags { get; set; }
+
+    [YamlMember(Alias = "htmlProfile")]
+    public string? HtmlProfile { get; set; }
 
     [YamlMember(Alias = "parent")]
     public string? ParentKey { get; set; }

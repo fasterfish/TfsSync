@@ -1,0 +1,181 @@
+# Validation codes
+
+`tfssync validate` and every command that loads a manifest report stable machine-readable codes.
+Codes starting with `TFSSYNC1` are **errors** that block `apply`; codes starting with `TFSSYNC2`
+are **warnings** that do not block execution.
+
+| Code | Severity | Summary |
+| --- | --- | --- |
+| [TFSSYNC1000](#tfssync1000) | Error | YAML cannot be parsed or contains duplicate mapping keys. |
+| [TFSSYNC1001](#tfssync1001) | Error | The document does not match the supported manifest or preset schema. |
+| [TFSSYNC1002](#tfssync1002) | Error | A referenced preset directory does not exist. |
+| [TFSSYNC1003](#tfssync1003) | Error | A referenced description file does not exist. |
+| [TFSSYNC1004](#tfssync1004) | Error | An item declares both `descriptionMarkdown` and `descriptionFile`. |
+| [TFSSYNC1005](#tfssync1005) | Error | A description file exists but cannot be read. |
+| [TFSSYNC1006](#tfssync1006) | Error | An item references a preset that is not defined. |
+| [TFSSYNC1007](#tfssync1007) | Error | Preset `extends` inheritance contains a cycle. |
+| [TFSSYNC1008](#tfssync1008) | Error | Two preset files declare the same preset name. |
+| [TFSSYNC1009](#tfssync1009) | Error | Two work items declare the same `key`. |
+| [TFSSYNC1010](#tfssync1010) | Error | A required value is missing or invalid. |
+| [TFSSYNC1011](#tfssync1011) | Error | An item declares both `parent` and `parentId`. |
+| [TFSSYNC1012](#tfssync1012) | Error | `parentId` is not a positive integer. |
+| [TFSSYNC1013](#tfssync1013) | Error | `parent` references a key that is not declared in `items`. |
+| [TFSSYNC1014](#tfssync1014) | Error | Parent references contain a self-reference or cycle. |
+| [TFSSYNC1015](#tfssync1015) | Error | A field alias targets a reserved top-level field. |
+| [TFSSYNC1016](#tfssync1016) | Error | A `fields` block declares both an alias and its target reference name. |
+| [TFSSYNC1017](#tfssync1017) | Error | A `fields` block declares a reserved top-level field. |
+| [TFSSYNC2000](#tfssync2000) | Warning | The manifest declares an unsupported schema version. |
+| [TFSSYNC2001](#tfssync2001) | Warning | The manifest does not declare a default project. |
+| [TFSSYNC2002](#tfssync2002) | Warning | The manifest does not declare any work items. |
+
+## Errors
+
+### TFSSYNC1000
+
+`InvalidYaml` — YamlDotNet could not parse the document, or the same mapping key appears twice in
+one block.
+
+**Resolve:** fix indentation and quoting, remove duplicate keys, and verify that the file is valid
+YAML (for example with an editor YAML extension). Locations usually include the line number.
+
+### TFSSYNC1001
+
+`InvalidSchema` — a value has the wrong shape. Examples: a missing manifest `version`, an empty
+preset `name`, non-scalar `fields` values, non-boolean `defaults.writeBack`, or a personal access
+token stored in `defaults.pat`.
+
+**Resolve:** match the documented manifest and preset schema, and keep tokens in `TFS_PAT` instead
+of YAML.
+
+### TFSSYNC1002
+
+`MissingPresetDirectory` — a path listed in `presetsPaths` (or `presetPaths`) does not exist.
+
+**Resolve:** create the directory, fix the relative path (it resolves from the manifest file's
+directory), or remove the entry. The implicit `./presets` directory is optional.
+
+### TFSSYNC1003
+
+`MissingDescriptionFile` — `descriptionFile` points at a file that does not exist.
+
+**Resolve:** create the file or correct the path. Relative paths resolve from the manifest file's
+directory.
+
+### TFSSYNC1004
+
+`DescriptionConflict` — an item declares both `descriptionMarkdown` and `descriptionFile`.
+
+**Resolve:** keep exactly one description source; both write to `System.Description`.
+
+### TFSSYNC1005
+
+`DescriptionFileUnreadable` — the description file exists but cannot be read (permissions, locking,
+or invalid encoding).
+
+**Resolve:** grant read access or replace the file.
+
+### TFSSYNC1006
+
+`MissingPreset` — `preset:` or `extends:` names a preset that is not present in any configured
+preset directory.
+
+**Resolve:** add a preset file with the matching `name:`, or fix the spelling. Names are
+case-insensitive.
+
+### TFSSYNC1007
+
+`PresetCycle` — preset inheritance loops (`a extends b`, `b extends a`).
+
+**Resolve:** break the cycle; inheritance must form a directed acyclic graph.
+
+### TFSSYNC1008
+
+`DuplicatePreset` — two files in the scanned preset directories declare the same `name:`.
+
+**Resolve:** rename one preset or remove the duplicate file. Only top-level `*.yaml` / `*.yml`
+files are scanned.
+
+### TFSSYNC1009
+
+`DuplicateWorkItemKey` — two manifest items share the same `key` (case-insensitive).
+
+**Resolve:** give every item a unique key; `parent:` references depend on unique keys.
+
+### TFSSYNC1010
+
+`MissingRequiredValue` — a required value is absent or invalid. Typical cases: an item without a
+`key`; a created item without `type` or `title`; an item with `id: 0` or a negative id; a created
+item that cannot resolve a project.
+
+**Resolve:** declare the missing value on the item or in a preset, or supply `--project` /
+`TFS_PROJECT`. Items with a positive `id` do not require `type` or `title` because they update an
+existing work item.
+
+### TFSSYNC1011
+
+`ParentConflict` — an item declares both `parent` and `parentId`.
+
+**Resolve:** choose one. Use `parent` for an item in the same manifest and `parentId` for an
+existing work item.
+
+### TFSSYNC1012
+
+`InvalidParentId` — `parentId` is zero or negative.
+
+**Resolve:** use a positive work item identifier.
+
+### TFSSYNC1013
+
+`UnknownParent` — `parent` references a key that is not declared in `items`.
+
+**Resolve:** add the parent item, correct the key, or use `parentId` for an external work item.
+
+### TFSSYNC1014
+
+`ParentCycle` — parent references form a loop, including an item that is its own parent.
+
+**Resolve:** remove the circular `parent` reference. The message lists the detected chain.
+
+### TFSSYNC1015
+
+`ReservedFieldAlias` — a `fieldAliases` entry targets `System.Title`, `System.Description`, or
+`System.Tags`.
+
+**Resolve:** use the top-level item properties `title`, `descriptionMarkdown` /
+`descriptionFile`, and `tags` instead.
+
+### TFSSYNC1016
+
+`FieldAliasCollision` — one `fields` block declares both an alias and its target reference name
+(for example `priority` and `Microsoft.VSTS.Common.Priority`).
+
+**Resolve:** keep one spelling per block; precedence is otherwise ambiguous.
+
+### TFSSYNC1017
+
+`ReservedField` — a `fields` block (in a preset or manifest item) declares `System.Title`,
+`System.Description`, or `System.Tags` directly.
+
+**Resolve:** move the value to `title`, `descriptionMarkdown` / `descriptionFile`, or `tags`.
+Reserved fields are owned by those properties and are ignored by patch generation.
+
+## Warnings
+
+### TFSSYNC2000
+
+`UnsupportedVersion` — `version` is anything other than `"1"`.
+
+**Resolve:** set `version: "1"`. The manifest is still processed, but future schema changes may
+reject the document.
+
+### TFSSYNC2001
+
+`MissingProject` — `defaults.project` is absent or blank.
+
+**Resolve:** add `defaults.project` or pass `--project` / `TFS_PROJECT` when applying.
+
+### TFSSYNC2002
+
+`EmptyManifest` — `items` is empty or absent.
+
+**Resolve:** add at least one work item, or remove the manifest if it is intentionally empty.
