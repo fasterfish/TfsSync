@@ -1,6 +1,6 @@
 # Project Progress
 
-- **Current Phase**: Phase 6 complete; manifest schema normalized and examples reorganized into 4 runnable approaches; Phase 7 (live E2E) next.
+- **Current Phase**: Phase 6 complete; docs synced to v0.6.0 (README, SPEC, PLAN, PROGRESS); Phase 7 (live E2E) next.
 - **Approved ADRs**: ADR-0001 Cascading YAML Presets; ADR-0002 Markdown-to-TFS-HTML; ADR-0003 Dual-Compatible REST Client; ADR-0004 Cross-OS Packaging & Releases — all Accepted (Autonomous - Pending Review).
 - **Last Verified Command**: `dotnet format TfsSync.slnx --verify-no-changes` (clean); `dotnet build TfsSync.slnx -c Release` (0 warnings, 0 errors); `dotnet test --solution TfsSync.slnx -c Release --filter "Category!=Integration"` (397 passed).
 
@@ -16,6 +16,7 @@
 - `examples/` reorganized into `01-presets-composition`, `02-defaults-all-in-one`, `03-presets-and-defaults`, `04-inline-presets-all-in-one`.
 - Multi-document preset files (`---`); manifests stay single-document. Help/usage, `README.md`, and `docs/validation-codes.md` kept current.
 - Post-normalization audit: CI smoke-runs `--help`/`--version` and validates every `examples/*/manifest.yaml`; forward links keep `Created` and created ids are written back even when deferred linking fails; empty/null/duplicate `links:` keys are handled (duplicates report `TFSSYNC1000`); help examples point at `examples/01-presets-composition/manifest.yaml`.
+- Docs sync: README reworked (~29% shorter) with a dedicated fields section (arbitrary/custom `fields:`, reserved `TFSSYNC1017`, `inspect` discovery, `fieldAliases`), compact links/presets guidance, real `apply --dry-run` output, and `--version`/diff/`defaults.type` fixes; SPEC/PLAN stale `extends`/`plan`/`examples/manifest.yaml` references and PLAN's Docker references replaced.
 
 ## Decisions & Notes
 - Merge precedence: no item `presets` → `defaults.presets` → `defaults` → `item`; item `presets` → `defaults` → `item.presets` → `item`.
