@@ -33,6 +33,46 @@ public sealed class ManifestDefaultsTests
     }
 
     [Fact]
+    public void Parse_Defaults_MapsPresetsAndType()
+    {
+        const string yaml = """
+            version: "1"
+            defaults:
+              project: P
+              presets: [base, shared, Base]
+              type: Task
+            items: []
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsSuccess.ShouldBeTrue();
+        ManifestDefaults defaults = result.Value.Defaults;
+        defaults.Presets.ShouldBe(["base", "shared"], ignoreOrder: false);
+        defaults.Type.ShouldBe("Task");
+    }
+
+    [Fact]
+    public void Parse_NonScalarDefaultsPreset_ReportsInvalidSchema()
+    {
+        const string yaml = """
+            version: "1"
+            defaults:
+              project: P
+              presets:
+                nested: value
+            items: []
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue =>
+            issue.Code == ValidationCodes.InvalidSchema &&
+            issue.Location!.Contains("defaults.presets", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Parse_WriteBackMissing_DefaultsToFalse()
     {
         const string yaml = """

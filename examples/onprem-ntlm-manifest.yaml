@@ -1,4 +1,4 @@
-# Self-hosted TFS example: connection settings live in manifest defaults.
+# Self-hosted TFS example: connection settings and default work item type live in manifest defaults.
 # `apply --dry-run` validates these settings without sending HTTP requests.
 # Replace the URL, project, and API version with values for your server.
 version: "1"
@@ -7,10 +7,10 @@ defaults:
   auth: ntlm
   apiVersion: "5.1"
   project: MyProject
+  type: Task
   writeBack: false
 items:
   - key: onprem-onboarding
-    type: Task
     title: "Verify on-premises TFS connectivity"
     descriptionMarkdown: |
       Run `tfssync apply examples/onprem-ntlm-manifest.yaml --dry-run` before

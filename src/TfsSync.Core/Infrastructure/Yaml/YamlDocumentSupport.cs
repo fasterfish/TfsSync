@@ -109,40 +109,40 @@ internal static class YamlDocumentSupport
     }
 
     /// <summary>
-    /// Normalizes the <c>extends</c> value into a de-duplicated list of preset names.
+    /// Normalizes the <c>presets</c> value into a de-duplicated list of preset names.
     /// </summary>
     /// <param name="raw">The raw YAML value (scalar or sequence).</param>
     /// <param name="location">The issue location for schema errors.</param>
     /// <param name="issues">The issue list that receives schema errors.</param>
-    /// <param name="extends">The normalized preset names when the method succeeds.</param>
+    /// <param name="presets">The normalized preset names when the method succeeds.</param>
     /// <returns><see langword="true"/> when the value is valid; otherwise <see langword="false"/>.</returns>
-    public static bool TryNormalizeExtends(
+    public static bool TryNormalizePresets(
         object? raw,
         string location,
         List<ValidationIssue> issues,
-        out IReadOnlyList<string> extends)
+        out IReadOnlyList<string> presets)
     {
         List<string> result = [];
         HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         if (raw is null)
         {
-            extends = result;
+            presets = result;
             return true;
         }
 
         if (raw is string scalar)
         {
-            return TryAddExtends(scalar, location, issues, result, seen, out extends);
+            return TryAddPresets(scalar, location, issues, result, seen, out presets);
         }
 
         if (raw is not IEnumerable sequence)
         {
             issues.Add(CreateSchemaIssue(
                 ValidationCodes.InvalidSchema,
-                "'extends' must be a preset name or a sequence of preset names.",
+                "'presets' must be a preset name or a sequence of preset names.",
                 location));
-            extends = [];
+            presets = [];
             return false;
         }
 
@@ -152,19 +152,19 @@ internal static class YamlDocumentSupport
             {
                 issues.Add(CreateSchemaIssue(
                     ValidationCodes.InvalidSchema,
-                    "'extends' entries must be strings.",
+                    "'presets' entries must be strings.",
                     location));
-                extends = [];
+                presets = [];
                 return false;
             }
 
-            if (!TryAddExtends(name, location, issues, result, seen, out extends))
+            if (!TryAddPresets(name, location, issues, result, seen, out presets))
             {
                 return false;
             }
         }
 
-        extends = result;
+        presets = result;
         return true;
     }
 
@@ -331,22 +331,22 @@ internal static class YamlDocumentSupport
     /// <returns>The formatted location.</returns>
     public static string FormatLocation(string? sourcePath, long line) => string.IsNullOrEmpty(sourcePath) ? $"line {line}" : $"{sourcePath}:{line}";
 
-    private static bool TryAddExtends(
+    private static bool TryAddPresets(
         string name,
         string location,
         List<ValidationIssue> issues,
         List<string> result,
         HashSet<string> seen,
-        out IReadOnlyList<string> extends)
+        out IReadOnlyList<string> presets)
     {
         string normalized = name.Trim();
         if (normalized.Length == 0)
         {
             issues.Add(CreateSchemaIssue(
                 ValidationCodes.InvalidSchema,
-                "'extends' entries must not be empty.",
+                "'presets' entries must not be empty.",
                 location));
-            extends = [];
+            presets = [];
             return false;
         }
 
@@ -355,7 +355,7 @@ internal static class YamlDocumentSupport
             result.Add(normalized);
         }
 
-        extends = result;
+        presets = result;
         return true;
     }
 

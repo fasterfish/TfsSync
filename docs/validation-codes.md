@@ -7,14 +7,14 @@ are **warnings** that do not block execution.
 | Code | Severity | Summary |
 | --- | --- | --- |
 | [TFSSYNC1000](#tfssync1000) | Error | YAML cannot be parsed or contains duplicate mapping keys. |
-| [TFSSYNC1001](#tfssync1001) | Error | The document does not match the supported manifest or preset schema. |
+| [TFSSYNC1001](#tfssync1001) | Error | The document does not match the supported manifest or preset schema (manifests must be single-document). |
 | [TFSSYNC1002](#tfssync1002) | Error | A referenced preset directory does not exist. |
 | [TFSSYNC1003](#tfssync1003) | Error | A referenced description file does not exist. |
 | [TFSSYNC1004](#tfssync1004) | Error | An item declares both `descriptionMarkdown` and `descriptionFile`. |
 | [TFSSYNC1005](#tfssync1005) | Error | A description file exists but cannot be read. |
-| [TFSSYNC1006](#tfssync1006) | Error | An item references a preset that is not defined. |
-| [TFSSYNC1007](#tfssync1007) | Error | Preset `extends` inheritance contains a cycle. |
-| [TFSSYNC1008](#tfssync1008) | Error | Two preset files declare the same preset name. |
+| [TFSSYNC1006](#tfssync1006) | Error | An item or `defaults` references a preset that is not defined. |
+| [TFSSYNC1007](#tfssync1007) | Error | Preset `presets` inheritance contains a cycle. |
+| [TFSSYNC1008](#tfssync1008) | Error | Two preset documents declare the same preset name. |
 | [TFSSYNC1009](#tfssync1009) | Error | Two work items declare the same `key`. |
 | [TFSSYNC1010](#tfssync1010) | Error | A required value is missing or invalid. |
 | [TFSSYNC1011](#tfssync1011) | Error | An item declares both `parent` and `parentId`. |
@@ -41,8 +41,9 @@ YAML (for example with an editor YAML extension). Locations usually include the 
 ### TFSSYNC1001
 
 `InvalidSchema` — a value has the wrong shape. Examples: a missing manifest `version`, an empty
-preset `name`, non-scalar `fields` values, non-boolean `defaults.writeBack`, or a personal access
-token stored in `defaults.pat`.
+preset `name`, non-scalar `fields` values, non-boolean `defaults.writeBack`, a `presets` value that
+is neither a string nor a list, a manifest split into multiple `---` documents (only preset files
+may be multi-document), or a personal access token stored in `defaults.pat`.
 
 **Resolve:** match the documented manifest and preset schema, and keep tokens in `TFS_PAT` instead
 of YAML.
@@ -76,23 +77,25 @@ or invalid encoding).
 
 ### TFSSYNC1006
 
-`MissingPreset` — `preset:` or `extends:` names a preset that is not present in any configured
-preset directory.
+`MissingPreset` — `presets:` on an item or under `defaults` names a preset that is not present in
+any configured preset directory. Preset files may contain multiple `---` documents, and every
+document with a `name:` is a candidate preset.
 
-**Resolve:** add a preset file with the matching `name:`, or fix the spelling. Names are
-case-insensitive.
+**Resolve:** add a document with the matching `name:` (in its own file or in a multi-document
+preset file), or fix the spelling. Names are case-insensitive.
 
 ### TFSSYNC1007
 
-`PresetCycle` — preset inheritance loops (`a extends b`, `b extends a`).
+`PresetCycle` — preset inheritance loops (`a` lists `presets: [b]`, `b` lists `presets: [a]`).
 
-**Resolve:** break the cycle; inheritance must form a directed acyclic graph.
+**Resolve:** break the cycle; preset inheritance must form a directed acyclic graph.
 
 ### TFSSYNC1008
 
-`DuplicatePreset` — two files in the scanned preset directories declare the same `name:`.
+`DuplicatePreset` — two preset documents in the scanned preset directories declare the same `name:`,
+whether they are separate files or `---` documents in one file.
 
-**Resolve:** rename one preset or remove the duplicate file. Only top-level `*.yaml` / `*.yml`
+**Resolve:** rename one preset or remove the duplicate document. Only top-level `*.yaml` / `*.yml`
 files are scanned.
 
 ### TFSSYNC1009
@@ -104,12 +107,13 @@ files are scanned.
 ### TFSSYNC1010
 
 `MissingRequiredValue` — a required value is absent or invalid. Typical cases: an item without a
-`key`; a created item without `type` or `title`; an item with `id: 0` or a negative id; a created
-item that cannot resolve a project.
+`key`; a created item without `title`; a created item whose type cannot be resolved from
+`item.type`, its presets, or `defaults.type`; an item with `id: 0` or a negative id; a created item
+that cannot resolve a project.
 
-**Resolve:** declare the missing value on the item or in a preset, or supply `--project` /
-`TFS_PROJECT`. Items with a positive `id` do not require `type` or `title` because they update an
-existing work item.
+**Resolve:** declare the missing value on the item, in one of its presets, or under `defaults`
+(`defaults.type` is the last type fallback), or supply `--project` / `TFS_PROJECT`. Items with a
+positive `id` do not require `type` or `title` because they update an existing work item.
 
 ### TFSSYNC1011
 

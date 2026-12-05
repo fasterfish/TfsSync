@@ -2,7 +2,7 @@
 
 - **Current Phase**: Phase 6 complete; flat manifest hierarchy, field aliases, and CLI consolidation complete; Phase 7 (live E2E) next.
 - **Approved ADRs**: ADR-0001 Cascading YAML Presets; ADR-0002 Markdown-to-TFS-HTML; ADR-0003 Dual-Compatible REST Client; ADR-0004 Cross-OS Packaging & Releases — all Accepted (Autonomous - Pending Review).
-- **Last Verified Command**: `dotnet format TfsSync.slnx --verify-no-changes` (clean); `dotnet build TfsSync.slnx -c Release` (0 warnings, 0 errors); `dotnet test --solution TfsSync.slnx -c Release --filter "Category!=Integration"` (287 passed).
+- **Last Verified Command**: `dotnet format TfsSync.slnx --verify-no-changes` (clean); `dotnet build TfsSync.slnx -c Release` (0 warnings, 0 errors); `dotnet test --solution TfsSync.slnx -c Release --filter "Category!=Integration"` (303 passed).
 
 ## Completed
 - Phase 0: solution tooling, CPM, strict analyzers/editorconfig, Core/Cli + four xUnit v3 projects.
@@ -15,7 +15,9 @@
 - Flat manifest hierarchy (`parent`/`parentId`), field aliases, reserved-field validation (`TFSSYNC1015`–`1017`), item-level `htmlProfile`.
 - CLI consolidation: `plan` removed; `apply --dry-run` is offline when no URL is configured and validates settings without HTTP when one is.
 - Apply options: `--write-back`/`--no-write-back` with line-preserving `ManifestIdPatcher`, and `--json` source-generated output for dry-run and live runs.
-- Manifest `defaults`: `url`, `auth`, `apiVersion`, `writeBack`; `defaults.pat` rejected. Every manifest under `examples/` validates and plans offline.
+- Manifest `defaults`: `url`, `auth`, `apiVersion`, `writeBack`, `presets`, `type`; `defaults.pat` rejected. Every manifest under `examples/` validates and plans offline.
+- Unified `presets: [...]` across preset documents, `defaults`, and items (single-string shorthand accepted); `item.presets` overrides `defaults.presets`.
+- Multi-document preset files (`---`); manifests stay single-document. Type resolution: `item.type` -> preset `type` -> `defaults.type`.
 - Help/usage: `ConfigureConsole`, pretty/help output for missing arguments, corrected `inspect` example; `README.md` and `docs/validation-codes.md` rewritten.
 
 ## Decisions & Notes

@@ -16,9 +16,13 @@ public sealed record WorkItemNode
     public int? Id { get; init; }
 
     /// <summary>
-    /// Gets the name of the preset applied to this item, if any.
+    /// Gets the names of the presets applied to this item, in declaration order.
     /// </summary>
-    public string? Preset { get; init; }
+    /// <remarks>
+    /// Presets merge in declaration order; later presets override earlier presets. When the list is
+    /// empty, the manifest <c>defaults.presets</c> list applies instead.
+    /// </remarks>
+    public IReadOnlyList<string> Presets { get; init; } = [];
 
     /// <summary>
     /// Gets the Azure DevOps work item type, for example <c>Feature</c> or <c>Task</c>.
