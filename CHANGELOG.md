@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `dotnet tool` packaging: `dotnet tool install -g TfsSync` installs the `tfssync` command.
 
+## [0.7.1] - 2026-12-06
+
+### Fixed
+
+- Idempotent `apply` runs no longer report false-positive `System.Description` updates when
+  on-prem TFS normalizes description HTML (unquoted `class`/`id` values, trailing spaces before
+  closing block/cell tags); outgoing PATCH HTML is unchanged.
+
 ## [0.7.0] - 2026-12-05
 
 ### Added

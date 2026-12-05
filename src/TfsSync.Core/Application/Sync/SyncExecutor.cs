@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using TfsSync.Core.Application.Api;
+using TfsSync.Core.Application.Html;
 
 namespace TfsSync.Core.Application.Sync;
 
@@ -602,6 +603,11 @@ public sealed class SyncExecutor
         if (string.Equals(fieldName, WorkItemFields.Tags, StringComparison.OrdinalIgnoreCase))
         {
             return ParseTags(currentValue).SetEquals(ParseTags(desiredValue));
+        }
+
+        if (string.Equals(fieldName, WorkItemFields.Description, StringComparison.OrdinalIgnoreCase))
+        {
+            return DescriptionHtmlComparer.AreEquivalent(currentValue, desiredValue);
         }
 
         if (decimal.TryParse(currentValue, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal currentNumber)
