@@ -28,7 +28,7 @@ public static class CliApplication
         CommandApp? app = null;
         try
         {
-            var services = new ServiceCollection();
+            ServiceCollection services = new ServiceCollection();
             services.AddSingleton<IHtmlTransformer, HtmlTransformer>();
             services.AddSingleton<IDescriptionCanonicalizer, MarkdownCanonicalizer>();
             services.AddSingleton<ManifestService>();

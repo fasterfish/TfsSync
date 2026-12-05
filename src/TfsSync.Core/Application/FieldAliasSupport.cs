@@ -20,7 +20,7 @@ internal static class FieldAliasSupport
     public static FrozenDictionary<string, string> Merge(
         IEnumerable<IReadOnlyDictionary<string, string>> layers)
     {
-        var merged = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> merged = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (IReadOnlyDictionary<string, string> layer in layers)
         {
             foreach (KeyValuePair<string, string> pair in layer)
@@ -42,7 +42,7 @@ internal static class FieldAliasSupport
         IReadOnlyDictionary<string, string> fields,
         IReadOnlyDictionary<string, string> aliases)
     {
-        var normalized = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> normalized = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (KeyValuePair<string, string> pair in fields)
         {
             string key = aliases.TryGetValue(pair.Key, out string? target) ? target : pair.Key;
@@ -121,7 +121,7 @@ internal static class FieldAliasSupport
         IReadOnlyDictionary<string, string> aliases,
         List<ValidationIssue> issues)
     {
-        var declared = new HashSet<string>(fields.Keys, StringComparer.OrdinalIgnoreCase);
+        HashSet<string> declared = new HashSet<string>(fields.Keys, StringComparer.OrdinalIgnoreCase);
         foreach (KeyValuePair<string, string> pair in aliases)
         {
             string alias = pair.Key.Trim();

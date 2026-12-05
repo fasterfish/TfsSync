@@ -42,9 +42,9 @@ public sealed class SyncExecutor
     {
         ArgumentNullException.ThrowIfNull(plan);
 
-        var ids = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var blocked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var results = new List<SyncRunResult>(plan.Items.Count);
+        Dictionary<string, int> ids = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> blocked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        List<SyncRunResult> results = new List<SyncRunResult>(plan.Items.Count);
 
         foreach (SyncPlanItem item in plan.Items)
         {
@@ -94,7 +94,7 @@ public sealed class SyncExecutor
         string workItemType = item.WorkItemType
             ?? throw new InvalidOperationException($"Work item '{item.Key}' has no type.");
 
-        var operations = new List<WorkItemPatchOperation>(item.Operations.Count + 1);
+        List<WorkItemPatchOperation> operations = new List<WorkItemPatchOperation>(item.Operations.Count + 1);
         operations.AddRange(item.Operations);
 
         string? message = null;
@@ -123,7 +123,7 @@ public sealed class SyncExecutor
         CancellationToken cancellationToken)
     {
         int id = item.Id!.Value;
-        var operations = new List<WorkItemPatchOperation>(item.Operations.Count + 1);
+        List<WorkItemPatchOperation> operations = new List<WorkItemPatchOperation>(item.Operations.Count + 1);
         operations.AddRange(item.Operations);
 
         bool linked = false;

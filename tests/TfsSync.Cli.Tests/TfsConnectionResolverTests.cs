@@ -285,7 +285,7 @@ public sealed class TfsConnectionResolverTests
 
     private static Func<string, string?> CreateEnvironment(params (string Name, string Value)[] values)
     {
-        var environment = values.ToDictionary(
+        Dictionary<string, string?> environment = values.ToDictionary(
             static entry => entry.Name,
             static entry => (string?)entry.Value,
             StringComparer.Ordinal);

@@ -18,7 +18,7 @@ internal static class ApplyJsonWriter
         ArgumentNullException.ThrowIfNull(console);
         ArgumentNullException.ThrowIfNull(plan);
 
-        var payload = new ApplyDryRunJson
+        ApplyDryRunJson payload = new ApplyDryRunJson
         {
             DryRun = true,
             CreateCount = plan.CreateCount,
@@ -52,7 +52,7 @@ internal static class ApplyJsonWriter
         ArgumentNullException.ThrowIfNull(console);
         ArgumentNullException.ThrowIfNull(result);
 
-        var payload = new ApplyLiveJson
+        ApplyLiveJson payload = new ApplyLiveJson
         {
             DryRun = false,
             WriteBackApplied = writeBackApplied,

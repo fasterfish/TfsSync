@@ -16,9 +16,9 @@ public sealed class SyncExecutorTests
     [Fact]
     public async Task ExecuteAsync_ThreeLevelHierarchy_CreatesParentFirstAndLinksChildren()
     {
-        var client = Substitute.For<ITfsClient>();
+        ITfsClient client = Substitute.For<ITfsClient>();
         int nextId = 100;
-        var creates = new List<CreateCall>();
+        List<CreateCall> creates = new List<CreateCall>();
 
         client.CreateWorkItemAsync(
                 Arg.Any<string>(),
@@ -39,7 +39,7 @@ public sealed class SyncExecutorTests
             Item("feature", type: "Feature", title: "Feature", parentKey: "epic"),
             Item("task", type: "Task", title: "Task", parentKey: "feature"));
 
-        var executor = new SyncExecutor(client, BaseUrl);
+        SyncExecutor executor = new SyncExecutor(client, BaseUrl);
         SyncExecutionResult result = await executor.ExecuteAsync(plan, TestContext.Current.CancellationToken);
 
         creates.Count.ShouldBe(3);
@@ -63,7 +63,7 @@ public sealed class SyncExecutorTests
     [Fact]
     public async Task ExecuteAsync_UpdateWithChild_UpdatesParentThenCreatesLinkedChild()
     {
-        var client = Substitute.For<ITfsClient>();
+        ITfsClient client = Substitute.For<ITfsClient>();
         client.UpdateWorkItemAsync(
                 Arg.Any<int>(),
                 Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
@@ -80,7 +80,7 @@ public sealed class SyncExecutorTests
             Item("parent", id: 10, title: "Updated parent"),
             Item("child", type: "Task", title: "New child", parentKey: "parent"));
 
-        var executor = new SyncExecutor(client, BaseUrl);
+        SyncExecutor executor = new SyncExecutor(client, BaseUrl);
         SyncExecutionResult result = await executor.ExecuteAsync(plan, TestContext.Current.CancellationToken);
 
         result.Items[0].Outcome.ShouldBe(SyncItemOutcome.Updated);
@@ -106,8 +106,8 @@ public sealed class SyncExecutorTests
     [Fact]
     public async Task ExecuteAsync_CreateWithExternalParentId_LinksDirectly()
     {
-        var client = Substitute.For<ITfsClient>();
-        var creates = new List<CreateCall>();
+        ITfsClient client = Substitute.For<ITfsClient>();
+        List<CreateCall> creates = new List<CreateCall>();
 
         client.CreateWorkItemAsync(
                 Arg.Any<string>(),
@@ -136,8 +136,8 @@ public sealed class SyncExecutorTests
     [Fact]
     public async Task ExecuteAsync_UpdateWithExternalParentId_AddsLink()
     {
-        var client = Substitute.For<ITfsClient>();
-        var updates = new Dictionary<int, IReadOnlyList<WorkItemPatchOperation>>();
+        ITfsClient client = Substitute.For<ITfsClient>();
+        Dictionary<int, IReadOnlyList<WorkItemPatchOperation>> updates = new Dictionary<int, IReadOnlyList<WorkItemPatchOperation>>();
 
         client.GetWorkItemAsync(6, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new TfsWorkItem { Id = 6 }));
@@ -163,8 +163,8 @@ public sealed class SyncExecutorTests
     [Fact]
     public async Task ExecuteAsync_UpdateChildWithExistingExternalParent_DoesNotAddDuplicateLink()
     {
-        var client = Substitute.For<ITfsClient>();
-        var updates = new Dictionary<int, IReadOnlyList<WorkItemPatchOperation>>();
+        ITfsClient client = Substitute.For<ITfsClient>();
+        Dictionary<int, IReadOnlyList<WorkItemPatchOperation>> updates = new Dictionary<int, IReadOnlyList<WorkItemPatchOperation>>();
 
         client.GetWorkItemAsync(6, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new TfsWorkItem
@@ -201,8 +201,8 @@ public sealed class SyncExecutorTests
     [Fact]
     public async Task ExecuteAsync_UpdateChildWithExistingParent_DoesNotAddDuplicateLink()
     {
-        var client = Substitute.For<ITfsClient>();
-        var updates = new Dictionary<int, IReadOnlyList<WorkItemPatchOperation>>();
+        ITfsClient client = Substitute.For<ITfsClient>();
+        Dictionary<int, IReadOnlyList<WorkItemPatchOperation>> updates = new Dictionary<int, IReadOnlyList<WorkItemPatchOperation>>();
 
         client.GetWorkItemAsync(6, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new TfsWorkItem
@@ -242,8 +242,8 @@ public sealed class SyncExecutorTests
     [Fact]
     public async Task ExecuteAsync_UpdateChildWithMissingParent_AddsLink()
     {
-        var client = Substitute.For<ITfsClient>();
-        var updates = new Dictionary<int, IReadOnlyList<WorkItemPatchOperation>>();
+        ITfsClient client = Substitute.For<ITfsClient>();
+        Dictionary<int, IReadOnlyList<WorkItemPatchOperation>> updates = new Dictionary<int, IReadOnlyList<WorkItemPatchOperation>>();
 
         client.GetWorkItemAsync(6, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new TfsWorkItem { Id = 6 }));
@@ -272,7 +272,7 @@ public sealed class SyncExecutorTests
     [Fact]
     public async Task ExecuteAsync_FailedBranch_SkipsChildrenAndContinuesSiblings()
     {
-        var client = Substitute.For<ITfsClient>();
+        ITfsClient client = Substitute.For<ITfsClient>();
         int calls = 0;
 
         client.CreateWorkItemAsync(
@@ -318,7 +318,7 @@ public sealed class SyncExecutorTests
     [Fact]
     public async Task ExecuteAsync_UpdateWithoutChanges_DoesNotSendRequests()
     {
-        var client = Substitute.For<ITfsClient>();
+        ITfsClient client = Substitute.For<ITfsClient>();
         SyncPlan plan = CreatePlan(Item("root", id: 3));
 
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
@@ -331,8 +331,8 @@ public sealed class SyncExecutorTests
     [Fact]
     public async Task ExecuteAsync_WhenCancelled_PropagatesCancellation()
     {
-        var client = Substitute.For<ITfsClient>();
-        using var source = new CancellationTokenSource();
+        ITfsClient client = Substitute.For<ITfsClient>();
+        using CancellationTokenSource source = new CancellationTokenSource();
         await source.CancelAsync();
 
         client.CreateWorkItemAsync(

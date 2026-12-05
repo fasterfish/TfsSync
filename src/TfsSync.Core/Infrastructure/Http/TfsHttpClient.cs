@@ -163,7 +163,7 @@ public sealed class TfsHttpClient : ITfsClient, IDisposable
 
     private static HttpRequestMessage CreateRequest(HttpMethod method, Uri uri, string? body)
     {
-        var request = new HttpRequestMessage(method, uri);
+        HttpRequestMessage request = new HttpRequestMessage(method, uri);
         if (body is not null)
         {
             request.Content = new StringContent(body, Encoding.UTF8, JsonPatchMediaType);

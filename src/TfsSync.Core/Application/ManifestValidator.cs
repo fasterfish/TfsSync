@@ -25,7 +25,7 @@ public static class ManifestValidator
         ArgumentNullException.ThrowIfNull(manifest);
         ArgumentNullException.ThrowIfNull(presets);
 
-        var issues = new List<ValidationIssue>();
+        List<ValidationIssue> issues = new List<ValidationIssue>();
         if (!string.Equals(manifest.Version, "1", StringComparison.Ordinal))
         {
             issues.Add(new ValidationIssue
@@ -61,8 +61,8 @@ public static class ManifestValidator
 
         FieldAliasSupport.ReportReservedAliases("manifest", manifest.FieldAliases, issues);
 
-        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var resolved = new List<ResolvedWorkItem>(manifest.Items.Count);
+        HashSet<string> keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        List<ResolvedWorkItem> resolved = new List<ResolvedWorkItem>(manifest.Items.Count);
         for (int index = 0; index < manifest.Items.Count; index++)
         {
             ResolvedWorkItem? item = ValidateItem(
@@ -203,14 +203,14 @@ public static class ManifestValidator
         FieldAliasSupport.ReportReservedFields($"{path}.fields", node.Fields, issues);
 
         IReadOnlyDictionary<string, string> presetFields = preset?.Fields ?? EmptyFields;
-        var fields = ValueMerger.MergeFields(
+        FrozenDictionary<string, string> fields = ValueMerger.MergeFields(
         [
             FieldAliasSupport.NormalizeFields(presetFields, aliases),
             FieldAliasSupport.NormalizeFields(node.Fields, aliases),
         ]);
         IReadOnlyList<string> tags = ValueMerger.MergeTags([preset?.Tags ?? [], node.Tags]);
 
-        var spec = new WorkItemSpec
+        WorkItemSpec spec = new WorkItemSpec
         {
             WorkItemType = workItemType,
             Title = node.Title,
@@ -234,7 +234,7 @@ public static class ManifestValidator
 
     private static void ValidateParents(ManifestDocument manifest, List<ValidationIssue> issues)
     {
-        var declared = new Dictionary<string, WorkItemNode>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, WorkItemNode> declared = new Dictionary<string, WorkItemNode>(StringComparer.OrdinalIgnoreCase);
         for (int index = 0; index < manifest.Items.Count; index++)
         {
             WorkItemNode node = manifest.Items[index];
@@ -298,8 +298,8 @@ public static class ManifestValidator
         Dictionary<string, WorkItemNode> declared,
         List<ValidationIssue> issues)
     {
-        var state = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var chain = new List<string>();
+        Dictionary<string, int> state = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        List<string> chain = new List<string>();
 
         foreach (string key in declared.Keys)
         {
@@ -356,7 +356,7 @@ public static class ManifestValidator
             return;
         }
 
-        var cycle = new List<string>(chain.Count - start + 1);
+        List<string> cycle = new List<string>(chain.Count - start + 1);
         cycle.AddRange(chain.Skip(start));
         cycle.Add(chain[start]);
 

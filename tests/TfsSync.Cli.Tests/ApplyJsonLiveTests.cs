@@ -10,7 +10,7 @@ public sealed class ApplyJsonLiveTests
     [Fact]
     public async Task Apply_Json_Live_WritesJsonAndPatchesManifest()
     {
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
         string manifest = directory.WriteFile(
             "manifest.yaml",
             """
@@ -25,7 +25,7 @@ public sealed class ApplyJsonLiveTests
                 title: "Created"
             """);
 
-        await using var server = new LoopbackHttpServer();
+        await using LoopbackHttpServer server = new LoopbackHttpServer();
 
         (int exitCode, string output) = CliRunner.Run(
             "apply",
@@ -62,7 +62,7 @@ public sealed class ApplyJsonLiveTests
     [Fact]
     public async Task Apply_NoWriteBack_DoesNotPatchManifest()
     {
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
         string manifest = directory.WriteFile(
             "manifest.yaml",
             """
@@ -77,7 +77,7 @@ public sealed class ApplyJsonLiveTests
             """);
         string original = await File.ReadAllTextAsync(manifest, TestContext.Current.CancellationToken);
 
-        await using var server = new LoopbackHttpServer();
+        await using LoopbackHttpServer server = new LoopbackHttpServer();
 
         (int exitCode, string output) = CliRunner.Run(
             "apply",
@@ -99,7 +99,7 @@ public sealed class ApplyJsonLiveTests
     [Fact]
     public void Apply_BothWriteBackFlags_ReturnsInvalidInput()
     {
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
         string manifest = directory.WriteFile(
             "manifest.yaml",
             """
@@ -171,8 +171,8 @@ public sealed class ApplyJsonLiveTests
             using TcpClient client = await _listener.AcceptTcpClientAsync(cancellationToken);
             await using NetworkStream stream = client.GetStream();
 
-            var request = new MemoryStream();
-            var buffer = new byte[4096];
+            MemoryStream request = new MemoryStream();
+            byte[] buffer = new byte[4096];
             int headerEnd = -1;
             int contentLength = 0;
             while (true)

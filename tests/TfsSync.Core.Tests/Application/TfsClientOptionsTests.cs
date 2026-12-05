@@ -16,7 +16,7 @@ public sealed class TfsClientOptionsTests
     [MemberData(nameof(BaseUrls))]
     public void BaseUrl_IsNormalizedToTrailingSlash(Uri baseUrl)
     {
-        var options = new TfsClientOptions { BaseUrl = baseUrl };
+        TfsClientOptions options = new TfsClientOptions { BaseUrl = baseUrl };
 
         options.BaseUrl.AbsoluteUri.ShouldEndWith("/");
         options.BaseUrl.IsAbsoluteUri.ShouldBeTrue();
@@ -28,7 +28,7 @@ public sealed class TfsClientOptionsTests
     [InlineData(TfsAuthMode.Ntlm, true)]
     public void UseDefaultCredentials_ReflectsAuthMode(TfsAuthMode authMode, bool expected)
     {
-        var options = new TfsClientOptions { BaseUrl = new Uri("https://tfs.local/"), AuthMode = authMode };
+        TfsClientOptions options = new TfsClientOptions { BaseUrl = new Uri("https://tfs.local/"), AuthMode = authMode };
 
         options.UseDefaultCredentials.ShouldBe(expected);
     }
@@ -36,7 +36,7 @@ public sealed class TfsClientOptionsTests
     [Fact]
     public void Defaults_UseApiVersionSixAndBoundedRetries()
     {
-        var options = new TfsClientOptions { BaseUrl = new Uri("https://tfs.local/") };
+        TfsClientOptions options = new TfsClientOptions { BaseUrl = new Uri("https://tfs.local/") };
 
         options.ApiVersion.ShouldBe("6.0");
         options.MaxRetries.ShouldBe(3);

@@ -14,7 +14,7 @@ public sealed class ResultTests
     [Fact]
     public void Ok_WithValue_ReturnsSuccessfulResult()
     {
-        var result = Result.Ok("payload");
+        Result<string> result = Result.Ok("payload");
 
         result.IsSuccess.ShouldBeTrue();
         result.IsFailure.ShouldBeFalse();
@@ -31,7 +31,7 @@ public sealed class ResultTests
     [Fact]
     public void Fail_WithIssues_ReturnsFailureAndPreservesIssues()
     {
-        var result = Result.Fail<string>([SampleIssue]);
+        Result<string> result = Result.Fail<string>([SampleIssue]);
 
         result.IsSuccess.ShouldBeFalse();
         result.IsFailure.ShouldBeTrue();
@@ -47,7 +47,7 @@ public sealed class ResultTests
     [Fact]
     public void Value_OnFailedResult_ThrowsInvalidOperationException()
     {
-        var result = Result.Fail<int>([SampleIssue]);
+        Result<int> result = Result.Fail<int>([SampleIssue]);
 
         Should.Throw<InvalidOperationException>(() => _ = result.Value);
     }

@@ -65,7 +65,7 @@ public static class WorkItemPatchBuilder
     {
         ArgumentNullException.ThrowIfNull(spec);
 
-        var operations = new List<WorkItemPatchOperation>(capacity: 4 + spec.Fields.Count);
+        List<WorkItemPatchOperation> operations = new List<WorkItemPatchOperation>(capacity: 4 + spec.Fields.Count);
 
         if (!string.IsNullOrWhiteSpace(spec.Title))
         {
@@ -96,8 +96,8 @@ public static class WorkItemPatchBuilder
 
     private static string? JoinTags(IReadOnlyList<string> tags)
     {
-        var unique = new List<string>(tags.Count);
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        List<string> unique = new List<string>(tags.Count);
+        HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (string tag in tags)
         {

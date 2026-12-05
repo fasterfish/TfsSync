@@ -113,7 +113,7 @@ public sealed class ManifestLoaderTests
             version: "1"
             items: []
             """;
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
         string presetsDirectory = Path.Combine(directory.Path, "presets");
         Directory.CreateDirectory(presetsDirectory);
 
@@ -130,7 +130,7 @@ public sealed class ManifestLoaderTests
             version: "1"
             items: []
             """;
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
 
         Result<ManifestDocument> result = Loader.Parse(yaml, Path.Combine(directory.Path, "manifest.yaml"));
 
@@ -150,7 +150,7 @@ public sealed class ManifestLoaderTests
             presetsPaths: [./missing]
             items: []
             """;
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
 
         Result<ManifestDocument> result = Loader.Parse(yaml, Path.Combine(directory.Path, "manifest.yaml"));
 
@@ -206,7 +206,7 @@ public sealed class ManifestLoaderTests
     [Fact]
     public void Load_MissingFile_ReportsInvalidYaml()
     {
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
 
         Result<ManifestDocument> result = Loader.Load(Path.Combine(directory.Path, "missing.yaml"));
 

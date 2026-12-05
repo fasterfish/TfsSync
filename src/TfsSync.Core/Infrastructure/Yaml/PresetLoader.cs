@@ -79,7 +79,7 @@ public sealed class PresetLoader
             ]);
         }
 
-        var issues = new List<ValidationIssue>();
+        List<ValidationIssue> issues = new List<ValidationIssue>();
         string? name = YamlDocumentSupport.NormalizeOptionalText(model.Name);
         if (name is null)
         {
@@ -96,10 +96,10 @@ public sealed class PresetLoader
         YamlDocumentSupport.TryNormalizeTags(model.Tags, tagsLocation, issues, out IReadOnlyList<string> tags);
 
         string fieldsLocation = YamlDocumentSupport.CombineLocation(normalizedSource, "fields");
-        YamlDocumentSupport.TryBuildFields(model.Fields, fieldsLocation, issues, out var fields);
+        YamlDocumentSupport.TryBuildFields(model.Fields, fieldsLocation, issues, out FrozenDictionary<string, string> fields);
 
         string aliasesLocation = YamlDocumentSupport.CombineLocation(normalizedSource, "fieldAliases");
-        YamlDocumentSupport.TryBuildFieldAliases(model.FieldAliases, aliasesLocation, issues, out var fieldAliases);
+        YamlDocumentSupport.TryBuildFieldAliases(model.FieldAliases, aliasesLocation, issues, out FrozenDictionary<string, string> fieldAliases);
 
         if (issues.Count > 0)
         {
@@ -130,9 +130,9 @@ public sealed class PresetLoader
     {
         ArgumentNullException.ThrowIfNull(directories);
 
-        var issues = new List<ValidationIssue>();
-        var presets = new List<PresetDocument>();
-        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        List<ValidationIssue> issues = new List<ValidationIssue>();
+        List<PresetDocument> presets = new List<PresetDocument>();
+        Dictionary<string, string> names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (string directory in directories)
         {

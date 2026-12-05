@@ -32,8 +32,8 @@ public static class ManifestIdPatcher
             return yaml;
         }
 
-        var texts = new List<string>();
-        var endings = new List<string>();
+        List<string> texts = new List<string>();
+        List<string> endings = new List<string>();
         SplitLines(yaml, texts, endings);
 
         int itemsIndex = FindItemsLine(texts);
@@ -50,7 +50,7 @@ public static class ManifestIdPatcher
         }
 
         string newline = DetectNewLine(endings);
-        var insertions = new List<(int Index, string Text)>();
+        List<(int Index, string Text)> insertions = new List<(int Index, string Text)>();
 
         for (int index = 0; index < texts.Count; index++)
         {
@@ -118,7 +118,7 @@ public static class ManifestIdPatcher
             }
         }
 
-        var builder = new StringBuilder(yaml.Length + (insertions.Count * 16));
+        StringBuilder builder = new StringBuilder(yaml.Length + (insertions.Count * 16));
         for (int index = 0; index < texts.Count; index++)
         {
             builder.Append(texts[index]).Append(endings[index]);

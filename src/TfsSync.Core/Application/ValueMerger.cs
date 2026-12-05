@@ -12,7 +12,7 @@ internal static class ValueMerger
     public static FrozenDictionary<string, string> MergeFields(
         IEnumerable<IReadOnlyDictionary<string, string>> layers)
     {
-        var merged = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> merged = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (IReadOnlyDictionary<string, string> layer in layers)
         {
             foreach (KeyValuePair<string, string> pair in layer)
@@ -29,8 +29,8 @@ internal static class ValueMerger
     /// </summary>
     public static IReadOnlyList<string> MergeTags(IEnumerable<IReadOnlyList<string>> layers)
     {
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var merged = new List<string>();
+        HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        List<string> merged = new List<string>();
         foreach (IReadOnlyList<string> layer in layers)
         {
             foreach (string tag in layer)

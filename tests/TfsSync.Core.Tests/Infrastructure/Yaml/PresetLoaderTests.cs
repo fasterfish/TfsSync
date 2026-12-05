@@ -179,7 +179,7 @@ public sealed class PresetLoaderTests
     [Fact]
     public void LoadFile_MissingFile_ReportsInvalidYaml()
     {
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
 
         Result<PresetDocument> result = Loader.LoadFile(Path.Combine(directory.Path, "none.yaml"));
 
@@ -190,7 +190,7 @@ public sealed class PresetLoaderTests
     [Fact]
     public void LoadDirectories_LoadsYamlAndYmlFilesOnly()
     {
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
         directory.WriteFile("base.yaml", "name: base\nworkItemType: Feature\n");
         directory.WriteFile("task.yml", "name: task\nextends: base\n");
         directory.WriteFile("notes.txt", "name: ignored\n");
@@ -207,7 +207,7 @@ public sealed class PresetLoaderTests
     [Fact]
     public void LoadDirectories_MissingDirectory_ReportsMissingPresetDirectory()
     {
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
 
         Result<PresetCatalog> result = Loader.LoadDirectories(
             [Path.Combine(directory.Path, "does-not-exist")]);
@@ -219,7 +219,7 @@ public sealed class PresetLoaderTests
     [Fact]
     public void LoadDirectories_DuplicatePresetNames_ReportsDuplicatePreset()
     {
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
         directory.WriteFile("one.yaml", "name: base\n");
         directory.WriteFile("two.yaml", "name: BASE\n");
 

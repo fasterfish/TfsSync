@@ -131,8 +131,8 @@ internal static class YamlDocumentSupport
         List<ValidationIssue> issues,
         out IReadOnlyList<string> extends)
     {
-        var result = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        List<string> result = new List<string>();
+        HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         if (raw is null)
         {
@@ -191,8 +191,8 @@ internal static class YamlDocumentSupport
         List<ValidationIssue> issues,
         out IReadOnlyList<string> tags)
     {
-        var result = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        List<string> result = new List<string>();
+        HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         if (raw is null)
         {
@@ -251,7 +251,7 @@ internal static class YamlDocumentSupport
         List<ValidationIssue> issues,
         out FrozenDictionary<string, string> fields)
     {
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (raw is not null)
         {
             foreach (KeyValuePair<string, object?> pair in raw)
@@ -299,7 +299,7 @@ internal static class YamlDocumentSupport
         List<ValidationIssue> issues,
         out FrozenDictionary<string, string> aliases)
     {
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (raw is not null)
         {
             foreach (KeyValuePair<string, object?> pair in raw)

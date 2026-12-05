@@ -114,7 +114,7 @@ public sealed class SyncPlannerTests
     [Fact]
     public void Create_ResolvedFieldAlias_ProducesCanonicalPatchPath()
     {
-        var catalog = new PresetCatalog(
+        PresetCatalog catalog = new PresetCatalog(
         [
             new PresetDocument
             {
@@ -189,7 +189,7 @@ public sealed class SyncPlannerTests
     [Fact]
     public void Create_DescriptionFile_ReadsAndRendersMarkdown()
     {
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
         string path = directory.WriteFile("description.md", "## From file\n\nbody");
         ResolvedWorkItem item = Item("root", type: "Task", title: "Root") with
         {
@@ -213,7 +213,7 @@ public sealed class SyncPlannerTests
     [Fact]
     public void Create_MissingDescriptionFile_ReportsUnreadableFile()
     {
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
         string path = directory.WriteFile("description.md", "body");
         File.Delete(path);
         ResolvedWorkItem item = Item("root", type: "Task", title: "Root") with

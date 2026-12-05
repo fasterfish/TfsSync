@@ -52,7 +52,7 @@ internal sealed class InspectCommand : AsyncCommand<InspectSettings>
 
         try
         {
-            using var client = new TfsHttpClient(connection.Options);
+            using TfsHttpClient client = new TfsHttpClient(connection.Options);
             TfsWorkItem workItem = await client
                 .GetWorkItemAsync(settings.Id, cancellationToken)
                 .ConfigureAwait(false);

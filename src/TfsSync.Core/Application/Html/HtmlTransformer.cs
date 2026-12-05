@@ -99,7 +99,7 @@ public sealed partial class HtmlTransformer : IHtmlTransformer
 
     private static string AppendMissingDeclarations(string style, string existingStyle)
     {
-        var existingNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> existingNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string declaration in existingStyle.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             int colon = declaration.IndexOf(':');
@@ -109,7 +109,7 @@ public sealed partial class HtmlTransformer : IHtmlTransformer
             }
         }
 
-        var missing = new List<string>();
+        List<string> missing = new List<string>();
         foreach (string declaration in style.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             int colon = declaration.IndexOf(':');

@@ -33,8 +33,8 @@ public sealed class TfsHttpClientTests
     [Fact]
     public async Task GetWorkItemAsync_WithServerUrl_BuildsExpectedUriAndMapsResponse()
     {
-        using var handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, WorkItemJson);
-        using var client = new TfsHttpClient(CreateOptions("https://tfs.local/tfs/DefaultCollection"), handler);
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, WorkItemJson);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions("https://tfs.local/tfs/DefaultCollection"), handler);
 
         TfsWorkItem item = await client.GetWorkItemAsync(42, TestContext.Current.CancellationToken);
 
@@ -56,8 +56,8 @@ public sealed class TfsHttpClientTests
     [Fact]
     public async Task GetWorkItemAsync_WithCloudUrlNormalizesBaseUrl()
     {
-        using var handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, WorkItemJson);
-        using var client = new TfsHttpClient(CreateOptions("https://dev.azure.com/org"), handler);
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, WorkItemJson);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions("https://dev.azure.com/org"), handler);
 
         await client.GetWorkItemAsync(42, TestContext.Current.CancellationToken);
 
@@ -68,8 +68,8 @@ public sealed class TfsHttpClientTests
     [Fact]
     public async Task GetWorkItemAsync_WithPat_SendsBasicAuthorizationHeader()
     {
-        using var handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, WorkItemJson);
-        using var client = new TfsHttpClient(CreateOptions(), handler);
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, WorkItemJson);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
 
         await client.GetWorkItemAsync(42, TestContext.Current.CancellationToken);
 
@@ -81,8 +81,8 @@ public sealed class TfsHttpClientTests
     [Fact]
     public async Task GetWorkItemAsync_WithNtlm_DoesNotSendAuthorizationHeader()
     {
-        using var handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, WorkItemJson);
-        using var client = new TfsHttpClient(CreateOptions(authMode: TfsAuthMode.Ntlm, pat: null), handler);
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, WorkItemJson);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(authMode: TfsAuthMode.Ntlm, pat: null), handler);
 
         await client.GetWorkItemAsync(42, TestContext.Current.CancellationToken);
 
@@ -92,8 +92,8 @@ public sealed class TfsHttpClientTests
     [Fact]
     public async Task CreateWorkItemAsync_EscapesProjectAndTypeAndSendsJsonPatch()
     {
-        using var handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, WorkItemJson);
-        using var client = new TfsHttpClient(CreateOptions(), handler);
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, WorkItemJson);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
         WorkItemPatchOperation[] operations =
         [
             WorkItemPatchOperation.AddField(WorkItemFields.Title, "Hello"),
@@ -118,8 +118,8 @@ public sealed class TfsHttpClientTests
     [Fact]
     public async Task UpdateWorkItemAsync_SendsPatchWithoutExpand()
     {
-        using var handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, WorkItemJson);
-        using var client = new TfsHttpClient(CreateOptions(), handler);
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, WorkItemJson);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
         WorkItemPatchOperation[] operations =
         [
             WorkItemPatchOperation.ReplaceField(WorkItemFields.Title, "Updated"),
@@ -138,8 +138,8 @@ public sealed class TfsHttpClientTests
     [Fact]
     public async Task UpdateWorkItemAsync_WithRelation_SerializesRelationValue()
     {
-        using var handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, WorkItemJson);
-        using var client = new TfsHttpClient(CreateOptions(), handler);
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, WorkItemJson);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
         WorkItemPatchOperation[] operations =
         [
             WorkItemPatchBuilder.BuildParentLink(7, new Uri("https://dev.azure.com/org/")),
@@ -159,10 +159,10 @@ public sealed class TfsHttpClientTests
     [InlineData(HttpStatusCode.InternalServerError)]
     public async Task GetWorkItemAsync_WithErrorStatus_ThrowsTfsApiException(HttpStatusCode statusCode)
     {
-        using var handler = new MockHttpMessageHandler().EnqueueJson(
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler().EnqueueJson(
             statusCode,
             """{"message":"TF400813: Access denied","errorCode":401}""");
-        using var client = new TfsHttpClient(CreateOptions(), handler);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
 
         TfsApiException exception = await Should.ThrowAsync<TfsApiException>(
             () => client.GetWorkItemAsync(1, TestContext.Current.CancellationToken));
@@ -176,8 +176,8 @@ public sealed class TfsHttpClientTests
     [Fact]
     public async Task GetWorkItemAsync_WithNotFound_ExplainsCollectionRootExpectation()
     {
-        using var handler = new MockHttpMessageHandler().EnqueueStatus(HttpStatusCode.NotFound);
-        using var client = new TfsHttpClient(CreateOptions(), handler);
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler().EnqueueStatus(HttpStatusCode.NotFound);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
 
         TfsApiException exception = await Should.ThrowAsync<TfsApiException>(
             () => client.GetWorkItemAsync(1, TestContext.Current.CancellationToken));
@@ -190,8 +190,8 @@ public sealed class TfsHttpClientTests
     [Fact]
     public async Task GetWorkItemAsync_WithOtherErrorStatus_DoesNotMentionCollectionRoot()
     {
-        using var handler = new MockHttpMessageHandler().EnqueueStatus(HttpStatusCode.BadRequest);
-        using var client = new TfsHttpClient(CreateOptions(), handler);
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler().EnqueueStatus(HttpStatusCode.BadRequest);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
 
         TfsApiException exception = await Should.ThrowAsync<TfsApiException>(
             () => client.GetWorkItemAsync(1, TestContext.Current.CancellationToken));
@@ -202,15 +202,15 @@ public sealed class TfsHttpClientTests
     [Fact]
     public async Task GetWorkItemAsync_WithTooManyRequests_HonorsRetryAfterAndSucceeds()
     {
-        using var handler = new MockHttpMessageHandler()
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler()
             .Enqueue(_ =>
             {
-                var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+                HttpResponseMessage response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
                 response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.Zero);
                 return response;
             })
             .EnqueueJson(HttpStatusCode.OK, WorkItemJson);
-        using var client = new TfsHttpClient(CreateOptions(maxRetries: 2), handler);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(maxRetries: 2), handler);
 
         TfsWorkItem item = await client.GetWorkItemAsync(42, TestContext.Current.CancellationToken);
 
@@ -221,11 +221,11 @@ public sealed class TfsHttpClientTests
     [Fact]
     public async Task GetWorkItemAsync_WithTransientServerErrors_RetriesThenThrows()
     {
-        using var handler = new MockHttpMessageHandler()
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler()
             .EnqueueStatus(HttpStatusCode.InternalServerError)
             .EnqueueStatus(HttpStatusCode.BadGateway)
             .EnqueueStatus(HttpStatusCode.ServiceUnavailable);
-        using var client = new TfsHttpClient(CreateOptions(maxRetries: 2), handler);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(maxRetries: 2), handler);
 
         await Should.ThrowAsync<TfsApiException>(
             () => client.GetWorkItemAsync(42, TestContext.Current.CancellationToken));
@@ -236,9 +236,9 @@ public sealed class TfsHttpClientTests
     [Fact]
     public async Task GetWorkItemAsync_WithCancelledToken_ThrowsOperationCanceledException()
     {
-        using var handler = new MockHttpMessageHandler();
-        using var client = new TfsHttpClient(CreateOptions(), handler);
-        using var cancellation = new CancellationTokenSource();
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler();
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+        using CancellationTokenSource cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
 
         await Should.ThrowAsync<OperationCanceledException>(
@@ -278,10 +278,10 @@ public sealed class TfsHttpClientTests
     [InlineData(HttpStatusCode.GatewayTimeout)]
     public async Task CreateWorkItemAsync_WithAmbiguousTransientStatus_DoesNotRetryPost(HttpStatusCode statusCode)
     {
-        using var handler = new MockHttpMessageHandler()
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler()
             .EnqueueStatus(statusCode)
             .EnqueueJson(HttpStatusCode.OK, WorkItemJson);
-        using var client = new TfsHttpClient(CreateOptions(maxRetries: 2), handler);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(maxRetries: 2), handler);
         WorkItemPatchOperation[] operations = [WorkItemPatchOperation.AddField(WorkItemFields.Title, "Hello")];
 
         TfsApiException exception = await Should.ThrowAsync<TfsApiException>(
@@ -296,10 +296,10 @@ public sealed class TfsHttpClientTests
     [InlineData(HttpStatusCode.ServiceUnavailable)]
     public async Task CreateWorkItemAsync_WithExplicitRetrySignal_RetriesPost(HttpStatusCode statusCode)
     {
-        using var handler = new MockHttpMessageHandler()
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler()
             .EnqueueStatus(statusCode)
             .EnqueueJson(HttpStatusCode.OK, WorkItemJson);
-        using var client = new TfsHttpClient(CreateOptions(maxRetries: 2), handler);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(maxRetries: 2), handler);
         WorkItemPatchOperation[] operations = [WorkItemPatchOperation.AddField(WorkItemFields.Title, "Hello")];
 
         TfsWorkItem created = await client.CreateWorkItemAsync(
@@ -317,8 +317,8 @@ public sealed class TfsHttpClientTests
     [InlineData(-1)]
     public async Task GetWorkItemAsync_WithNonPositiveId_ThrowsArgumentOutOfRangeException(int id)
     {
-        using var handler = new MockHttpMessageHandler();
-        using var client = new TfsHttpClient(CreateOptions(), handler);
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler();
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
 
         await Should.ThrowAsync<ArgumentOutOfRangeException>(
             () => client.GetWorkItemAsync(id, TestContext.Current.CancellationToken));
@@ -327,8 +327,8 @@ public sealed class TfsHttpClientTests
     [Fact]
     public async Task CreateWorkItemAsync_WithBlankProject_ThrowsArgumentException()
     {
-        using var handler = new MockHttpMessageHandler();
-        using var client = new TfsHttpClient(CreateOptions(), handler);
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler();
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
         WorkItemPatchOperation[] operations = [WorkItemPatchOperation.AddField("System.Title", "x")];
 
         await Should.ThrowAsync<ArgumentException>(
@@ -338,8 +338,8 @@ public sealed class TfsHttpClientTests
     [Fact]
     public void Constructor_WithRelativeBaseUrl_ThrowsArgumentException()
     {
-        var options = new TfsClientOptions { BaseUrl = new Uri("/relative", UriKind.Relative) };
-        using var handler = new MockHttpMessageHandler();
+        TfsClientOptions options = new TfsClientOptions { BaseUrl = new Uri("/relative", UriKind.Relative) };
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler();
 
         Should.Throw<ArgumentException>(() => new TfsHttpClient(options, handler));
     }
@@ -348,7 +348,7 @@ public sealed class TfsHttpClientTests
     public void Constructor_WithPatModeButNoToken_ThrowsArgumentException()
     {
         TfsClientOptions options = CreateOptions(pat: null);
-        using var handler = new MockHttpMessageHandler();
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler();
 
         Should.Throw<ArgumentException>(() => new TfsHttpClient(options, handler));
     }
@@ -357,7 +357,7 @@ public sealed class TfsHttpClientTests
     public void Constructor_WithBlankApiVersion_ThrowsArgumentException()
     {
         TfsClientOptions options = CreateOptions() with { ApiVersion = " " };
-        using var handler = new MockHttpMessageHandler();
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler();
 
         Should.Throw<ArgumentException>(() => new TfsHttpClient(options, handler));
     }
@@ -366,7 +366,7 @@ public sealed class TfsHttpClientTests
     public void Constructor_WithNegativeRetries_ThrowsArgumentException()
     {
         TfsClientOptions options = CreateOptions() with { MaxRetries = -1 };
-        using var handler = new MockHttpMessageHandler();
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler();
 
         Should.Throw<ArgumentException>(() => new TfsHttpClient(options, handler));
     }
@@ -375,7 +375,7 @@ public sealed class TfsHttpClientTests
     public void Constructor_WithNonPositiveTimeout_ThrowsArgumentException()
     {
         TfsClientOptions options = CreateOptions() with { Timeout = TimeSpan.Zero };
-        using var handler = new MockHttpMessageHandler();
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler();
 
         Should.Throw<ArgumentException>(() => new TfsHttpClient(options, handler));
     }

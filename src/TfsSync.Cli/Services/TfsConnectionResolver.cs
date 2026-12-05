@@ -106,7 +106,7 @@ internal static class TfsConnectionResolver
                 defaultApiVersion)
             ?? DefaultApiVersion;
 
-        var options = new TfsClientOptions
+        TfsClientOptions options = new TfsClientOptions
         {
             BaseUrl = baseUri,
             AuthMode = authMode,

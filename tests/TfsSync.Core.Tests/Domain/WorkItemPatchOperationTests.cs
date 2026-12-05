@@ -7,7 +7,7 @@ public sealed class WorkItemPatchOperationTests
     [Fact]
     public void AddField_BuildsAddOperationForFieldPath()
     {
-        var operation = WorkItemPatchOperation.AddField("System.Title", "Hello");
+        WorkItemPatchOperation operation = WorkItemPatchOperation.AddField("System.Title", "Hello");
 
         operation.Kind.ShouldBe(PatchOperationKind.Add);
         operation.Path.ShouldBe("/fields/System.Title");
@@ -17,7 +17,7 @@ public sealed class WorkItemPatchOperationTests
     [Fact]
     public void ReplaceField_BuildsReplaceOperationForFieldPath()
     {
-        var operation = WorkItemPatchOperation.ReplaceField("Microsoft.VSTS.Common.Priority", "1");
+        WorkItemPatchOperation operation = WorkItemPatchOperation.ReplaceField("Microsoft.VSTS.Common.Priority", "1");
 
         operation.Kind.ShouldBe(PatchOperationKind.Replace);
         operation.Path.ShouldBe("/fields/Microsoft.VSTS.Common.Priority");
@@ -27,7 +27,7 @@ public sealed class WorkItemPatchOperationTests
     [Fact]
     public void RemoveField_BuildsRemoveOperationWithoutValue()
     {
-        var operation = WorkItemPatchOperation.RemoveField("System.Tags");
+        WorkItemPatchOperation operation = WorkItemPatchOperation.RemoveField("System.Tags");
 
         operation.Kind.ShouldBe(PatchOperationKind.Remove);
         operation.Path.ShouldBe("/fields/System.Tags");

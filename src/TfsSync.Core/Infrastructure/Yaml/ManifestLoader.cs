@@ -77,16 +77,16 @@ public sealed class ManifestLoader
             ]);
         }
 
-        var issues = new List<ValidationIssue>();
+        List<ValidationIssue> issues = new List<ValidationIssue>();
         string? version = ReadVersion(model.Version, normalizedSource, issues);
 
         IReadOnlyList<string> presetPaths = BuildPresetPaths(model, normalizedSource, issues);
         ManifestDefaults defaults = BuildDefaults(model.Defaults, normalizedSource, issues);
 
         string aliasesLocation = YamlDocumentSupport.CombineLocation(normalizedSource, "fieldAliases");
-        YamlDocumentSupport.TryBuildFieldAliases(model.FieldAliases, aliasesLocation, issues, out var fieldAliases);
+        YamlDocumentSupport.TryBuildFieldAliases(model.FieldAliases, aliasesLocation, issues, out FrozenDictionary<string, string> fieldAliases);
 
-        var items = new List<WorkItemNode>(model.Items?.Count ?? 0);
+        List<WorkItemNode> items = new List<WorkItemNode>(model.Items?.Count ?? 0);
         if (model.Items is not null)
         {
             for (int index = 0; index < model.Items.Count; index++)
@@ -183,7 +183,7 @@ public sealed class ManifestLoader
         string? sourcePath,
         List<ValidationIssue> issues)
     {
-        var configured = new List<object?>();
+        List<object?> configured = new List<object?>();
         if (model.PresetsPaths is not null)
         {
             configured.AddRange(model.PresetsPaths);
@@ -212,7 +212,7 @@ public sealed class ManifestLoader
             return Directory.Exists(implicitDirectory) ? [implicitDirectory] : [];
         }
 
-        var result = new List<string>(configured.Count);
+        List<string> result = new List<string>(configured.Count);
         foreach (object? raw in configured)
         {
             if (!YamlDocumentSupport.TryConvertScalar(raw, out string path) || path.Trim().Length == 0)
@@ -235,7 +235,7 @@ public sealed class ManifestLoader
         int issuesBefore = issues.Count;
 
         string fieldsLocation = $"{location}.fields";
-        YamlDocumentSupport.TryBuildFields(model.Fields, fieldsLocation, issues, out var fields);
+        YamlDocumentSupport.TryBuildFields(model.Fields, fieldsLocation, issues, out FrozenDictionary<string, string> fields);
 
         string tagsLocation = $"{location}.tags";
         YamlDocumentSupport.TryNormalizeTags(model.Tags, tagsLocation, issues, out IReadOnlyList<string> tags);

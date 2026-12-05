@@ -38,7 +38,7 @@ public sealed class CliCommandTests
     [Fact]
     public void Validate_InvalidManifest_ReturnsInvalidInputAndIssues()
     {
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
         Directory.CreateDirectory(Path.Combine(directory.Path, "presets"));
         string manifest = directory.WriteFile(
             "manifest.yaml",
@@ -74,7 +74,7 @@ public sealed class CliCommandTests
     [Fact]
     public void Apply_DryRun_ExternalParentId_RendersParentIdLink()
     {
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
         string manifest = directory.WriteFile(
             "manifest.yaml",
             """
@@ -97,7 +97,7 @@ public sealed class CliCommandTests
     [Fact]
     public void Validate_ParentCycle_ReturnsInvalidInputWithCycleCode()
     {
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
         string manifest = directory.WriteFile(
             "manifest.yaml",
             """
@@ -122,7 +122,7 @@ public sealed class CliCommandTests
     [Fact]
     public void Apply_DryRun_InvalidManifest_ReturnsInvalidInput()
     {
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
         Directory.CreateDirectory(Path.Combine(directory.Path, "presets"));
         string manifest = directory.WriteFile(
             "manifest.yaml",
@@ -154,7 +154,7 @@ public sealed class CliCommandTests
     [Fact]
     public void RenderHtml_MarkdownFile_StripsScripts()
     {
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
         string markdown = directory.WriteFile(
             "description.md",
             """
@@ -188,7 +188,7 @@ public sealed class CliCommandTests
     [Fact]
     public void RenderHtml_UnknownProfile_ReturnsInvalidInput()
     {
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
         string markdown = directory.WriteFile("description.md", "# Heading");
 
         (int exitCode, string output) = CliRunner.Run("render-html", markdown, "--profile", "neon");
@@ -255,7 +255,7 @@ public sealed class CliCommandTests
     [Fact]
     public void Apply_DryRun_ManifestDefaultCloudUrlWithProject_ReturnsInvalidInput()
     {
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
         string manifest = directory.WriteFile(
             "manifest.yaml",
             """
@@ -277,7 +277,7 @@ public sealed class CliCommandTests
     [Fact]
     public void Apply_DryRun_WithoutConnectionSettings_RendersOfflinePlan()
     {
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
         string manifest = directory.WriteFile(
             "manifest.yaml",
             """
@@ -342,7 +342,7 @@ public sealed class CliCommandTests
     [Fact]
     public void Apply_DryRun_Json_SuppressesValidationWarnings()
     {
-        using var directory = new TemporaryDirectory();
+        using TemporaryDirectory directory = new TemporaryDirectory();
         string manifest = directory.WriteFile(
             "manifest.yaml",
             """
@@ -408,7 +408,7 @@ public sealed class CliCommandTests
 
         private static string FindRoot()
         {
-            var directory = new DirectoryInfo(AppContext.BaseDirectory);
+            DirectoryInfo? directory = new DirectoryInfo(AppContext.BaseDirectory);
             while (directory is not null)
             {
                 if (File.Exists(Path.Combine(directory.FullName, "TfsSync.slnx")))

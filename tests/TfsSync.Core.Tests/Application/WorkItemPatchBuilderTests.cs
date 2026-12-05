@@ -8,7 +8,7 @@ public sealed class WorkItemPatchBuilderTests
     [Fact]
     public void BuildCreate_WithFullSpec_EmitsDeterministicOrderedOperations()
     {
-        var spec = new WorkItemSpec
+        WorkItemSpec spec = new WorkItemSpec
         {
             Title = "Title",
             DescriptionMarkdown = "ignored in favour of rendered HTML",
@@ -41,7 +41,7 @@ public sealed class WorkItemPatchBuilderTests
     [Fact]
     public void BuildUpdate_UsesUpsertAddOperations()
     {
-        var spec = new WorkItemSpec { Title = "Updated" };
+        WorkItemSpec spec = new WorkItemSpec { Title = "Updated" };
 
         IReadOnlyList<WorkItemPatchOperation> operations = WorkItemPatchBuilder.BuildUpdate(spec, null);
 
@@ -54,7 +54,7 @@ public sealed class WorkItemPatchBuilderTests
     [Fact]
     public void BuildUpdate_WithUnsetField_EmitsAddSoTfsUpsertsTheValue()
     {
-        var spec = new WorkItemSpec
+        WorkItemSpec spec = new WorkItemSpec
         {
             Title = "Updated",
             Fields = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -71,7 +71,7 @@ public sealed class WorkItemPatchBuilderTests
     [Fact]
     public void BuildCreate_WithoutTitleOrDescription_OmitsThoseOperations()
     {
-        var spec = new WorkItemSpec
+        WorkItemSpec spec = new WorkItemSpec
         {
             Fields = new Dictionary<string, string>(StringComparer.Ordinal) { ["System.Tags"] = "ignored" },
         };
@@ -84,7 +84,7 @@ public sealed class WorkItemPatchBuilderTests
     [Fact]
     public void BuildCreate_WithDescriptionOnly_IncludesEmptyDescriptionValue()
     {
-        var spec = new WorkItemSpec();
+        WorkItemSpec spec = new WorkItemSpec();
 
         IReadOnlyList<WorkItemPatchOperation> operations = WorkItemPatchBuilder.BuildCreate(spec, string.Empty);
 
