@@ -255,7 +255,7 @@ tags: [tfssync]
 ```yaml
 name: backend-task
 extends: base
-workItemType: Task
+type: Task
 fieldAliases:
   priority: Microsoft.VSTS.Common.Priority
   storyPoints: Microsoft.VSTS.Scheduling.StoryPoints
@@ -267,7 +267,7 @@ tags: [backend, dotnet]
 
 Merge precedence:
 
-- **Scalars** (`workItemType`, `htmlProfile`): child preset wins over parents; item `type` wins
+- **Scalars** (`type`, `htmlProfile`): child preset wins over parents; item `type` wins
   over the preset; item `htmlProfile` wins over preset and `defaults.htmlProfile`.
 - **`fields`**: compared case-insensitively after alias expansion; later parents, child presets,
   and item fields override earlier layers.

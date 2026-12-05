@@ -2,7 +2,7 @@
 # readable field aliases, and additional tags.
 name: backend-task
 extends: base
-workItemType: Task
+type: Task
 fieldAliases:
   priority: Microsoft.VSTS.Common.Priority
   storyPoints: Microsoft.VSTS.Scheduling.StoryPoints

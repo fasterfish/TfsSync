@@ -13,7 +13,7 @@ public sealed class PresetResolverTests
             new PresetDocument
             {
                 Name = "base",
-                WorkItemType = "Feature",
+                Type = "Feature",
                 HtmlProfile = "default",
                 Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
@@ -37,7 +37,7 @@ public sealed class PresetResolverTests
             {
                 Name = "leaf",
                 Extends = ["backend-task"],
-                WorkItemType = "Task",
+                Type = "Task",
                 Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["Microsoft.VSTS.Common.Priority"] = "1",
@@ -52,7 +52,7 @@ public sealed class PresetResolverTests
         PresetDocument preset = result.Value;
         preset.Name.ShouldBe("leaf");
         preset.Extends.ShouldBeEmpty();
-        preset.WorkItemType.ShouldBe("Task");
+        preset.Type.ShouldBe("Task");
         preset.HtmlProfile.ShouldBe("default");
         preset.Fields["System.AreaPath"].ShouldBe("B");
         preset.Fields["System.IterationPath"].ShouldBe("I");
@@ -68,7 +68,7 @@ public sealed class PresetResolverTests
             new PresetDocument
             {
                 Name = "base",
-                WorkItemType = "Feature",
+                Type = "Feature",
                 Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["a"] = "base", ["b"] = "base" },
                 Tags = ["base"],
             },
@@ -99,7 +99,7 @@ public sealed class PresetResolverTests
 
         result.IsSuccess.ShouldBeTrue();
         PresetDocument preset = result.Value;
-        preset.WorkItemType.ShouldBe("Feature");
+        preset.Type.ShouldBe("Feature");
         preset.Fields["a"].ShouldBe("base");
         preset.Fields["b"].ShouldBe("left");
         preset.Fields["c"].ShouldBe("right");
@@ -304,11 +304,11 @@ public sealed class PresetResolverTests
     [Fact]
     public void Resolve_IsCaseInsensitive()
     {
-        PresetCatalog catalog = new PresetCatalog([new PresetDocument { Name = "Base", WorkItemType = "Feature" }]);
+        PresetCatalog catalog = new PresetCatalog([new PresetDocument { Name = "Base", Type = "Feature" }]);
 
         Result<PresetDocument> result = new PresetResolver(catalog).Resolve("base");
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.WorkItemType.ShouldBe("Feature");
+        result.Value.Type.ShouldBe("Feature");
     }
 }

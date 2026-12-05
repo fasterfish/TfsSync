@@ -10,7 +10,7 @@ public sealed class SchemaRefinementTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument { Name = "base", WorkItemType = "Task", HtmlProfile = "inline-styled" },
+            new PresetDocument { Name = "base", Type = "Task", HtmlProfile = "inline-styled" },
         ]);
         ManifestDocument manifest = CreateManifest(
             new WorkItemNode { Key = "root", Preset = "base", Title = "Root", HtmlProfile = "plain" }) with
@@ -54,7 +54,7 @@ public sealed class SchemaRefinementTests
             new PresetDocument
             {
                 Name = "base",
-                WorkItemType = "Task",
+                Type = "Task",
                 Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["system.title"] = "Preset title",
