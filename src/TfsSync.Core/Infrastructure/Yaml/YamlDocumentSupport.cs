@@ -20,6 +20,7 @@ internal static class YamlDocumentSupport
         return new DeserializerBuilder()
             .WithNamingConvention(CamelCaseNamingConvention.Instance)
             .WithDuplicateKeyChecking()
+            .WithTypeConverter(new WorkItemLinksYamlConverter())
             .Build();
     }
 
@@ -288,6 +289,84 @@ internal static class YamlDocumentSupport
         Dictionary<string, object?>? raw,
         string location,
         List<ValidationIssue> issues,
+        out FrozenDictionary<string, string> aliases) =>
+        TryBuildAliases(raw, location, issues, "Field alias", "field", out aliases);
+
+    /// <summary>
+    /// Builds the immutable link alias dictionary from raw YAML alias values.
+    /// </summary>
+    /// <param name="raw">The raw alias mapping, or <see langword="null"/>.</param>
+    /// <param name="location">The issue location for schema errors.</param>
+    /// <param name="issues">The issue list that receives schema errors.</param>
+    /// <param name="aliases">The normalized link aliases when the method succeeds.</param>
+    /// <returns><see langword="true"/> when every alias has a non-empty key and target; otherwise <see langword="false"/>.</returns>
+    public static bool TryBuildLinkAliases(
+        Dictionary<string, object?>? raw,
+        string location,
+        List<ValidationIssue> issues,
+        out FrozenDictionary<string, string> aliases) =>
+        TryBuildAliases(raw, location, issues, "Link alias", "link type", out aliases);
+
+    /// <summary>
+    /// Builds the immutable link dictionary from raw YAML link values.
+    /// </summary>
+    /// <param name="raw">The raw <c>links</c> mapping, or <see langword="null"/>.</param>
+    /// <param name="location">The issue location for schema errors.</param>
+    /// <param name="issues">The issue list that receives schema errors.</param>
+    /// <param name="links">The normalized links when the method succeeds.</param>
+    /// <returns><see langword="true"/> when every link has a non-empty type and scalar targets; otherwise <see langword="false"/>.</returns>
+    public static bool TryBuildLinks(
+        WorkItemLinksYaml? raw,
+        string location,
+        List<ValidationIssue> issues,
+        out FrozenDictionary<string, IReadOnlyList<WorkItemLinkTarget>> links)
+    {
+        Dictionary<string, IReadOnlyList<WorkItemLinkTarget>> result = new(StringComparer.OrdinalIgnoreCase);
+        if (raw is not null)
+        {
+            foreach (KeyValuePair<string, List<WorkItemLinkTargetYaml>> pair in raw)
+            {
+                string relationType = pair.Key.Trim();
+                if (relationType.Length == 0)
+                {
+                    issues.Add(CreateSchemaIssue(
+                        ValidationCodes.InvalidSchema,
+                        "Link type names must not be empty.",
+                        location));
+                    links = FrozenDictionary<string, IReadOnlyList<WorkItemLinkTarget>>.Empty;
+                    return false;
+                }
+
+                List<WorkItemLinkTarget> targets = new(pair.Value.Count);
+                foreach (WorkItemLinkTargetYaml target in pair.Value)
+                {
+                    if (target.IsInvalid)
+                    {
+                        issues.Add(CreateSchemaIssue(
+                            ValidationCodes.InvalidSchema,
+                            $"Link '{relationType}' targets must be non-empty scalar work item ids or keys, or sequences of them.",
+                            $"{location}.{relationType}"));
+                        links = FrozenDictionary<string, IReadOnlyList<WorkItemLinkTarget>>.Empty;
+                        return false;
+                    }
+
+                    targets.Add(new WorkItemLinkTarget { Key = target.Key, Id = target.Id });
+                }
+
+                result[relationType] = targets;
+            }
+        }
+
+        links = result.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+        return true;
+    }
+
+    private static bool TryBuildAliases(
+        Dictionary<string, object?>? raw,
+        string location,
+        List<ValidationIssue> issues,
+        string label,
+        string targetLabel,
         out FrozenDictionary<string, string> aliases)
     {
         Dictionary<string, string> result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -299,7 +378,7 @@ internal static class YamlDocumentSupport
                 {
                     issues.Add(CreateSchemaIssue(
                         ValidationCodes.InvalidSchema,
-                        "Field alias names must not be empty.",
+                        $"{label} names must not be empty.",
                         location));
                     aliases = FrozenDictionary<string, string>.Empty;
                     return false;
@@ -309,7 +388,7 @@ internal static class YamlDocumentSupport
                 {
                     issues.Add(CreateSchemaIssue(
                         ValidationCodes.InvalidSchema,
-                        $"Field alias '{pair.Key.Trim()}' must target a non-empty scalar field reference name.",
+                        $"{label} '{pair.Key.Trim()}' must target a non-empty scalar {targetLabel} reference name.",
                         $"{location}.{pair.Key.Trim()}"));
                     aliases = FrozenDictionary<string, string>.Empty;
                     return false;

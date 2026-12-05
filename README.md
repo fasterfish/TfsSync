@@ -40,6 +40,9 @@ To build from source instead, see [Development](#development).
 - **Parents**: `parent: key` links to another item in the same manifest; `parentId: 1234` links to
   an existing work item. `System.LinkTypes.Hierarchy-Reverse` is added only when the relationship
   is missing. Existing relations are never removed.
+- **Arbitrary links**: `links:` adds relation links such as `related`, `predecessor`, or
+  `testedBy` (see [Work item links](#work-item-links--linkaliases)). Existing relations are never
+  duplicated or removed; `parent` relationships must use `parent` / `parentId`.
 - **No deletions**: `tfssync` never deletes work items, even when they disappear from YAML.
 - **Write-back**: `defaults.writeBack: true` (or `--write-back`) rewrites only the manifest text
   around matching `key:` lines. Comments, blank lines, quoting, key order, and `\r\n` / `\n` line
@@ -97,7 +100,7 @@ tfssync apply examples/manifest.yaml --project MyProject
 | --- | --- |
 | `validate <manifest>` | Loads the manifest, resolves presets, and reports issues offline. |
 | `render-html <path> [--profile <plain\|default\|inline-styled>]` | Renders a Markdown file or every manifest description to TFS HTML on `stdout`. |
-| `apply <manifest> [--project <name>] [--dry-run] [--write-back\|--no-write-back] [--json]` | Plans or executes creates, updates, and parent links. |
+| `apply <manifest> [--project <name>] [--dry-run] [--write-back\|--no-write-back] [--json]` | Plans or executes creates, updates, parent links, and declared `links`. |
 | `inspect <id>` | Fetches one work item by its collection-wide id and prints fields and relations. |
 
 `apply` connection options are `--url <URL>`, `--auth <none|pat|ntlm>`, and
@@ -118,10 +121,10 @@ invalid input, manifest, or configuration.
 $ tfssync apply examples/manifest.yaml --dry-run
 Sync plan
 ├── CREATE feat-yaml-sync YAML-based Work Item Sync
-│   ├── CREATE task-preset-engine Implement cascading YAML preset resolver LINK -> feat-yaml-sync
-│   └── CREATE task-tfs-client Implement Server/Cloud compatible REST client LINK -> feat-yaml-sync
+│   ├── CREATE task-preset-engine Implement cascading YAML preset resolver LINK -> feat-yaml-sync LINK Dependency-Forward -> #4321
+│   └── CREATE task-tfs-client Implement Server/Cloud compatible REST client LINK -> feat-yaml-sync LINK Related -> task-preset-engine
 └── UPDATE task-existing-follow-up Follow up on an existing work item LINK -> #1234
-3 create(s), 1 update(s), 3 parent link(s).
+3 create(s), 1 update(s), 5 link(s).
 Dry run — no TFS requests were sent.
 ```
 
@@ -173,7 +176,8 @@ parent link. With `--json` it prints:
 Runnable examples:
 
 - [examples/manifest.yaml](examples/manifest.yaml) — items, `parent`, `parentId`, item-level
-  `htmlProfile`, `defaults.presets`, `defaults.writeBack`, and manifest-level `fieldAliases`.
+  `htmlProfile`, `defaults.presets`, `defaults.writeBack`, manifest-level `fieldAliases`,
+  `linkAliases`, and `links` that target both a manifest key and an external integer id.
 - [examples/presets/base.yaml](examples/presets/base.yaml) — multi-document (`---`) preset file
   declaring the `aliases` and `base` presets.
 - [examples/presets/backend-task.yaml](examples/presets/backend-task.yaml) —
@@ -192,6 +196,8 @@ defaults:                    # manifest-wide fallbacks
   writeBack: false           # insert created ids into this file after a live apply
 fieldAliases:                # readable names -> TFS field reference names
   valueArea: System.ValueArea
+linkAliases:                 # readable names -> TFS relation reference names
+  blocks: System.LinkTypes.Dependency-Forward
 items:                       # flat list; order is topologically sorted by parent
   - key: feat-yaml-sync      # required, unique, case-insensitive
     presets: [base, aliases] # overrides defaults.presets
@@ -206,10 +212,14 @@ items:                       # flat list; order is topologically sorted by paren
     title: "Implement cascading YAML preset resolver" # type falls back to defaults.type
     descriptionMarkdown: |
       Support multi-level `presets`, cycle detection, and deterministic field merges.
+    links:
+      blocks: 4321           # unquoted integer -> existing TFS work item id
   - key: task-tfs-client
     parent: feat-yaml-sync
     htmlProfile: plain       # this item overrides preset/default HTML profile
     title: "Implement Server/Cloud compatible REST client"
+    links:
+      related: task-preset-engine # string -> key in this manifest
     fields:
       priority: 1            # preset alias -> Microsoft.VSTS.Common.Priority
   - key: task-existing-follow-up
@@ -327,6 +337,51 @@ Merge precedence:
   and item fields override earlier layers.
 - **`tags`**: combined across parent presets, child presets, and item, deduplicated
   case-insensitively while preserving first-seen casing.
+
+### Work item links & `linkAliases`
+
+Declare arbitrary relation links with `links:`; values accept one scalar or a list. Link keys are
+built-in aliases, custom aliases, or full dotted TFS relation reference names:
+
+| Alias | TFS relation reference name |
+| --- | --- |
+| `predecessor` | `System.LinkTypes.Dependency-Reverse` |
+| `successor` | `System.LinkTypes.Dependency-Forward` |
+| `related` | `System.LinkTypes.Related` |
+| `child` | `System.LinkTypes.Hierarchy-Forward` |
+| `duplicate` | `System.LinkTypes.Duplicate-Forward` |
+| `duplicateOf` | `System.LinkTypes.Duplicate-Reverse` |
+| `testedBy` | `Microsoft.VSTS.Common.TestedBy-Forward` |
+| `tests` | `Microsoft.VSTS.Common.TestedBy-Reverse` |
+
+Add your own names with `linkAliases` at the manifest root or in any preset; item links inherit them
+with the same precedence as `fieldAliases` (manifest aliases override preset aliases, both override
+the built-ins). Any key containing a dot is used directly as the relation reference name:
+
+```yaml
+linkAliases:
+  blocks: System.LinkTypes.Dependency-Forward
+
+items:
+  - key: task-api
+    type: Task
+    title: "Implement the REST client"
+    links:
+      blocks: 4321              # external work item id
+      related: task-db          # key of another item in this manifest
+      testedBy: [task-tests]    # list form
+      Custom.Link.Reviewed: 1234 # full dotted reference name
+```
+
+**`int` vs `key` rule:** an unquoted YAML integer (`4321`) is an **external TFS work item id**;
+a string such as `task-db`, and even a quoted `"1234"`, is a **manifest item key**. `validate` and
+`apply --dry-run` stay fully offline and only check that numeric ids are positive. A live `apply`
+verifies each external integer id exists in TFS (cached per run) before sending the relation link.
+
+`parent` / `System.LinkTypes.Hierarchy-Reverse` is reserved: declare hierarchy with `parent` or
+`parentId`, never in `links`. Existing links are never duplicated or removed; `apply` only adds
+missing relations. See [examples/manifest.yaml](examples/manifest.yaml) for a runnable
+`linkAliases` + `links` example.
 
 ### HTML profiles
 

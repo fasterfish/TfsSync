@@ -38,6 +38,15 @@ public sealed record SyncPlanItem
     public string? ParentKey { get; init; }
 
     /// <summary>
+    /// Gets the arbitrary links declared for the item, with link types and target keys resolved.
+    /// </summary>
+    /// <remarks>
+    /// The executor attaches these relations after the parent link because targets declared by key may
+    /// not have identifiers until later items are processed.
+    /// </remarks>
+    public IReadOnlyList<WorkItemLink> Links { get; init; } = [];
+
+    /// <summary>
     /// Gets the identifier of an existing work item that becomes the parent of this item.
     /// </summary>
     public int? ParentId { get; init; }

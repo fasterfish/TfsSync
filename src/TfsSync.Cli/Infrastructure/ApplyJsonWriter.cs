@@ -37,6 +37,15 @@ internal static class ApplyJsonWriter
                     WorkItemType = item.WorkItemType,
                     Title = item.Title,
                     Id = item.Id,
+                    Links =
+                    [
+                        .. item.Links.Select(static link => new ApplyDryRunLinkJson
+                        {
+                            Rel = link.RelationType,
+                            TargetKey = link.TargetKey,
+                            TargetId = link.TargetId,
+                        })
+                    ],
                 })
             ],
         };

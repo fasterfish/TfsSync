@@ -26,6 +26,11 @@ public sealed record ResolvedWorkItem
     public required WorkItemSpec Spec { get; init; }
 
     /// <summary>
+    /// Gets the arbitrary links declared for the item, with link types and target keys resolved.
+    /// </summary>
+    public IReadOnlyList<WorkItemLink> Links { get; init; } = [];
+
+    /// <summary>
     /// Gets the key of another resolved item that becomes the parent of this item.
     /// </summary>
     public string? ParentKey { get; init; }

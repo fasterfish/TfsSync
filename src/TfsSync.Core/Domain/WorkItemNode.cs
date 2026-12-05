@@ -60,6 +60,12 @@ public sealed record WorkItemNode
     public string? HtmlProfile { get; init; }
 
     /// <summary>
+    /// Gets the arbitrary links declared for the item, keyed by link type alias or relation reference name.
+    /// </summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<WorkItemLinkTarget>> Links { get; init; }
+        = FrozenDictionary<string, IReadOnlyList<WorkItemLinkTarget>>.Empty;
+
+    /// <summary>
     /// Gets the key of another item in the same manifest that becomes the parent of this item.
     /// </summary>
     public string? ParentKey { get; init; }

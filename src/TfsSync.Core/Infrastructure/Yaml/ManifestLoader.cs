@@ -102,6 +102,9 @@ public sealed class ManifestLoader
         string aliasesLocation = YamlDocumentSupport.CombineLocation(normalizedSource, "fieldAliases");
         YamlDocumentSupport.TryBuildFieldAliases(model.FieldAliases, aliasesLocation, issues, out FrozenDictionary<string, string> fieldAliases);
 
+        string linkAliasesLocation = YamlDocumentSupport.CombineLocation(normalizedSource, "linkAliases");
+        YamlDocumentSupport.TryBuildLinkAliases(model.LinkAliases, linkAliasesLocation, issues, out FrozenDictionary<string, string> linkAliases);
+
         List<WorkItemNode> items = new List<WorkItemNode>(model.Items?.Count ?? 0);
         if (model.Items is not null)
         {
@@ -130,6 +133,7 @@ public sealed class ManifestLoader
             SourcePath = normalizedSource,
             Defaults = defaults,
             FieldAliases = fieldAliases,
+            LinkAliases = linkAliases,
             Items = items,
         });
     }
@@ -267,6 +271,9 @@ public sealed class ManifestLoader
         string presetsLocation = $"{location}.presets";
         YamlDocumentSupport.TryNormalizePresets(model.Presets, presetsLocation, issues, out IReadOnlyList<string> presets);
 
+        string linksLocation = $"{location}.links";
+        YamlDocumentSupport.TryBuildLinks(model.Links, linksLocation, issues, out FrozenDictionary<string, IReadOnlyList<WorkItemLinkTarget>> links);
+
         if (issues.Count > issuesBefore)
         {
             return null;
@@ -284,6 +291,7 @@ public sealed class ManifestLoader
             Fields = fields,
             Tags = tags,
             HtmlProfile = YamlDocumentSupport.NormalizeOptionalText(model.HtmlProfile),
+            Links = links,
             ParentKey = YamlDocumentSupport.NormalizeOptionalText(model.ParentKey),
             ParentId = model.ParentId,
         };

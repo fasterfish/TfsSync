@@ -22,6 +22,9 @@ internal sealed class PresetYaml
     [YamlMember(Alias = "fieldAliases")]
     public Dictionary<string, object?>? FieldAliases { get; set; }
 
+    [YamlMember(Alias = "linkAliases")]
+    public Dictionary<string, object?>? LinkAliases { get; set; }
+
     [YamlMember(Alias = "tags")]
     public object? Tags { get; set; }
 }
@@ -42,6 +45,9 @@ internal sealed class ManifestYaml
 
     [YamlMember(Alias = "fieldAliases")]
     public Dictionary<string, object?>? FieldAliases { get; set; }
+
+    [YamlMember(Alias = "linkAliases")]
+    public Dictionary<string, object?>? LinkAliases { get; set; }
 
     [YamlMember(Alias = "items")]
     public List<WorkItemYaml>? Items { get; set; }
@@ -139,4 +145,35 @@ internal sealed class WorkItemYaml
 
     [YamlMember(Alias = "parentId")]
     public int? ParentId { get; set; }
+
+    [YamlMember(Alias = "links")]
+    public WorkItemLinksYaml? Links { get; set; }
+}
+
+/// <summary>
+/// Represents a raw <c>links</c> mapping from link type to its declared targets.
+/// </summary>
+internal sealed class WorkItemLinksYaml : Dictionary<string, List<WorkItemLinkTargetYaml>>
+{
+}
+
+/// <summary>
+/// Represents one raw link target before the manifest key and external identifier are distinguished.
+/// </summary>
+internal sealed class WorkItemLinkTargetYaml
+{
+    /// <summary>
+    /// Gets the manifest key of the target item.
+    /// </summary>
+    public string? Key { get; init; }
+
+    /// <summary>
+    /// Gets the external work item identifier of the target.
+    /// </summary>
+    public int? Id { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the YAML value was empty or not a scalar.
+    /// </summary>
+    public bool IsInvalid { get; init; }
 }

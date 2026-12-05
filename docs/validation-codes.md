@@ -24,6 +24,12 @@ are **warnings** that do not block execution.
 | [TFSSYNC1015](#tfssync1015) | Error | A field alias targets a reserved top-level field. |
 | [TFSSYNC1016](#tfssync1016) | Error | A `fields` block declares both an alias and its target reference name. |
 | [TFSSYNC1017](#tfssync1017) | Error | A `fields` block declares a reserved top-level field. |
+| [TFSSYNC1018](#tfssync1018) | Error | A `links` block or `linkAliases` entry uses the reserved `parent` link type. |
+| [TFSSYNC1019](#tfssync1019) | Error | A `links` target declares a numeric work item id that is not positive. |
+| [TFSSYNC1020](#tfssync1020) | Error | A `links` target references a manifest item key that is not declared. |
+| [TFSSYNC1021](#tfssync1021) | Error | A work item links to itself by key or external id. |
+| [TFSSYNC1022](#tfssync1022) | Error | A link type is not a built-in alias, a declared alias, or a dotted reference name. |
+| [TFSSYNC1023](#tfssync1023) | Error | A `links` block declares both an alias and its target reference name. |
 | [TFSSYNC2000](#tfssync2000) | Warning | The manifest declares an unsupported schema version. |
 | [TFSSYNC2001](#tfssync2001) | Warning | The manifest does not declare a default project. |
 | [TFSSYNC2002](#tfssync2002) | Warning | The manifest does not declare any work items. |
@@ -162,6 +168,50 @@ existing work item.
 
 **Resolve:** move the value to `title`, `descriptionMarkdown` / `descriptionFile`, or `tags`.
 Reserved fields are owned by those properties and are ignored by patch generation.
+
+### TFSSYNC1018
+
+`ReservedLinkType` — a `links` block key, or a `linkAliases` entry name or target, uses `parent`
+or `System.LinkTypes.Hierarchy-Reverse`.
+
+**Resolve:** declare hierarchy with `parent` or `parentId`. Use `links` only for other relations
+(`related`, `predecessor`, `testedBy`, custom types, and so on).
+
+### TFSSYNC1019
+
+`InvalidLinkTargetId` — a `links` target is an unquoted integer that is zero or negative.
+
+**Resolve:** use a positive work item id, or quote the value to reference a manifest key. Unquoted
+`4321` is an external TFS id; `"4321"` is a key.
+
+### TFSSYNC1020
+
+`UnknownLinkTarget` — a `links` target is a string/key that is not declared in `items`.
+
+**Resolve:** add the target item, correct the key, or use an unquoted positive integer for an
+existing external work item.
+
+### TFSSYNC1021
+
+`SelfLink` — an item declares `links` that target itself, either by its own key or by its own `id`.
+
+**Resolve:** link to a different work item; self-relations are not created.
+
+### TFSSYNC1022
+
+`UnknownLinkType` — a `links` key is not one of the built-in aliases (`predecessor`, `successor`,
+`related`, `child`, `duplicate`, `duplicateOf`, `testedBy`, `tests`), not a `linkAliases` entry,
+and does not contain a `.` that would make it a full relation reference name.
+
+**Resolve:** use a built-in alias, declare the alias under `linkAliases`, or spell the full dotted
+reference name such as `Custom.Link.Reviewed`.
+
+### TFSSYNC1023
+
+`LinkAliasCollision` — one `links` block declares both an alias and the reference name that alias
+maps to (for example `related` and `System.LinkTypes.Related`).
+
+**Resolve:** keep one spelling per `links` block; both entries resolve to the same relation type.
 
 ## Warnings
 

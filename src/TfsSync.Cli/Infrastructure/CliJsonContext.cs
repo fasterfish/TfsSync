@@ -40,6 +40,20 @@ internal sealed class ApplyDryRunItemJson
     public string? Title { get; init; }
 
     public int? Id { get; init; }
+
+    public ApplyDryRunLinkJson[] Links { get; init; } = [];
+}
+
+/// <summary>
+/// One arbitrary work item link inside <see cref="ApplyDryRunItemJson"/>.
+/// </summary>
+internal sealed class ApplyDryRunLinkJson
+{
+    public string Rel { get; init; } = string.Empty;
+
+    public string? TargetKey { get; init; }
+
+    public int? TargetId { get; init; }
 }
 
 /// <summary>

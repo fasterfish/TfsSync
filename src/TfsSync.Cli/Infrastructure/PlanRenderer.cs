@@ -1,3 +1,4 @@
+using System.Text;
 using TfsSync.Core.Application.Sync;
 
 namespace TfsSync.Cli.Infrastructure;
@@ -27,20 +28,34 @@ internal static class PlanRenderer
                 : "[yellow]UPDATE[/]";
 
             string title = item.Title ?? $"#{item.Id}";
-            string label = $"{operation} [bold]{Markup.Escape(item.Key)}[/] {Markup.Escape(title)}";
+            StringBuilder label = new StringBuilder()
+                .Append(operation)
+                .Append(" [bold]")
+                .Append(Markup.Escape(item.Key))
+                .Append("[/] ")
+                .Append(Markup.Escape(title));
 
             if (item.ParentKey is { } parentKey)
             {
-                label += $" [grey]LINK -> {Markup.Escape(parentKey)}[/]";
+                label.Append(" [grey]LINK -> ").Append(Markup.Escape(parentKey)).Append("[/]");
             }
             else if (item.ParentId is { } parentId)
             {
-                label += $" [grey]LINK -> #{parentId}[/]";
+                label.Append(" [grey]LINK -> #").Append(parentId).Append("[/]");
+            }
+
+            foreach (WorkItemLink link in item.Links)
+            {
+                label.Append(" [grey]LINK ")
+                    .Append(Markup.Escape(ShortRelationType(link.RelationType)))
+                    .Append(" -> ")
+                    .Append(FormatTarget(link))
+                    .Append("[/]");
             }
 
             TreeNode node = item.ParentKey is not null && nodes.TryGetValue(item.ParentKey, out TreeNode? parent)
-                ? parent.AddNode(label)
-                : tree.AddNode(label);
+                ? parent.AddNode(label.ToString())
+                : tree.AddNode(label.ToString());
 
             nodes[item.Key] = node;
         }
@@ -48,6 +63,30 @@ internal static class PlanRenderer
         console.Write(tree);
         console.MarkupLine(
             $"[grey]{plan.CreateCount} create(s), {plan.UpdateCount} update(s), "
-            + $"{plan.LinkCount} parent link(s).[/]");
+            + $"{plan.LinkCount} link(s).[/]");
+    }
+
+    private static string FormatTarget(WorkItemLink link)
+    {
+        if (link.TargetKey is { } targetKey)
+        {
+            return Markup.Escape(targetKey);
+        }
+
+        return link.TargetId is { } targetId ? $"#{targetId}" : "?";
+    }
+
+    private static string ShortRelationType(string relationType)
+    {
+        const string SystemPrefix = "System.LinkTypes.";
+        const string CommonPrefix = "Microsoft.VSTS.Common.";
+        if (relationType.StartsWith(SystemPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return relationType[SystemPrefix.Length..];
+        }
+
+        return relationType.StartsWith(CommonPrefix, StringComparison.OrdinalIgnoreCase)
+            ? relationType[CommonPrefix.Length..]
+            : relationType;
     }
 }
