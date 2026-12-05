@@ -59,6 +59,24 @@ public static class ValidationCodes
     /// <summary>A fields block declares a reserved top-level field such as <c>System.Title</c>.</summary>
     public const string ReservedField = "TFSSYNC1017";
 
+    /// <summary>A <c>links</c> block or <c>linkAliases</c> map uses the reserved <c>parent</c> link type.</summary>
+    public const string ReservedLinkType = "TFSSYNC1018";
+
+    /// <summary>A <c>links</c> target declares a numeric work item identifier that is not positive.</summary>
+    public const string InvalidLinkTargetId = "TFSSYNC1019";
+
+    /// <summary>A <c>links</c> target references a manifest item key that is not declared in <c>items</c>.</summary>
+    public const string UnknownLinkTarget = "TFSSYNC1020";
+
+    /// <summary>A work item links to itself by key or external identifier.</summary>
+    public const string SelfLink = "TFSSYNC1021";
+
+    /// <summary>A link type key is not a built-in alias, a declared alias, or a reference name containing <c>.</c>.</summary>
+    public const string UnknownLinkType = "TFSSYNC1022";
+
+    /// <summary>A <c>links</c> block declares both an alias and its target reference name.</summary>
+    public const string LinkAliasCollision = "TFSSYNC1023";
+
     /// <summary>The manifest declares an unsupported schema version.</summary>
     public const string UnsupportedVersion = "TFSSYNC2000";
 

@@ -35,6 +35,11 @@ public sealed record ManifestDocument
     public IReadOnlyDictionary<string, string> FieldAliases { get; init; } = FrozenDictionary<string, string>.Empty;
 
     /// <summary>
+    /// Gets the manifest-wide link aliases that override preset aliases, mapping an alias to a TFS relation reference name.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> LinkAliases { get; init; } = FrozenDictionary<string, string>.Empty;
+
+    /// <summary>
     /// Gets the flat list of work items declared by the manifest.
     /// </summary>
     public IReadOnlyList<WorkItemNode> Items { get; init; } = [];

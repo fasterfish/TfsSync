@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace TfsSync.Core.Application;
 
 /// <summary>
@@ -60,6 +62,16 @@ public static class ManifestValidator
         }
 
         FieldAliasSupport.ReportReservedAliases("manifest", manifest.FieldAliases, issues);
+        LinkAliasSupport.ReportReservedAliases("manifest", manifest.LinkAliases, issues);
+
+        Dictionary<string, string> declaredKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (WorkItemNode node in manifest.Items)
+        {
+            if (!string.IsNullOrWhiteSpace(node.Key))
+            {
+                declaredKeys.TryAdd(node.Key, node.Key);
+            }
+        }
 
         HashSet<string> keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         List<ResolvedWorkItem> resolved = new List<ResolvedWorkItem>(manifest.Items.Count);
@@ -70,6 +82,7 @@ public static class ManifestValidator
                 manifest.Items[index],
                 $"items[{index}]",
                 presets,
+                declaredKeys,
                 keys,
                 issues);
             if (item is not null)
@@ -89,6 +102,7 @@ public static class ManifestValidator
         WorkItemNode node,
         string path,
         PresetResolver presets,
+        IReadOnlyDictionary<string, string> declaredKeys,
         HashSet<string> keys,
         List<ValidationIssue> issues)
     {
@@ -204,6 +218,13 @@ public static class ManifestValidator
         FieldAliasSupport.ReportCollisions(path, node.Fields, aliases, issues);
         FieldAliasSupport.ReportReservedFields($"{path}.fields", node.Fields, issues);
 
+        FrozenDictionary<string, string> linkAliases = LinkAliasSupport.MergeWithBuiltIns(
+        [
+            preset?.LinkAliases ?? EmptyAliases,
+            manifest.LinkAliases,
+        ]);
+        List<WorkItemLink> links = ValidateLinks(node, path, linkAliases, declaredKeys, issues);
+
         IReadOnlyDictionary<string, string> presetFields = preset?.Fields ?? EmptyFields;
         FrozenDictionary<string, string> fields = ValueMerger.MergeFields(
         [
@@ -229,9 +250,140 @@ public static class ManifestValidator
             Project = manifest.Defaults.Project,
             Id = node.Id,
             Spec = spec,
+            Links = links,
             ParentKey = Normalize(node.ParentKey),
             ParentId = node.ParentId,
         };
+    }
+
+    private static List<WorkItemLink> ValidateLinks(
+        WorkItemNode node,
+        string path,
+        IReadOnlyDictionary<string, string> aliases,
+        IReadOnlyDictionary<string, string> declaredKeys,
+        List<ValidationIssue> issues)
+    {
+        List<WorkItemLink> resolved = [];
+        if (node.Links.Count == 0)
+        {
+            return resolved;
+        }
+
+        LinkAliasSupport.ReportCollisions(path, node.Links.Keys, aliases, issues);
+
+        HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (KeyValuePair<string, IReadOnlyList<WorkItemLinkTarget>> pair in
+            node.Links.OrderBy(static link => link.Key, StringComparer.Ordinal))
+        {
+            string declaredType = pair.Key.Trim();
+            string location = $"{path}.links.{declaredType}";
+
+            if (LinkAliasSupport.IsReserved(declaredType))
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.ReservedLinkType,
+                    Message = $"Work item '{node.Key}' declares the reserved link type '{declaredType}'; declare parent links with parent or parentId instead.",
+                    Location = location,
+                });
+                continue;
+            }
+
+            string? relationType = LinkAliasSupport.Resolve(declaredType, aliases);
+            if (relationType is null)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.UnknownLinkType,
+                    Message = $"Link type '{declaredType}' is not a built-in alias, a declared linkAliases entry, or a reference name containing '.'.",
+                    Location = location,
+                });
+                continue;
+            }
+
+            foreach (WorkItemLinkTarget target in pair.Value)
+            {
+                if (target.Id is { } targetId)
+                {
+                    if (targetId <= 0)
+                    {
+                        issues.Add(new ValidationIssue
+                        {
+                            Severity = ValidationSeverity.Error,
+                            Code = ValidationCodes.InvalidLinkTargetId,
+                            Message = $"Work item '{node.Key}' declares link target id '{targetId}'; link ids must be positive integers.",
+                            Location = location,
+                        });
+                        continue;
+                    }
+
+                    if (node.Id is { } selfId && selfId == targetId)
+                    {
+                        issues.Add(new ValidationIssue
+                        {
+                            Severity = ValidationSeverity.Error,
+                            Code = ValidationCodes.SelfLink,
+                            Message = $"Work item '{node.Key}' links to itself through id '{targetId}'.",
+                            Location = location,
+                        });
+                        continue;
+                    }
+
+                    if (seen.Add($"id:{relationType}:{targetId.ToString(CultureInfo.InvariantCulture)}"))
+                    {
+                        resolved.Add(new WorkItemLink { RelationType = relationType, TargetId = targetId });
+                    }
+
+                    continue;
+                }
+
+                string? targetKey = Normalize(target.Key);
+                if (targetKey is null)
+                {
+                    issues.Add(new ValidationIssue
+                    {
+                        Severity = ValidationSeverity.Error,
+                        Code = ValidationCodes.InvalidSchema,
+                        Message = $"Work item '{node.Key}' declares a link target without a work item key or positive id.",
+                        Location = location,
+                    });
+                    continue;
+                }
+
+                if (string.Equals(targetKey, node.Key, StringComparison.OrdinalIgnoreCase))
+                {
+                    issues.Add(new ValidationIssue
+                    {
+                        Severity = ValidationSeverity.Error,
+                        Code = ValidationCodes.SelfLink,
+                        Message = $"Work item '{node.Key}' links to itself through key '{targetKey}'.",
+                        Location = location,
+                    });
+                    continue;
+                }
+
+                if (!declaredKeys.TryGetValue(targetKey, out string? canonicalKey))
+                {
+                    issues.Add(new ValidationIssue
+                    {
+                        Severity = ValidationSeverity.Error,
+                        Code = ValidationCodes.UnknownLinkTarget,
+                        Message = $"Work item '{node.Key}' references unknown link target key '{targetKey}'.",
+                        Location = location,
+                    });
+                    continue;
+                }
+
+                if (seen.Add($"key:{relationType}:{canonicalKey}"))
+                {
+                    resolved.Add(new WorkItemLink { RelationType = relationType, TargetKey = canonicalKey });
+                }
+            }
+        }
+
+        return resolved;
     }
 
     private static void ValidateParents(ManifestDocument manifest, List<ValidationIssue> issues)
