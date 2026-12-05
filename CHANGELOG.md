@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `dotnet tool` packaging: `dotnet tool install -g TfsSync` installs the `tfssync` command.
 
-## [0.6.0] - 2026-12-05
+## [0.7.0] - 2026-12-05
 
 ### Added
 
