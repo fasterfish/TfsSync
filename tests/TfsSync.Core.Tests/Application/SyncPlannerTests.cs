@@ -119,7 +119,7 @@ public sealed class SyncPlannerTests
             new PresetDocument
             {
                 Name = "base",
-                WorkItemType = "Task",
+                Type = "Task",
                 FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["priority"] = "Microsoft.VSTS.Common.Priority",

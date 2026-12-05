@@ -17,7 +17,7 @@ public sealed class PresetLoaderTests
             extends:
               - base
               - shared
-            workItemType: Task
+            type: Task
             htmlProfile: inline-styled
             fields:
               Microsoft.VSTS.Common.Priority: 2
@@ -31,7 +31,7 @@ public sealed class PresetLoaderTests
         PresetDocument preset = result.Value;
         preset.Name.ShouldBe("backend-task");
         preset.Extends.ShouldBe(["base", "shared"], ignoreOrder: false);
-        preset.WorkItemType.ShouldBe("Task");
+        preset.Type.ShouldBe("Task");
         preset.HtmlProfile.ShouldBe("inline-styled");
         preset.Fields["Microsoft.VSTS.Common.Priority"].ShouldBe("2");
         preset.Fields["Custom.Flag"].ShouldBe("true");
@@ -124,7 +124,7 @@ public sealed class PresetLoaderTests
     public void Parse_MissingName_ReportsSchemaError()
     {
         const string yaml = """
-            workItemType: Task
+            type: Task
             """;
 
         Result<PresetDocument> result = Loader.Parse(yaml);
@@ -191,7 +191,7 @@ public sealed class PresetLoaderTests
     public void LoadDirectories_LoadsYamlAndYmlFilesOnly()
     {
         using TemporaryDirectory directory = new TemporaryDirectory();
-        directory.WriteFile("base.yaml", "name: base\nworkItemType: Feature\n");
+        directory.WriteFile("base.yaml", "name: base\ntype: Feature\n");
         directory.WriteFile("task.yml", "name: task\nextends: base\n");
         directory.WriteFile("notes.txt", "name: ignored\n");
 
@@ -201,7 +201,7 @@ public sealed class PresetLoaderTests
         result.Value.Count.ShouldBe(2);
         result.Value.TryGet("base", out PresetDocument? basePreset).ShouldBeTrue();
         basePreset.ShouldNotBeNull();
-        basePreset.WorkItemType.ShouldBe("Feature");
+        basePreset.Type.ShouldBe("Feature");
     }
 
     [Fact]

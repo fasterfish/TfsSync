@@ -139,7 +139,7 @@ public sealed class PresetResolver
         {
             Name = declaration.Name,
             Extends = [],
-            WorkItemType = declaration.WorkItemType ?? parent?.WorkItemType,
+            Type = declaration.Type ?? parent?.Type,
             HtmlProfile = declaration.HtmlProfile ?? parent?.HtmlProfile,
             FieldAliases = aliases,
             Fields = ValueMerger.MergeFields(

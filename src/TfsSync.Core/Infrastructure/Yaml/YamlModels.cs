@@ -10,8 +10,8 @@ internal sealed class PresetYaml
     [YamlMember(Alias = "extends")]
     public object? Extends { get; set; }
 
-    [YamlMember(Alias = "workItemType")]
-    public string? WorkItemType { get; set; }
+    [YamlMember(Alias = "type")]
+    public string? Type { get; set; }
 
     [YamlMember(Alias = "htmlProfile")]
     public string? HtmlProfile { get; set; }

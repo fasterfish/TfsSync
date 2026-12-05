@@ -110,7 +110,7 @@ public sealed class PresetLoader
         {
             Name = name!,
             Extends = extends,
-            WorkItemType = YamlDocumentSupport.NormalizeOptionalText(model.WorkItemType),
+            Type = YamlDocumentSupport.NormalizeOptionalText(model.Type),
             HtmlProfile = YamlDocumentSupport.NormalizeOptionalText(model.HtmlProfile),
             Fields = fields,
             FieldAliases = fieldAliases,

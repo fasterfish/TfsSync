@@ -288,7 +288,7 @@ public sealed class ManifestValidatorTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument { Name = "base", WorkItemType = "Task", HtmlProfile = "inline-styled" },
+            new PresetDocument { Name = "base", Type = "Task", HtmlProfile = "inline-styled" },
         ]);
         ManifestDocument manifest = new()
         {
@@ -311,7 +311,7 @@ public sealed class ManifestValidatorTests
             new PresetDocument
             {
                 Name = "base",
-                WorkItemType = "Task",
+                Type = "Task",
                 FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["area"] = "System.AreaPath",
@@ -357,7 +357,7 @@ public sealed class ManifestValidatorTests
             new PresetDocument
             {
                 Name = "base",
-                WorkItemType = "Task",
+                Type = "Task",
                 FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["priority"] = "Microsoft.VSTS.Common.Priority",
