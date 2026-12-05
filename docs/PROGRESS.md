@@ -2,7 +2,7 @@
 
 - **Current Phase**: Phase 6 complete; manifest schema normalized and examples reorganized into 4 runnable approaches; Phase 7 (live E2E) next.
 - **Approved ADRs**: ADR-0001 Cascading YAML Presets; ADR-0002 Markdown-to-TFS-HTML; ADR-0003 Dual-Compatible REST Client; ADR-0004 Cross-OS Packaging & Releases — all Accepted (Autonomous - Pending Review).
-- **Last Verified Command**: `dotnet format TfsSync.slnx --verify-no-changes` (clean); `dotnet build TfsSync.slnx -c Release` (0 warnings, 0 errors); `dotnet test --solution TfsSync.slnx -c Release --filter "Category!=Integration"` (392 passed).
+- **Last Verified Command**: `dotnet format TfsSync.slnx --verify-no-changes` (clean); `dotnet build TfsSync.slnx -c Release` (0 warnings, 0 errors); `dotnet test --solution TfsSync.slnx -c Release --filter "Category!=Integration"` (397 passed).
 
 ## Completed
 - Phases 0–2: solution tooling, CPM, strict analyzers/editorconfig, immutable domain, loaders, preset resolver, validator with stable `TFSSYNC1xxx`/`2xxx` codes.
@@ -15,7 +15,7 @@
 - Normalized schema: `tfs:` (`url`/`auth`/`apiVersion`/`project`, never `pat`), root `writeBack:`, root `inlinePresets:`, and preset-shaped `defaults:`.
 - `examples/` reorganized into `01-presets-composition`, `02-defaults-all-in-one`, `03-presets-and-defaults`, `04-inline-presets-all-in-one`.
 - Multi-document preset files (`---`); manifests stay single-document. Help/usage, `README.md`, and `docs/validation-codes.md` kept current.
-- Post-normalization audit: CI validates every `examples/*/manifest.yaml`; forward links keep `Created` and created ids are written back even when deferred linking fails; null or duplicate `links:` keys are handled (duplicates report `TFSSYNC1000`).
+- Post-normalization audit: CI smoke-runs `--help`/`--version` and validates every `examples/*/manifest.yaml`; forward links keep `Created` and created ids are written back even when deferred linking fails; empty/null/duplicate `links:` keys are handled (duplicates report `TFSSYNC1000`); help examples point at `examples/01-presets-composition/manifest.yaml`.
 
 ## Decisions & Notes
 - Merge precedence: no item `presets` → `defaults.presets` → `defaults` → `item`; item `presets` → `defaults` → `item.presets` → `item`.

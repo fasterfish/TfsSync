@@ -111,6 +111,38 @@ public sealed class WorkItemLinksYamlTests
     }
 
     [Fact]
+    public void Parse_LinksEmptyPlainScalar_SucceedsWithNoLinks()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - key: root
+                links:
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Items.ShouldHaveSingleItem().Links.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Parse_LinksTilde_SucceedsWithNoLinks()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - key: root
+                links: ~
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Items.ShouldHaveSingleItem().Links.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void Parse_LinksDuplicateKeysCaseInsensitive_ReportsParseError()
     {
         const string yaml = """

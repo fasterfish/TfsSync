@@ -95,6 +95,7 @@ jobs:
           fi
 
           "./out/${{ matrix.rid }}/${{ matrix.executable }}" --help
+          "./out/${{ matrix.rid }}/${{ matrix.executable }}" --version
 
           # Validate every bundled example; fail when none are found.
           shopt -s nullglob
