@@ -37,20 +37,11 @@ public sealed class WorkItemPatchOperationTests
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    public void FieldPath_WithBlankFieldName_ThrowsArgumentException(string fieldName)
-    {
-        Should.Throw<ArgumentException>(() => WorkItemPatchOperation.FieldPath(fieldName));
-    }
+    public void FieldPath_WithBlankFieldName_ThrowsArgumentException(string fieldName) => Should.Throw<ArgumentException>(() => WorkItemPatchOperation.FieldPath(fieldName));
 
     [Fact]
-    public void AddField_WithNullValue_ThrowsArgumentNullException()
-    {
-        Should.Throw<ArgumentNullException>(() => WorkItemPatchOperation.AddField("System.Title", null!));
-    }
+    public void AddField_WithNullValue_ThrowsArgumentNullException() => Should.Throw<ArgumentNullException>(() => WorkItemPatchOperation.AddField("System.Title", null!));
 
     [Fact]
-    public void AddField_WithBlankFieldName_ThrowsArgumentException()
-    {
-        Should.Throw<ArgumentException>(() => WorkItemPatchOperation.AddField(" ", "value"));
-    }
+    public void AddField_WithBlankFieldName_ThrowsArgumentException() => Should.Throw<ArgumentException>(() => WorkItemPatchOperation.AddField(" ", "value"));
 }

@@ -41,14 +41,8 @@ public sealed class HtmlStyleProfileParserTests
     }
 
     [Fact]
-    public void ParseOrDefault_UnknownName_ReturnsDefault()
-    {
-        HtmlStyleProfileParser.ParseOrDefault("fancy").ShouldBe(HtmlStyleProfile.Default);
-    }
+    public void ParseOrDefault_UnknownName_ReturnsDefault() => HtmlStyleProfileParser.ParseOrDefault("fancy").ShouldBe(HtmlStyleProfile.Default);
 
     [Fact]
-    public void ParseOrDefault_KnownName_ReturnsProfile()
-    {
-        HtmlStyleProfileParser.ParseOrDefault("plain").ShouldBe(HtmlStyleProfile.Plain);
-    }
+    public void ParseOrDefault_KnownName_ReturnsProfile() => HtmlStyleProfileParser.ParseOrDefault("plain").ShouldBe(HtmlStyleProfile.Plain);
 }

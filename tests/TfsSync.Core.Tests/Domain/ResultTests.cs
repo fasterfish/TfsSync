@@ -23,10 +23,7 @@ public sealed class ResultTests
     }
 
     [Fact]
-    public void Ok_WithNullValue_ThrowsArgumentNullException()
-    {
-        Should.Throw<ArgumentNullException>(() => Result.Ok<string>(null!));
-    }
+    public void Ok_WithNullValue_ThrowsArgumentNullException() => Should.Throw<ArgumentNullException>(() => Result.Ok<string>(null!));
 
     [Fact]
     public void Fail_WithIssues_ReturnsFailureAndPreservesIssues()
@@ -39,10 +36,7 @@ public sealed class ResultTests
     }
 
     [Fact]
-    public void Fail_WithoutIssues_ThrowsArgumentException()
-    {
-        Should.Throw<ArgumentException>(() => Result.Fail<string>([]));
-    }
+    public void Fail_WithoutIssues_ThrowsArgumentException() => Should.Throw<ArgumentException>(() => Result.Fail<string>([]));
 
     [Fact]
     public void Value_OnFailedResult_ThrowsInvalidOperationException()

@@ -63,20 +63,14 @@ internal static class YamlDocumentSupport
     /// </summary>
     /// <param name="value">The raw value.</param>
     /// <returns>The trimmed value, or <see langword="null"/> when it is blank.</returns>
-    public static string? NormalizeOptionalText(string? value)
-    {
-        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-    }
+    public static string? NormalizeOptionalText(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     /// <summary>
     /// Keeps description text verbatim (including indentation) but maps blank input to <see langword="null"/>.
     /// </summary>
     /// <param name="value">The raw description.</param>
     /// <returns>The original text, or <see langword="null"/> when it is blank.</returns>
-    public static string? NormalizeDescription(string? value)
-    {
-        return string.IsNullOrWhiteSpace(value) ? null : value;
-    }
+    public static string? NormalizeDescription(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
     /// <summary>
     /// Combines a source path with a document-relative location for validation messages.
@@ -84,10 +78,7 @@ internal static class YamlDocumentSupport
     /// <param name="sourcePath">The source path, or <see langword="null"/>.</param>
     /// <param name="path">The document-relative location.</param>
     /// <returns>The combined location.</returns>
-    public static string CombineLocation(string? sourcePath, string path)
-    {
-        return sourcePath is null ? path : $"{sourcePath}:{path}";
-    }
+    public static string CombineLocation(string? sourcePath, string path) => sourcePath is null ? path : $"{sourcePath}:{path}";
 
     /// <summary>
     /// Converts a YAML scalar to its invariant string form.
@@ -338,10 +329,7 @@ internal static class YamlDocumentSupport
     /// <param name="sourcePath">The source path, or <see langword="null"/>.</param>
     /// <param name="line">The one-based line number.</param>
     /// <returns>The formatted location.</returns>
-    public static string FormatLocation(string? sourcePath, long line)
-    {
-        return string.IsNullOrEmpty(sourcePath) ? $"line {line}" : $"{sourcePath}:{line}";
-    }
+    public static string FormatLocation(string? sourcePath, long line) => string.IsNullOrEmpty(sourcePath) ? $"line {line}" : $"{sourcePath}:{line}";
 
     private static bool TryAddExtends(
         string name,

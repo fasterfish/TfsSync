@@ -94,10 +94,7 @@ public sealed class WorkItemPatchBuilderTests
     }
 
     [Fact]
-    public void BuildCreate_WithNullSpec_ThrowsArgumentNullException()
-    {
-        Should.Throw<ArgumentNullException>(() => WorkItemPatchBuilder.BuildCreate(null!, null));
-    }
+    public void BuildCreate_WithNullSpec_ThrowsArgumentNullException() => Should.Throw<ArgumentNullException>(() => WorkItemPatchBuilder.BuildCreate(null!, null));
 
     [Fact]
     public void BuildParentLink_BuildsHierarchyReverseRelation()
@@ -133,14 +130,8 @@ public sealed class WorkItemPatchBuilderTests
     }
 
     [Fact]
-    public void BuildParentLink_WithNullBaseUrl_ThrowsArgumentNullException()
-    {
-        Should.Throw<ArgumentNullException>(() => WorkItemPatchBuilder.BuildParentLink(1, null!));
-    }
+    public void BuildParentLink_WithNullBaseUrl_ThrowsArgumentNullException() => Should.Throw<ArgumentNullException>(() => WorkItemPatchBuilder.BuildParentLink(1, null!));
 
     [Fact]
-    public void AddRelation_WithNullRelation_ThrowsArgumentNullException()
-    {
-        Should.Throw<ArgumentNullException>(() => WorkItemPatchOperation.AddRelation(null!));
-    }
+    public void AddRelation_WithNullRelation_ThrowsArgumentNullException() => Should.Throw<ArgumentNullException>(() => WorkItemPatchOperation.AddRelation(null!));
 }

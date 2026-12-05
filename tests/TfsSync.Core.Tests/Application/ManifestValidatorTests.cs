@@ -433,15 +433,9 @@ public sealed class ManifestValidatorTests
         report.Issues.ShouldContain(issue => issue.Code == ValidationCodes.ReservedFieldAlias);
     }
 
-    private static ValidationReport Validate(ManifestDocument manifest)
-    {
-        return ManifestValidator.Validate(manifest, new PresetResolver(new PresetCatalog([])));
-    }
+    private static ValidationReport Validate(ManifestDocument manifest) => ManifestValidator.Validate(manifest, new PresetResolver(new PresetCatalog([])));
 
-    private static ManifestDocument CreateManifest(params WorkItemNode[] items)
-    {
-        return CreateManifest(null, items);
-    }
+    private static ManifestDocument CreateManifest(params WorkItemNode[] items) => CreateManifest(null, items);
 
     private static ManifestDocument CreateManifest(
         string? sourcePath,

@@ -46,8 +46,5 @@ public sealed class TfsClientOptionsTests
     }
 
     [Fact]
-    public void BaseUrl_WithNullValue_ThrowsArgumentNullException()
-    {
-        Should.Throw<ArgumentNullException>(() => new TfsClientOptions { BaseUrl = null! });
-    }
+    public void BaseUrl_WithNullValue_ThrowsArgumentNullException() => Should.Throw<ArgumentNullException>(() => new TfsClientOptions { BaseUrl = null! });
 }
