@@ -4,8 +4,8 @@
 Open-source **.NET 10** CLI (`tfssync`) for declaring, validating, planning, and syncing work item hierarchies (Epic -> Feature -> User Story -> Task / Bug) to **self-hosted Azure DevOps Server / TFS**, while remaining 100% API-compatible with **Azure DevOps Services (Cloud)** for integration testing and broader open-source usability.
 
 ## 2. Core Functional Requirements
-- **Cascading YAML Presets**: Reusable base presets inherited via `extends` and overridden by team/task presets; cycle detection; deterministic merge rules (scalars override, field maps merge case-insensitively, tags merge/deduplicate or replace).
-- **Manifest Hierarchy**: Flat `items` list of work items with unique `key`, optional existing `id` (update vs create), `preset`, `type`, `title`, inline `descriptionMarkdown` or external `descriptionFile`, `fields`, `tags`, and an explicit parent reference: `parent` (the key of another item in the same manifest) or `parentId` (an existing TFS work item). Parent cycles, self-parenting, unknown keys, and conflicting `parent`/`parentId` declarations are rejected during validation; the planner topologically orders items parent-first.
+- **Cascading YAML Presets**: Reusable base presets referenced via `presets` and overridden by team/task presets; cycle detection; deterministic merge rules (scalars override, field maps merge case-insensitively, tags merge/deduplicate or replace).
+- **Manifest Hierarchy**: Flat `items` list of work items with unique `key`, optional existing `id` (update vs create), `presets`, `type`, `title`, inline `descriptionMarkdown` or external `descriptionFile`, `htmlProfile`, `fields`, `tags`, and an explicit parent reference: `parent` (the key of another item in the same manifest) or `parentId` (an existing TFS work item). Parent cycles, self-parenting, unknown keys, and conflicting `parent`/`parentId` declarations are rejected during validation; the planner topologically orders items parent-first.
 - **Markdown -> TFS HTML Pipeline**: `Markdig` (`UseAdvancedExtensions()`) + deterministic post-processing profiles (`plain`, `default`, `inline-styled`). Always strips `<style>` and `<script>` tags; optional safe inline styles for tables, code blocks, and blockquotes so formatting survives TFS Web UI without admin CSS privileges.
 - **TFS / Azure DevOps REST Client**:
   - Direct `HttpClient` + `System.Text.Json` source generation (`application/json-patch+json`).
@@ -17,15 +17,14 @@ Open-source **.NET 10** CLI (`tfssync`) for declaring, validating, planning, and
   - `inspect <id>` — fetch and render work item fields and parent/child relations.
   - `validate <manifest>` — offline preset resolution, schema/rule validation, error report (exit code `2` on validation failure).
   - `render-html <path> [--profile ...]` — preview sanitized TFS HTML for a `.md` file or manifest.
-  - `plan <manifest>` — render deterministic topological execution tree (`CREATE` / `UPDATE` / `LINK`) from the flat item list.
-  - `apply <manifest> [--dry-run]` — execute the plan parent-first, map created parent keys to their new IDs (`System.LinkTypes.Hierarchy-Reverse`), link to external `parentId` items directly, isolate branch failures, print summary table.
+  - `apply <manifest> [--dry-run]` — render a deterministic `CREATE` / `UPDATE` / `LINK` plan with `--dry-run`, or execute it parent-first: map created keys to new ids (`System.LinkTypes.Hierarchy-Reverse`), link to external `parentId` items directly, isolate branch failures, print summary table.
 
 ## 3. Architecture & Project Layout
 ```text
 TfsSync/
 ├── .github/workflows/
 │   ├── ci.yml                      # Matrix ubuntu-latest + windows-latest
-│   └── release.yml                 # Tag v*.*.* -> Win/Lin single-file archives + SHA256SUMS + GitHub Release
+│   └── release.yml                 # Tag v*.*.* -> Win/Linux/macOS single-file archives + SHA256SUMS + GitHub Release
 ├── src/
 │   ├── TfsSync.Core/               # Domain/, Application/, Infrastructure/
 │   └── TfsSync.Cli/                # Thin Spectre.Console.Cli layer + DI composition root
@@ -39,7 +38,7 @@ TfsSync/
 
 ## 4. Three-Tier Testing Strategy
 1. **Tier 1 — Unit & Architecture Tests (offline, always run)**: Mocked `HttpMessageHandler`, `NSubstitute`, `Shouldly`, `NetArchTest.Rules`. Covers happy paths, edge cases, NTLM/PAT wiring, and both Server (`/tfs/DefaultCollection/`) & Cloud (`dev.azure.com/org/`) URL shapes.
-2. **Tier 2 — CLI Contract Tests (offline, always run)**: Run `validate`, `render-html`, `plan`, `apply --dry-run` against `examples/manifest.yaml`.
+2. **Tier 2 — CLI Contract Tests (offline, always run)**: Run `validate`, `render-html`, `apply --dry-run` against every `examples/*/manifest.yaml`.
 3. **Tier 3 — Live E2E Integration Tests (opt-in, `[Trait("Category", "Integration")]`)**: Targets a free Azure DevOps Services cloud sandbox using `api-version=6.0` and a least-privilege PAT (`TFS_INTEGRATION_URL`, `TFS_INTEGRATION_PROJECT`, `TFS_INTEGRATION_PAT`). Creates a uniquely tagged parent+child hierarchy, verifies HTML & links via `GetWorkItemAsync`, updates an item, and **deletes created work items in `DisposeAsync()`**. Automatically skipped when env vars are unset.
 
 ## 5. ADR Evaluation Criteria (Mandatory Scoring Matrix, 1–5)
