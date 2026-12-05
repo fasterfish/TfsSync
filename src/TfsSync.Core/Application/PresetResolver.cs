@@ -102,12 +102,9 @@ public sealed class PresetResolver
         stack.Add(preset.Name);
         try
         {
-            foreach (string parentName in preset.Extends)
+            if (preset.Extends.Any(parentName => !CollectOrder(parentName, order, emitted, stack, issues)))
             {
-                if (!CollectOrder(parentName, order, emitted, stack, issues))
-                {
-                    return false;
-                }
+                return false;
             }
         }
         finally

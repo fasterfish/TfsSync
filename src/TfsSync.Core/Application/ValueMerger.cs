@@ -33,13 +33,7 @@ internal static class ValueMerger
         List<string> merged = [];
         foreach (IReadOnlyList<string> layer in layers)
         {
-            foreach (string tag in layer)
-            {
-                if (seen.Add(tag))
-                {
-                    merged.Add(tag);
-                }
-            }
+            merged.AddRange(layer.Where(seen.Add));
         }
 
         return merged;
