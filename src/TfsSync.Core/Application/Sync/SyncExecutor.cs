@@ -8,6 +8,8 @@ namespace TfsSync.Core.Application.Sync;
 /// </summary>
 public sealed class SyncExecutor
 {
+    private const string FieldPathPrefix = "/fields/";
+
     private readonly ITfsClient _client;
     private readonly Uri _baseUrl;
 
@@ -123,10 +125,7 @@ public sealed class SyncExecutor
         CancellationToken cancellationToken)
     {
         int id = item.Id!.Value;
-        List<WorkItemPatchOperation> operations = new List<WorkItemPatchOperation>(item.Operations.Count + 1);
-        operations.AddRange(item.Operations);
 
-        bool linked = false;
         int? parentId = null;
         if (item.ParentKey is { } parentKey)
         {
@@ -137,28 +136,84 @@ public sealed class SyncExecutor
             parentId = externalParentId;
         }
 
-        if (parentId is { } targetParentId)
-        {
-            TfsWorkItem existing = await _client
-                .GetWorkItemAsync(id, cancellationToken)
-                .ConfigureAwait(false);
-
-            if (!HasParent(existing, targetParentId))
-            {
-                operations.Add(WorkItemPatchBuilder.BuildParentLink(targetParentId, _baseUrl));
-                linked = true;
-            }
-        }
-
-        if (operations.Count == 0)
+        if (item.Operations.Count == 0 && parentId is null)
         {
             return new SyncRunResult(item.Key, SyncItemOutcome.Unchanged, item.Id, null);
         }
 
-        await _client.UpdateWorkItemAsync(id, operations, cancellationToken).ConfigureAwait(false);
+        TfsWorkItem existing = await _client
+            .GetWorkItemAsync(id, cancellationToken)
+            .ConfigureAwait(false);
+
+        List<WorkItemPatchOperation> operations = new List<WorkItemPatchOperation>(item.Operations.Count + 1);
+        foreach (WorkItemPatchOperation operation in item.Operations)
+        {
+            if (!IsRedundantFieldOperation(operation, existing.Fields))
+            {
+                operations.Add(operation);
+            }
+        }
+
+        bool linked = false;
+        if (parentId is { } targetParentId && !HasParent(existing, targetParentId))
+        {
+            operations.Add(WorkItemPatchBuilder.BuildParentLink(targetParentId, _baseUrl));
+            linked = true;
+        }
+
+        if (operations.Count == 0)
+        {
+            return new SyncRunResult(item.Key, SyncItemOutcome.Unchanged, id, null);
+        }
+
+        TfsWorkItem updated = await _client
+            .UpdateWorkItemAsync(id, operations, cancellationToken)
+            .ConfigureAwait(false);
+
+        // Fields such as identity objects or server-normalized HTML can still produce a no-op revision.
+        if (existing.Rev > 0 && updated.Rev == existing.Rev)
+        {
+            return new SyncRunResult(item.Key, SyncItemOutcome.Unchanged, id, null);
+        }
 
         return new(item.Key, SyncItemOutcome.Updated, id, linked ? "Parent link added." : null);
     }
+
+    private static bool IsRedundantFieldOperation(
+        WorkItemPatchOperation operation,
+        IReadOnlyDictionary<string, string> fields)
+    {
+        if (operation.Kind is not (PatchOperationKind.Add or PatchOperationKind.Replace)
+            || !operation.Path.StartsWith(FieldPathPrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string fieldName = operation.Path[FieldPathPrefix.Length..];
+        if (!fields.TryGetValue(fieldName, out string? currentValue)
+            || operation.Value is not string desiredValue)
+        {
+            return false;
+        }
+
+        if (string.Equals(fieldName, WorkItemFields.Tags, StringComparison.OrdinalIgnoreCase))
+        {
+            return ParseTags(currentValue).SetEquals(ParseTags(desiredValue));
+        }
+
+        if (decimal.TryParse(currentValue, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal currentNumber)
+            && decimal.TryParse(desiredValue, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal desiredNumber))
+        {
+            return currentNumber == desiredNumber;
+        }
+
+        return string.Equals(currentValue, desiredValue, StringComparison.Ordinal);
+    }
+
+    private static HashSet<string> ParseTags(string value) =>
+        new(
+            value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            StringComparer.OrdinalIgnoreCase);
 
     private static bool HasParent(TfsWorkItem workItem, int parentId)
     {

@@ -64,11 +64,13 @@ public sealed class SyncExecutorTests
     public async Task ExecuteAsync_UpdateWithChild_UpdatesParentThenCreatesLinkedChild()
     {
         ITfsClient client = Substitute.For<ITfsClient>();
+        client.GetWorkItemAsync(10, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem { Id = 10, Rev = 1 }));
         client.UpdateWorkItemAsync(
                 Arg.Any<int>(),
                 Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
                 Arg.Any<CancellationToken>())
-            .Returns(call => Task.FromResult(new TfsWorkItem { Id = call.ArgAt<int>(0) }));
+            .Returns(call => Task.FromResult(new TfsWorkItem { Id = call.ArgAt<int>(0), Rev = 2 }));
         client.CreateWorkItemAsync(
                 Arg.Any<string>(),
                 Arg.Any<string>(),
@@ -100,7 +102,6 @@ public sealed class SyncExecutorTests
             "Task",
             Arg.Is<IReadOnlyList<WorkItemPatchOperation>>(operations => ParentLinkId(operations) == 10),
             Arg.Any<CancellationToken>());
-        await client.DidNotReceive().GetWorkItemAsync(Arg.Any<int>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -140,7 +141,7 @@ public sealed class SyncExecutorTests
         Dictionary<int, IReadOnlyList<WorkItemPatchOperation>> updates = new Dictionary<int, IReadOnlyList<WorkItemPatchOperation>>();
 
         client.GetWorkItemAsync(6, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(new TfsWorkItem { Id = 6 }));
+            .Returns(Task.FromResult(new TfsWorkItem { Id = 6, Rev = 1 }));
         client.UpdateWorkItemAsync(
                 Arg.Any<int>(),
                 Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
@@ -148,7 +149,7 @@ public sealed class SyncExecutorTests
             .Returns(call =>
             {
                 updates[call.ArgAt<int>(0)] = (IReadOnlyList<WorkItemPatchOperation>)call[1];
-                return Task.FromResult(new TfsWorkItem { Id = call.ArgAt<int>(0) });
+                return Task.FromResult(new TfsWorkItem { Id = call.ArgAt<int>(0), Rev = 2 });
             });
 
         SyncPlan plan = CreatePlan(Item("child", id: 6, title: "Child", parentId: 42));
@@ -204,10 +205,13 @@ public sealed class SyncExecutorTests
         ITfsClient client = Substitute.For<ITfsClient>();
         Dictionary<int, IReadOnlyList<WorkItemPatchOperation>> updates = new Dictionary<int, IReadOnlyList<WorkItemPatchOperation>>();
 
+        client.GetWorkItemAsync(Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromResult(new TfsWorkItem { Id = call.ArgAt<int>(0), Rev = 1 }));
         client.GetWorkItemAsync(6, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new TfsWorkItem
             {
                 Id = 6,
+                Rev = 1,
                 Relations =
                 [
                     new TfsWorkItemRelation
@@ -224,7 +228,7 @@ public sealed class SyncExecutorTests
             .Returns(call =>
             {
                 updates[call.ArgAt<int>(0)] = (IReadOnlyList<WorkItemPatchOperation>)call[1];
-                return Task.FromResult(new TfsWorkItem { Id = call.ArgAt<int>(0) });
+                return Task.FromResult(new TfsWorkItem { Id = call.ArgAt<int>(0), Rev = 2 });
             });
 
         SyncPlan plan = CreatePlan(
@@ -245,8 +249,8 @@ public sealed class SyncExecutorTests
         ITfsClient client = Substitute.For<ITfsClient>();
         Dictionary<int, IReadOnlyList<WorkItemPatchOperation>> updates = new Dictionary<int, IReadOnlyList<WorkItemPatchOperation>>();
 
-        client.GetWorkItemAsync(6, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(new TfsWorkItem { Id = 6 }));
+        client.GetWorkItemAsync(Arg.Any<int>(), Arg.Any<CancellationToken>())
+            .Returns(call => Task.FromResult(new TfsWorkItem { Id = call.ArgAt<int>(0), Rev = 1 }));
         client.UpdateWorkItemAsync(
                 Arg.Any<int>(),
                 Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
@@ -254,7 +258,7 @@ public sealed class SyncExecutorTests
             .Returns(call =>
             {
                 updates[call.ArgAt<int>(0)] = (IReadOnlyList<WorkItemPatchOperation>)call[1];
-                return Task.FromResult(new TfsWorkItem { Id = call.ArgAt<int>(0) });
+                return Task.FromResult(new TfsWorkItem { Id = call.ArgAt<int>(0), Rev = 2 });
             });
 
         SyncPlan plan = CreatePlan(
@@ -329,6 +333,153 @@ public sealed class SyncExecutorTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_UpdateWithMatchingFields_ReturnsUnchangedWithoutPatch()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        client.GetWorkItemAsync(3, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem
+            {
+                Id = 3,
+                Rev = 1,
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [WorkItemFields.Title] = "Same",
+                },
+            }));
+
+        SyncPlan plan = CreatePlan(Item("root", id: 3, title: "Same"));
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
+
+        result.Items.ShouldHaveSingleItem().Outcome.ShouldBe(SyncItemOutcome.Unchanged);
+        await client.DidNotReceive().UpdateWorkItemAsync(
+            Arg.Any<int>(),
+            Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_UpdateWithReorderedTags_ReturnsUnchangedWithoutPatch()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        client.GetWorkItemAsync(3, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem
+            {
+                Id = 3,
+                Rev = 1,
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [WorkItemFields.Tags] = "B; A",
+                },
+            }));
+
+        SyncPlan plan = CreatePlan(Item("root", id: 3, tags: ["a", "b"]));
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
+
+        result.Items.ShouldHaveSingleItem().Outcome.ShouldBe(SyncItemOutcome.Unchanged);
+        await client.DidNotReceive().UpdateWorkItemAsync(
+            Arg.Any<int>(),
+            Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_UpdateWithEquivalentNumbers_ReturnsUnchangedWithoutPatch()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        client.GetWorkItemAsync(3, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem
+            {
+                Id = 3,
+                Rev = 1,
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Microsoft.VSTS.Common.Priority"] = "3.0",
+                },
+            }));
+
+        SyncPlan plan = CreatePlan(Item("root", id: 3, fields: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Microsoft.VSTS.Common.Priority"] = "3",
+        }));
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
+
+        result.Items.ShouldHaveSingleItem().Outcome.ShouldBe(SyncItemOutcome.Unchanged);
+        await client.DidNotReceive().UpdateWorkItemAsync(
+            Arg.Any<int>(),
+            Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_UpdateWithPartialFieldChange_SendsOnlyChangedFields()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        List<IReadOnlyList<WorkItemPatchOperation>> updates = [];
+
+        client.GetWorkItemAsync(3, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem
+            {
+                Id = 3,
+                Rev = 1,
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [WorkItemFields.Title] = "Old",
+                    [WorkItemFields.Tags] = "A; B",
+                },
+            }));
+        client.UpdateWorkItemAsync(
+                Arg.Any<int>(),
+                Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                updates.Add((IReadOnlyList<WorkItemPatchOperation>)call[1]);
+                return Task.FromResult(new TfsWorkItem { Id = 3, Rev = 2 });
+            });
+
+        SyncPlan plan = CreatePlan(Item("root", id: 3, title: "New", tags: ["a", "b"]));
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
+
+        result.Items.ShouldHaveSingleItem().Outcome.ShouldBe(SyncItemOutcome.Updated);
+        updates.ShouldHaveSingleItem().ShouldHaveSingleItem().Path.ShouldBe("/fields/System.Title");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_UpdateWhenServerRevisionDoesNotChange_ReturnsUnchanged()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        client.GetWorkItemAsync(3, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem
+            {
+                Id = 3,
+                Rev = 5,
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [WorkItemFields.Title] = "Old",
+                },
+            }));
+        client.UpdateWorkItemAsync(
+                Arg.Any<int>(),
+                Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem { Id = 3, Rev = 5 }));
+
+        SyncPlan plan = CreatePlan(Item("root", id: 3, title: "New"));
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
+
+        result.Items.ShouldHaveSingleItem().Outcome.ShouldBe(SyncItemOutcome.Unchanged);
+        await client.Received(1).UpdateWorkItemAsync(
+            3,
+            Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task ExecuteAsync_WhenCancelled_PropagatesCancellation()
     {
         ITfsClient client = Substitute.For<ITfsClient>();
@@ -380,7 +531,9 @@ public sealed class SyncExecutorTests
         string? type = "Task",
         string? title = null,
         string? parentKey = null,
-        int? parentId = null) =>
+        int? parentId = null,
+        IReadOnlyList<string>? tags = null,
+        IReadOnlyDictionary<string, string>? fields = null) =>
         new()
         {
             Key = key,
@@ -390,6 +543,8 @@ public sealed class SyncExecutorTests
             {
                 WorkItemType = type,
                 Title = title,
+                Tags = tags ?? [],
+                Fields = fields ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
             },
             ParentKey = parentKey,
             ParentId = parentId,
