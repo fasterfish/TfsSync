@@ -22,7 +22,7 @@ public sealed record PresetDocument
     /// <summary>
     /// Gets the Azure DevOps work item type contributed by the preset.
     /// </summary>
-    public string? WorkItemType { get; init; }
+    public string? Type { get; init; }
 
     /// <summary>
     /// Gets the HTML rendering profile contributed by the preset.

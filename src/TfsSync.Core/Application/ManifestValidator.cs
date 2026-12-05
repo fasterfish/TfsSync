@@ -144,7 +144,7 @@ public static class ManifestValidator
             });
         }
 
-        string? workItemType = node.WorkItemType ?? preset?.WorkItemType;
+        string? workItemType = node.WorkItemType ?? preset?.Type;
         if (node.Id is null && string.IsNullOrWhiteSpace(workItemType))
         {
             issues.Add(new ValidationIssue
