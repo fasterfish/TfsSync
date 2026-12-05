@@ -1,3 +1,4 @@
+# Backend task preset composing `base` and `aliases`.
 name: backend-task
 presets: [base, aliases]
 type: Task

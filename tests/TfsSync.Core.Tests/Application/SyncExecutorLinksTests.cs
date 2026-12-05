@@ -171,7 +171,7 @@ public sealed class SyncExecutorLinksTests
         Relations(update.Operations).ShouldBe([new RelationCall(Related, 101)]);
         result.Items.Select(static item => item.Outcome).ShouldBe(
         [
-            SyncItemOutcome.Updated,
+            SyncItemOutcome.Created,
             SyncItemOutcome.Created,
         ]);
         result.Items[0].Message.ShouldBe("Task; 1 relation link added");

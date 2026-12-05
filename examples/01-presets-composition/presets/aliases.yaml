@@ -1,0 +1,9 @@
+# Shared field and link aliases.
+name: aliases
+fieldAliases:
+  area: System.AreaPath
+  iteration: System.IterationPath
+  priority: Microsoft.VSTS.Common.Priority
+  storyPoints: Microsoft.VSTS.Scheduling.StoryPoints
+linkAliases:
+  dependsOn: System.LinkTypes.Dependency-Reverse

@@ -33,9 +33,9 @@ internal static class TfsConnectionResolver
     /// <param name="auth">The <c>--auth</c> flag value.</param>
     /// <param name="apiVersion">The <c>--api-version</c> flag value.</param>
     /// <param name="readEnvironment">Reads an environment variable by name.</param>
-    /// <param name="defaultUrl">The <c>defaults.url</c> fallback from the manifest.</param>
-    /// <param name="defaultAuth">The <c>defaults.auth</c> fallback from the manifest.</param>
-    /// <param name="defaultApiVersion">The <c>defaults.apiVersion</c> fallback from the manifest.</param>
+    /// <param name="defaultUrl">The <c>tfs.url</c> fallback from the manifest.</param>
+    /// <param name="defaultAuth">The <c>tfs.auth</c> fallback from the manifest.</param>
+    /// <param name="defaultApiVersion">The <c>tfs.apiVersion</c> fallback from the manifest.</param>
     /// <returns>The resolved options, or the configuration error that prevents creating them.</returns>
     public static TfsConnectionResolution Resolve(
         string? url,
@@ -55,7 +55,7 @@ internal static class TfsConnectionResolver
         {
             return new TfsConnectionResolution(
                 null,
-                $"A TFS collection URL is required. Pass --url, set {UrlVariable}, or declare defaults.url.");
+                $"A TFS collection URL is required. Pass --url, set {UrlVariable}, or declare tfs.url.");
         }
 
         if (!Uri.TryCreate(resolvedUrl, UriKind.Absolute, out Uri? baseUri)
@@ -72,7 +72,7 @@ internal static class TfsConnectionResolver
                 null,
                 $"--url / {UrlVariable} must be the organization URL (https://dev.azure.com/{{org}}/) without the "
                 + $"project name, but '{resolvedUrl}' includes one. Pass the project via --project, "
-                + $"{ProjectVariable}, or defaults.project.");
+                + $"{ProjectVariable}, or tfs.project.");
         }
 
         string? authValue = FirstNonBlank(
@@ -122,7 +122,7 @@ internal static class TfsConnectionResolver
     /// </summary>
     /// <param name="url">The <c>--url</c> flag value.</param>
     /// <param name="readEnvironment">Reads an environment variable by name.</param>
-    /// <param name="defaultUrl">The <c>defaults.url</c> fallback from the manifest.</param>
+    /// <param name="defaultUrl">The <c>tfs.url</c> fallback from the manifest.</param>
     /// <returns><see langword="true"/> when a non-blank URL is configured anywhere.</returns>
     public static bool IsUrlConfigured(
         string? url,

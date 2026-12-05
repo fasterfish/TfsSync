@@ -1,3 +1,4 @@
+# Multi-document preset file (`---`): defines `aliases`, `base`, and `backend-task` in one file.
 name: aliases
 fieldAliases:
   area: System.AreaPath
@@ -14,3 +15,14 @@ fields:
   iteration: TfsSyncSandbox
 tags:
   - tfssync
+
+---
+name: backend-task
+presets: [base, aliases]
+type: Task
+fields:
+  priority: 2
+  storyPoints: 3
+tags:
+  - backend
+  - dotnet

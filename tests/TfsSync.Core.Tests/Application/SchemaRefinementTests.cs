@@ -15,7 +15,7 @@ public sealed class SchemaRefinementTests
         ManifestDocument manifest = CreateManifest(
             new WorkItemNode { Key = "root", Presets = ["base"], Title = "Root", HtmlProfile = "plain" }) with
         {
-            Defaults = new ManifestDefaults { Project = "P", HtmlProfile = "default" },
+            Defaults = new ManifestDefaults { HtmlProfile = "default" },
         };
 
         ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
@@ -77,7 +77,7 @@ public sealed class SchemaRefinementTests
         new()
         {
             Version = "1",
-            Defaults = new ManifestDefaults { Project = "TestProject" },
+            Tfs = new TfsSettings { Project = "TestProject" },
             Items = items,
         };
 }

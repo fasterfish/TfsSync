@@ -49,10 +49,11 @@ public static class ManifestIdPatcher
             return yaml;
         }
 
+        int itemsBlockEnd = FindItemsBlockEnd(texts, itemsIndex, itemsIndent);
         string newline = DetectNewLine(endings);
         List<(int Index, string Text)> insertions = [];
 
-        for (int index = 0; index < texts.Count; index++)
+        for (int index = itemsIndex + 1; index < itemsBlockEnd; index++)
         {
             if (!TryReadItemStart(texts[index], itemIndent, out int dashIndent, out string? key))
             {
@@ -346,6 +347,31 @@ public static class ManifestIdPatcher
         }
 
         return false;
+    }
+
+    private static int FindItemsBlockEnd(List<string> texts, int itemsIndex, int itemsIndent)
+    {
+        for (int index = itemsIndex + 1; index < texts.Count; index++)
+        {
+            string text = texts[index];
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                continue;
+            }
+
+            int indent = CountIndent(text);
+            if (indent < text.Length && text[indent] == '#')
+            {
+                continue;
+            }
+
+            if (indent <= itemsIndent)
+            {
+                return index;
+            }
+        }
+
+        return texts.Count;
     }
 
     private static int FindBlockEnd(List<string> texts, int start, int dashIndent)

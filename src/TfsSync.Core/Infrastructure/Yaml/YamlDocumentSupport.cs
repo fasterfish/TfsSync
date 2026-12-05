@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using YamlDotNet.Core;
 using YamlDotNet.Serialization;
@@ -308,6 +309,48 @@ internal static class YamlDocumentSupport
         TryBuildAliases(raw, location, issues, "Link alias", "link type", out aliases);
 
     /// <summary>
+    /// Builds the normalized preset body shared by preset files, inline presets, and manifest defaults.
+    /// </summary>
+    /// <param name="model">The raw preset-shaped YAML model.</param>
+    /// <param name="location">The parent location used as the prefix for issue locations, or <see langword="null"/>.</param>
+    /// <param name="issues">The issue list that receives schema errors.</param>
+    /// <param name="body">The normalized body when the method succeeds.</param>
+    /// <returns><see langword="true"/> when every preset-body value is valid; otherwise <see langword="false"/>.</returns>
+    public static bool TryBuildPresetBody(
+        IPresetBodyYaml model,
+        string? location,
+        List<ValidationIssue> issues,
+        [NotNullWhen(true)] out PresetBody? body)
+    {
+        int issuesBefore = issues.Count;
+
+        TryNormalizePresets(model.Presets, Child(location, "presets"), issues, out IReadOnlyList<string> presets);
+        TryNormalizeTags(model.Tags, Child(location, "tags"), issues, out IReadOnlyList<string> tags);
+        TryBuildFields(model.Fields, Child(location, "fields"), issues, out FrozenDictionary<string, string> fields);
+        TryBuildFieldAliases(model.FieldAliases, Child(location, "fieldAliases"), issues, out FrozenDictionary<string, string> fieldAliases);
+        TryBuildLinkAliases(model.LinkAliases, Child(location, "linkAliases"), issues, out FrozenDictionary<string, string> linkAliases);
+
+        if (issues.Count > issuesBefore)
+        {
+            body = null;
+            return false;
+        }
+
+        body = new PresetBody
+        {
+            Presets = presets,
+            Type = NormalizeOptionalText(model.Type),
+            HtmlProfile = NormalizeOptionalText(model.HtmlProfile),
+            Fields = fields,
+            FieldAliases = fieldAliases,
+            LinkAliases = linkAliases,
+            Tags = tags,
+        };
+
+        return true;
+    }
+
+    /// <summary>
     /// Builds the immutable link dictionary from raw YAML link values.
     /// </summary>
     /// <param name="raw">The raw <c>links</c> mapping, or <see langword="null"/>.</param>
@@ -360,6 +403,9 @@ internal static class YamlDocumentSupport
         links = result.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
         return true;
     }
+
+    private static string Child(string? location, string key) =>
+        string.IsNullOrEmpty(location) ? key : $"{location}.{key}";
 
     private static bool TryBuildAliases(
         Dictionary<string, object?>? raw,

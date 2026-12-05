@@ -132,36 +132,26 @@ public sealed class PresetLoader
                 YamlDocumentSupport.CombineLocation(documentSource, "name")));
         }
 
-        string presetsLocation = YamlDocumentSupport.CombineLocation(documentSource, "presets");
-        YamlDocumentSupport.TryNormalizePresets(model.Presets, presetsLocation, issues, out IReadOnlyList<string> presets);
+        if (!YamlDocumentSupport.TryBuildPresetBody(model, documentSource, issues, out PresetBody? body))
+        {
+            return null;
+        }
 
-        string tagsLocation = YamlDocumentSupport.CombineLocation(documentSource, "tags");
-        YamlDocumentSupport.TryNormalizeTags(model.Tags, tagsLocation, issues, out IReadOnlyList<string> tags);
-
-        string fieldsLocation = YamlDocumentSupport.CombineLocation(documentSource, "fields");
-        YamlDocumentSupport.TryBuildFields(model.Fields, fieldsLocation, issues, out FrozenDictionary<string, string> fields);
-
-        string aliasesLocation = YamlDocumentSupport.CombineLocation(documentSource, "fieldAliases");
-        YamlDocumentSupport.TryBuildFieldAliases(model.FieldAliases, aliasesLocation, issues, out FrozenDictionary<string, string> fieldAliases);
-
-        string linkAliasesLocation = YamlDocumentSupport.CombineLocation(documentSource, "linkAliases");
-        YamlDocumentSupport.TryBuildLinkAliases(model.LinkAliases, linkAliasesLocation, issues, out FrozenDictionary<string, string> linkAliases);
-
-        if (issues.Count > issuesBefore)
+        if (issues.Count > issuesBefore || name is null)
         {
             return null;
         }
 
         return new PresetDocument
         {
-            Name = name!,
-            Presets = presets,
-            Type = YamlDocumentSupport.NormalizeOptionalText(model.Type),
-            HtmlProfile = YamlDocumentSupport.NormalizeOptionalText(model.HtmlProfile),
-            Fields = fields,
-            FieldAliases = fieldAliases,
-            LinkAliases = linkAliases,
-            Tags = tags,
+            Name = name,
+            Presets = body.Presets,
+            Type = body.Type,
+            HtmlProfile = body.HtmlProfile,
+            Fields = body.Fields,
+            FieldAliases = body.FieldAliases,
+            LinkAliases = body.LinkAliases,
+            Tags = body.Tags,
         };
     }
 
@@ -177,6 +167,38 @@ public sealed class PresetLoader
     {
         ArgumentNullException.ThrowIfNull(directories);
 
+        return LoadCore(directories, []);
+    }
+
+    /// <summary>
+    /// Loads the external preset directories declared by <paramref name="manifest"/> and merges the
+    /// manifest's inline presets into the same catalog.
+    /// </summary>
+    /// <param name="manifest">The manifest whose preset paths and inline presets are loaded.</param>
+    /// <returns>
+    /// A successful result with the catalog, or a failed result describing missing directories,
+    /// parsing errors, and duplicate preset names across files and inline presets.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="manifest"/> is <see langword="null"/>.</exception>
+    public Result<PresetCatalog> LoadForManifest(ManifestDocument manifest)
+    {
+        ArgumentNullException.ThrowIfNull(manifest);
+
+        List<(PresetDocument Preset, string Source)> inline = new(manifest.InlinePresets.Count);
+        for (int index = 0; index < manifest.InlinePresets.Count; index++)
+        {
+            inline.Add((
+                manifest.InlinePresets[index],
+                YamlDocumentSupport.CombineLocation(manifest.SourcePath, $"inlinePresets[{index}]")));
+        }
+
+        return LoadCore(manifest.PresetPaths, inline);
+    }
+
+    private Result<PresetCatalog> LoadCore(
+        IEnumerable<string> directories,
+        IReadOnlyList<(PresetDocument Preset, string Source)> inlinePresets)
+    {
         List<ValidationIssue> issues = [];
         List<PresetDocument> presets = [];
         Dictionary<string, string> names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -202,7 +224,7 @@ public sealed class PresetLoader
                 continue;
             }
 
-            IReadOnlyList<string> files = FindPresetFiles(fullPath, issues);
+            IEnumerable<string> files = FindPresetFiles(fullPath, issues);
             foreach (string file in files)
             {
                 Result<IReadOnlyList<PresetDocument>> result = LoadFile(file);
@@ -214,19 +236,14 @@ public sealed class PresetLoader
 
                 foreach (PresetDocument preset in result.Value)
                 {
-                    if (names.TryAdd(preset.Name, file))
-                    {
-                        presets.Add(preset);
-                    }
-                    else
-                    {
-                        issues.Add(YamlDocumentSupport.CreateSchemaIssue(
-                            ValidationCodes.DuplicatePreset,
-                            $"Preset '{preset.Name}' is declared by both '{names[preset.Name]}' and '{file}'.",
-                            file));
-                    }
+                    MergePreset(preset, file, presets, names, issues);
                 }
             }
+        }
+
+        foreach ((PresetDocument preset, string source) in inlinePresets)
+        {
+            MergePreset(preset, source, presets, names, issues);
         }
 
         if (issues.Count > 0)
@@ -235,6 +252,25 @@ public sealed class PresetLoader
         }
 
         return Result.Ok(new PresetCatalog(presets));
+    }
+
+    private static void MergePreset(
+        PresetDocument preset,
+        string source,
+        List<PresetDocument> presets,
+        Dictionary<string, string> names,
+        List<ValidationIssue> issues)
+    {
+        if (names.TryAdd(preset.Name, source))
+        {
+            presets.Add(preset);
+            return;
+        }
+
+        issues.Add(YamlDocumentSupport.CreateSchemaIssue(
+            ValidationCodes.DuplicatePreset,
+            $"Preset '{preset.Name}' is declared by both '{names[preset.Name]}' and '{source}'.",
+            source));
     }
 
     private static List<string> FindPresetFiles(string directory, List<ValidationIssue> issues)

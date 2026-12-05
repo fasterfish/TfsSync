@@ -97,13 +97,13 @@ public sealed class ManifestLoader
         string? version = ReadVersion(model.Version, normalizedSource, issues);
 
         IReadOnlyList<string> presetPaths = BuildPresetPaths(model, normalizedSource, issues);
+        TfsSettings tfs = BuildTfsSettings(model.Tfs, normalizedSource, issues);
         ManifestDefaults defaults = BuildDefaults(model.Defaults, normalizedSource, issues);
-
-        string aliasesLocation = YamlDocumentSupport.CombineLocation(normalizedSource, "fieldAliases");
-        YamlDocumentSupport.TryBuildFieldAliases(model.FieldAliases, aliasesLocation, issues, out FrozenDictionary<string, string> fieldAliases);
-
-        string linkAliasesLocation = YamlDocumentSupport.CombineLocation(normalizedSource, "linkAliases");
-        YamlDocumentSupport.TryBuildLinkAliases(model.LinkAliases, linkAliasesLocation, issues, out FrozenDictionary<string, string> linkAliases);
+        bool writeBack = ReadWriteBack(model, normalizedSource, issues);
+        IReadOnlyList<PresetDocument> inlinePresets = BuildInlinePresets(
+            model.InlinePresets,
+            normalizedSource,
+            issues);
 
         List<WorkItemNode> items = new List<WorkItemNode>(model.Items?.Count ?? 0);
         if (model.Items is not null)
@@ -132,8 +132,9 @@ public sealed class ManifestLoader
             PresetPaths = presetPaths,
             SourcePath = normalizedSource,
             Defaults = defaults,
-            FieldAliases = fieldAliases,
-            LinkAliases = linkAliases,
+            Tfs = tfs,
+            WriteBack = writeBack,
+            InlinePresets = inlinePresets,
             Items = items,
         });
     }
@@ -152,6 +153,111 @@ public sealed class ManifestLoader
         return version.Trim();
     }
 
+    private static TfsSettings BuildTfsSettings(
+        TfsSettingsYaml? model,
+        string? sourcePath,
+        List<ValidationIssue> issues)
+    {
+        if (model is null)
+        {
+            return new TfsSettings();
+        }
+
+        string location = YamlDocumentSupport.CombineLocation(sourcePath, "tfs");
+        if (model.PatDeclared)
+        {
+            issues.Add(YamlDocumentSupport.CreateSchemaIssue(
+                ValidationCodes.InvalidSchema,
+                "Personal access tokens must not be stored in manifests; use the TFS_PAT environment variable.",
+                $"{location}.pat"));
+        }
+
+        return new TfsSettings
+        {
+            Url = YamlDocumentSupport.NormalizeOptionalText(model.Url),
+            Auth = YamlDocumentSupport.NormalizeOptionalText(model.Auth),
+            ApiVersion = YamlDocumentSupport.NormalizeOptionalText(model.ApiVersion),
+            Project = YamlDocumentSupport.NormalizeOptionalText(model.Project),
+        };
+    }
+
+    private static bool ReadWriteBack(
+        ManifestYaml model,
+        string? sourcePath,
+        List<ValidationIssue> issues)
+    {
+        if (!model.WriteBackDeclared)
+        {
+            return false;
+        }
+
+        if (TryConvertBoolean(model.WriteBack, out bool value))
+        {
+            return value;
+        }
+
+        issues.Add(YamlDocumentSupport.CreateSchemaIssue(
+            ValidationCodes.InvalidSchema,
+            "writeBack must be a boolean (true or false).",
+            YamlDocumentSupport.CombineLocation(sourcePath, "writeBack")));
+        return false;
+    }
+
+    private static List<PresetDocument> BuildInlinePresets(
+        List<PresetYaml>? models,
+        string? sourcePath,
+        List<ValidationIssue> issues)
+    {
+        List<PresetDocument> presets = new(models?.Count ?? 0);
+        if (models is null)
+        {
+            return presets;
+        }
+
+        for (int index = 0; index < models.Count; index++)
+        {
+            string location = YamlDocumentSupport.CombineLocation(sourcePath, $"inlinePresets[{index}]");
+            PresetYaml? model = models[index];
+            if (model is null)
+            {
+                issues.Add(YamlDocumentSupport.CreateSchemaIssue(
+                    ValidationCodes.InvalidSchema,
+                    "An inline preset must declare a non-empty name.",
+                    $"{location}.name"));
+                continue;
+            }
+
+            string? name = YamlDocumentSupport.NormalizeOptionalText(model.Name);
+            if (name is null)
+            {
+                issues.Add(YamlDocumentSupport.CreateSchemaIssue(
+                    ValidationCodes.InvalidSchema,
+                    "An inline preset must declare a non-empty name.",
+                    $"{location}.name"));
+                continue;
+            }
+
+            if (!YamlDocumentSupport.TryBuildPresetBody(model, location, issues, out PresetBody? body))
+            {
+                continue;
+            }
+
+            presets.Add(new PresetDocument
+            {
+                Name = name,
+                Presets = body.Presets,
+                Type = body.Type,
+                HtmlProfile = body.HtmlProfile,
+                Fields = body.Fields,
+                FieldAliases = body.FieldAliases,
+                LinkAliases = body.LinkAliases,
+                Tags = body.Tags,
+            });
+        }
+
+        return presets;
+    }
+
     private static ManifestDefaults BuildDefaults(
         ManifestDefaultsYaml? model,
         string? sourcePath,
@@ -163,40 +269,20 @@ public sealed class ManifestLoader
         }
 
         string defaultsLocation = YamlDocumentSupport.CombineLocation(sourcePath, "defaults");
-
-        if (model.PatDeclared)
+        if (!YamlDocumentSupport.TryBuildPresetBody(model, defaultsLocation, issues, out PresetBody? body))
         {
-            issues.Add(YamlDocumentSupport.CreateSchemaIssue(
-                ValidationCodes.InvalidSchema,
-                "Personal access tokens must not be stored in manifest defaults; use the TFS_PAT environment variable.",
-                $"{defaultsLocation}.pat"));
+            return new ManifestDefaults();
         }
-
-        bool writeBack = false;
-        if (model.WriteBackDeclared && !TryConvertBoolean(model.WriteBack, out writeBack))
-        {
-            issues.Add(YamlDocumentSupport.CreateSchemaIssue(
-                ValidationCodes.InvalidSchema,
-                "defaults.writeBack must be a boolean (true or false).",
-                $"{defaultsLocation}.writeBack"));
-        }
-
-        YamlDocumentSupport.TryNormalizePresets(
-            model.Presets,
-            $"{defaultsLocation}.presets",
-            issues,
-            out IReadOnlyList<string> presets);
 
         return new ManifestDefaults
         {
-            Project = YamlDocumentSupport.NormalizeOptionalText(model.Project),
-            Presets = presets,
-            Type = YamlDocumentSupport.NormalizeOptionalText(model.Type),
-            HtmlProfile = YamlDocumentSupport.NormalizeOptionalText(model.HtmlProfile),
-            Url = YamlDocumentSupport.NormalizeOptionalText(model.Url),
-            Auth = YamlDocumentSupport.NormalizeOptionalText(model.Auth),
-            ApiVersion = YamlDocumentSupport.NormalizeOptionalText(model.ApiVersion),
-            WriteBack = writeBack,
+            Presets = body.Presets,
+            Type = body.Type,
+            HtmlProfile = body.HtmlProfile,
+            Fields = body.Fields,
+            FieldAliases = body.FieldAliases,
+            LinkAliases = body.LinkAliases,
+            Tags = body.Tags,
         };
     }
 
