@@ -55,21 +55,26 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
 {
     private readonly ManifestService _manifests;
     private readonly IDescriptionCanonicalizer _canonicalizer;
+    private readonly StderrDiagnosticLogger _logger;
 
     /// <summary>
     /// Initializes the command.
     /// </summary>
     /// <param name="manifests">The manifest loader.</param>
     /// <param name="canonicalizer">The Markdown renderer.</param>
+    /// <param name="logger">The opt-in diagnostic logger.</param>
     public ApplyCommand(
         ManifestService manifests,
-        IDescriptionCanonicalizer canonicalizer)
+        IDescriptionCanonicalizer canonicalizer,
+        StderrDiagnosticLogger logger)
     {
         ArgumentNullException.ThrowIfNull(manifests);
         ArgumentNullException.ThrowIfNull(canonicalizer);
+        ArgumentNullException.ThrowIfNull(logger);
 
         _manifests = manifests;
         _canonicalizer = canonicalizer;
+        _logger = logger;
     }
 
     /// <inheritdoc />
@@ -81,6 +86,8 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
         ArgumentNullException.ThrowIfNull(settings);
 
         IAnsiConsole console = AnsiConsole.Console;
+        _logger.IsEnabled = settings.Verbose;
+        _logger.Log("cli", $"apply: loading manifest '{settings.Manifest}'");
 
         if (settings.WriteBack && settings.NoWriteBack)
         {
@@ -113,8 +120,11 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
             return ExitCodes.InvalidInput;
         }
 
+        _logger.Log("cli", $"apply: plan contains {plan.Items.Count} work item(s)");
+
         if (settings.DryRun)
         {
+            _logger.Log("cli", "apply: dry run, no TFS requests will be sent");
             return ExecuteDryRun(console, settings, validated, plan);
         }
 
@@ -128,8 +138,9 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
 
         try
         {
-            using TfsHttpClient client = new TfsHttpClient(connection.Options);
-            SyncExecutor executor = new SyncExecutor(client, connection.Options.BaseUrl);
+            _logger.Log("cli", $"apply: executing {plan.Items.Count} work item(s)");
+            using TfsHttpClient client = new TfsHttpClient(connection.Options, _logger);
+            SyncExecutor executor = new SyncExecutor(client, connection.Options.BaseUrl, _logger);
             SyncExecutionResult result = await executor
                 .ExecuteAsync(plan, cancellationToken)
                 .ConfigureAwait(false);
@@ -211,7 +222,7 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
         return ExitCodes.Success;
     }
 
-    private static int WriteBackCreatedIds(
+    private int WriteBackCreatedIds(
         IAnsiConsole console,
         ApplySettings settings,
         ValidatedManifest validated,
@@ -242,6 +253,7 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
             if (!string.Equals(yaml, patched, StringComparison.Ordinal))
             {
                 File.WriteAllText(path, patched);
+                _logger.Log("cli", $"apply: wrote back {createdIds.Count} created id(s) to '{path}'");
                 if (!quiet)
                 {
                     console.MarkupLine($"[green]Wrote back {createdIds.Count} created id(s) to {Markup.Escape(path)}.[/]");

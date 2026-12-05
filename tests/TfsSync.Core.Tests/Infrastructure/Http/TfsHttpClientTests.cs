@@ -247,6 +247,42 @@ public sealed class TfsHttpClientTests
         handler.Requests.ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task GetWorkItemAsync_WithLogger_WritesRequestLineWithoutCredentials()
+    {
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, WorkItemJson);
+        RecordingDiagnosticLogger logger = new();
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(pat: "secret-pat-value"), handler, logger);
+
+        await client.GetWorkItemAsync(42, TestContext.Current.CancellationToken);
+
+        logger.Entries.ShouldHaveSingleItem().Stage.ShouldBe("http");
+        string message = logger.Entries[0].Message;
+        message.ShouldStartWith("GET https://dev.azure.com/org/_apis/wit/workitems/42?");
+        message.ShouldContain("-> 200 OK (");
+        message.ShouldContain("ms)");
+        message.ShouldNotContain("secret-pat-value");
+        message.ShouldNotContain("Authorization", Case.Insensitive);
+    }
+
+    [Fact]
+    public async Task GetWorkItemAsync_TransientFailure_LogsRetryAndFinalRequest()
+    {
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler()
+            .EnqueueStatus(HttpStatusCode.ServiceUnavailable)
+            .EnqueueJson(HttpStatusCode.OK, WorkItemJson);
+        RecordingDiagnosticLogger logger = new();
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(maxRetries: 1), handler, logger);
+
+        await client.GetWorkItemAsync(42, TestContext.Current.CancellationToken);
+
+        logger.Entries.Count.ShouldBe(3);
+        logger.Entries.ShouldAllBe(static entry => entry.Stage == "http");
+        logger.Entries[0].Message.ShouldContain("-> 503 Service Unavailable");
+        logger.Entries[1].Message.ShouldContain("-> 503; retrying in 0ms (attempt 1/1)");
+        logger.Entries[2].Message.ShouldContain("-> 200 OK");
+    }
+
     [Theory]
     [InlineData(TfsAuthMode.Ntlm, true)]
     [InlineData(TfsAuthMode.Pat, false)]

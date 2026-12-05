@@ -22,6 +22,19 @@ public sealed class InspectSettings : TfsConnectionSettings
 /// </summary>
 internal sealed class InspectCommand : AsyncCommand<InspectSettings>
 {
+    private readonly StderrDiagnosticLogger _logger;
+
+    /// <summary>
+    /// Initializes the command.
+    /// </summary>
+    /// <param name="logger">The opt-in diagnostic logger.</param>
+    public InspectCommand(StderrDiagnosticLogger logger)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+
+        _logger = logger;
+    }
+
     /// <inheritdoc />
     public override async Task<int> ExecuteAsync(
         CommandContext context,
@@ -31,6 +44,8 @@ internal sealed class InspectCommand : AsyncCommand<InspectSettings>
         ArgumentNullException.ThrowIfNull(settings);
 
         IAnsiConsole console = AnsiConsole.Console;
+        _logger.IsEnabled = settings.Verbose;
+        _logger.Log("cli", $"inspect: resolving connection for work item #{settings.Id}");
 
         TfsConnectionResolution connection = TfsConnectionResolver.Resolve(
             settings.Server,
@@ -52,11 +67,13 @@ internal sealed class InspectCommand : AsyncCommand<InspectSettings>
 
         try
         {
-            using TfsHttpClient client = new TfsHttpClient(connection.Options);
+            _logger.Log("cli", $"inspect: fetching work item #{settings.Id}");
+            using TfsHttpClient client = new TfsHttpClient(connection.Options, _logger);
             TfsWorkItem workItem = await client
                 .GetWorkItemAsync(settings.Id, cancellationToken)
                 .ConfigureAwait(false);
 
+            _logger.Log("cli", $"inspect: received work item #{workItem.Id} rev {workItem.Rev}");
             WorkItemWriter.Write(console, workItem);
             return ExitCodes.Success;
         }
