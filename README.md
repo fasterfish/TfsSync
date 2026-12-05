@@ -93,6 +93,8 @@ The `[cli]` lines go to `stderr`; stdout is the same plan table and summary show
 
 ## Manifest overview
 
+> **IDE autocomplete:** add `# yaml-language-server: $schema=https://raw.githubusercontent.com/fasterfish/TfsSync/main/schemas/manifest.schema.json` as line 1 of a manifest, and point preset files at `https://raw.githubusercontent.com/fasterfish/TfsSync/main/schemas/preset.schema.json`. VS Code and other YAML Language Server clients then offer key completion, hover descriptions, and inline errors for unknown keys such as `tfs.pat`. Every example already carries the hint.
+
 Runnable examples:
 
 | Approach | Manifest | Demonstrates |

@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/fasterfish/TfsSync/main/schemas/preset.schema.json",
+  "title": "TfsSync preset",
+  "description": "A reusable preset file or a single document inside a multi-document preset file. Presets contribute type, HTML profile, fields, aliases, and tags to the items that reference them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name"],
+  "properties": {
+    "name": {
+      "description": "Unique preset name that items reference from `presets`. Multi-document preset files name each document here.",
+      "$ref": "#/$defs/nonEmptyString"
+    },
+    "presets": {
+      "description": "Parent presets merged before this preset. Accepts one name or a non-empty list of names.",
+      "$ref": "#/$defs/nameOrNames"
+    },
+    "type": {
+      "description": "Default TFS work item type (for example `Task` or `Feature`) contributed by this preset.",
+      "$ref": "#/$defs/nonEmptyString"
+    },
+    "htmlProfile": {
+      "description": "HTML rendering profile applied to `System.Description` unless an item overrides it.",
+      "$ref": "#/$defs/htmlProfile"
+    },
+    "fields": {
+      "description": "TFS field reference names (or declared field aliases) mapped to scalar values.",
+      "$ref": "#/$defs/fieldValues"
+    },
+    "fieldAliases": {
+      "description": "Readable field aliases mapped to exact TFS field reference names.",
+      "$ref": "#/$defs/aliasMap"
+    },
+    "linkAliases": {
+      "description": "Readable link aliases mapped to TFS relation reference names.",
+      "$ref": "#/$defs/aliasMap"
+    },
+    "tags": {
+      "description": "Tags combined into `System.Tags`. Accepts one tag or a non-empty list of tags.",
+      "$ref": "#/$defs/nameOrNames"
+    }
+  },
+  "$defs": {
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "nameOrNames": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          }
+        }
+      ]
+    },
+    "htmlProfile": {
+      "type": "string",
+      "enum": ["plain", "default", "inline-styled"]
+    },
+    "fieldValues": {
+      "type": "object",
+      "additionalProperties": {
+        "type": ["string", "number", "boolean"]
+      }
+    },
+    "aliasMap": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/nonEmptyString"
+      }
+    }
+  }
+}

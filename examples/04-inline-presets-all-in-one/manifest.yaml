@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../schemas/manifest.schema.json
 # Approach 4: Presets + `defaults`, all self-contained in a single manifest via `inlinePresets`.
 #   tfssync validate examples/04-inline-presets-all-in-one/manifest.yaml
 #   tfssync apply examples/04-inline-presets-all-in-one/manifest.yaml --dry-run
