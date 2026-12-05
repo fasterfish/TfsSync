@@ -6,6 +6,20 @@
     <RootNamespace>TfsSync.Cli</RootNamespace>
     <!-- Release archives must contain only the standalone executable, not referenced XML docs. -->
     <AllowedReferenceRelatedFileExtensions Condition="'$(PublishDocumentationFile)' == 'false'">.pdb</AllowedReferenceRelatedFileExtensions>
+
+    <!-- NuGet global tool packaging (overrides Directory.Build.props IsPackable=false). -->
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>tfssync</ToolCommandName>
+    <PackageId>TfsSync</PackageId>
+    <Authors>TfsSync contributors</Authors>
+    <Description>Stateless CLI to declare, validate, plan, and sync TFS / Azure DevOps work items from flat YAML manifests and cascading presets.</Description>
+    <PackageTags>tfs;azure-devops;work-items;yaml;cli;devops</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/fasterfish/TfsSync</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/fasterfish/TfsSync.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,6 +34,10 @@
 
   <ItemGroup>
     <ProjectReference Include="..\TfsSync.Core\TfsSync.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>
 
 </Project>

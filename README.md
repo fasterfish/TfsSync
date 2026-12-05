@@ -8,7 +8,13 @@
 
 ## Quick start
 
-1. Download the single-file binary for `win-x64`, `linux-x64`, or `osx-arm64` from [GitHub Releases](https://github.com/fasterfish/TfsSync/releases) and extract `tfssync.exe` / `tfssync`. No .NET runtime or container is required.
+1. Install from NuGet as a global .NET tool (requires the .NET 10 runtime):
+
+   ```bash
+   dotnet tool install -g TfsSync
+   ```
+
+   Alternatively, download the single-file binary for `win-x64`, `linux-x64`, or `osx-arm64` from [GitHub Releases](https://github.com/fasterfish/TfsSync/releases) and extract `tfssync.exe` / `tfssync`; it needs no .NET runtime or container.
 2. Validate and preview a bundled example entirely offline:
 
 ```bash
