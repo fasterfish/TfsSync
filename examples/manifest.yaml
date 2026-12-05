@@ -11,6 +11,8 @@ defaults:
   writeBack: false # pass --write-back on a live apply (or set true) to insert created ids
 fieldAliases:
   valueArea: System.ValueArea
+linkAliases: # readable link names -> TFS relation reference names
+  blocks: System.LinkTypes.Dependency-Forward
 items:
   - key: feat-yaml-sync
     presets: [base, aliases] # overrides defaults.presets
@@ -32,11 +34,15 @@ items:
     title: "Implement cascading YAML preset resolver"
     descriptionMarkdown: |
       Support multi-level `presets`, cycle detection, and deterministic field merges.
+    links:
+      blocks: 4321 # unquoted integer -> existing TFS work item #4321 (verified on apply)
 
   - key: task-tfs-client
     parent: feat-yaml-sync # inherits presets: [backend-task] and type: Task from defaults
     htmlProfile: plain # item-level override of the preset/default profile
     title: "Implement Server/Cloud compatible REST client"
+    links:
+      related: task-preset-engine # string -> manifest item key; quoted "1234" would also be a key
     fields:
       priority: 1 # alias -> Microsoft.VSTS.Common.Priority, overrides the preset value
     tags:

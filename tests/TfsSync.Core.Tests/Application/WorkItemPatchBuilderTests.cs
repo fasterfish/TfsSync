@@ -133,5 +133,28 @@ public sealed class WorkItemPatchBuilderTests
     public void BuildParentLink_WithNullBaseUrl_ThrowsArgumentNullException() => Should.Throw<ArgumentNullException>(() => WorkItemPatchBuilder.BuildParentLink(1, null!));
 
     [Fact]
+    public void BuildRelationLink_BuildsRequestedRelationTypeAndTarget()
+    {
+        WorkItemPatchOperation operation = WorkItemPatchBuilder.BuildRelationLink(
+            "System.LinkTypes.Dependency-Forward",
+            9,
+            new Uri("https://dev.azure.com/org"));
+
+        operation.Kind.ShouldBe(PatchOperationKind.Add);
+        operation.Path.ShouldBe("/relations/-");
+
+        WorkItemRelationReference relation = operation.Value.ShouldBeOfType<WorkItemRelationReference>();
+        relation.Rel.ShouldBe("System.LinkTypes.Dependency-Forward");
+        relation.Url.AbsoluteUri.ShouldBe("https://dev.azure.com/org/_apis/wit/workItems/9");
+    }
+
+    [Fact]
+    public void BuildRelationLink_WithBlankRelationType_ThrowsArgumentException()
+    {
+        Should.Throw<ArgumentException>(
+            () => WorkItemPatchBuilder.BuildRelationLink(" ", 1, new Uri("https://dev.azure.com/org/")));
+    }
+
+    [Fact]
     public void AddRelation_WithNullRelation_ThrowsArgumentNullException() => Should.Throw<ArgumentNullException>(() => WorkItemPatchOperation.AddRelation(null!));
 }

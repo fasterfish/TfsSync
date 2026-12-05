@@ -26,7 +26,10 @@ public sealed class SyncPlan
     public int UpdateCount => Items.Count(static item => item.Operation == SyncOperationKind.Update);
 
     /// <summary>
-    /// Gets the number of parent links that the executor creates.
+    /// Gets the total number of relation links that the executor adds.
     /// </summary>
-    public int LinkCount => Items.Count(static item => item.RequiresParentLink);
+    /// <remarks>
+    /// The count includes every required parent link plus each arbitrary link declared by an item.
+    /// </remarks>
+    public int LinkCount => Items.Sum(static item => (item.RequiresParentLink ? 1 : 0) + item.Links.Count);
 }

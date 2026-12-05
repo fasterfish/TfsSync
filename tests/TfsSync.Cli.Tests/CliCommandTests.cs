@@ -124,6 +124,20 @@ public sealed class CliCommandTests
     }
 
     [Fact]
+    public void Apply_DryRun_ExampleManifest_RendersDeclaredLinksForKeysAndIds()
+    {
+        (int exitCode, string output) = CliRunner.Run(
+            "apply",
+            RepositoryPaths.ExampleManifest,
+            "--dry-run");
+
+        exitCode.ShouldBe(0);
+        output.ShouldContain("LINK Dependency-Forward -> #4321");
+        output.ShouldContain("LINK Related -> task-preset-engine");
+        output.ShouldContain("5 link(s)");
+    }
+
+    [Fact]
     public void Apply_DryRun_ExternalParentId_RendersParentIdLink()
     {
         using TemporaryDirectory directory = new TemporaryDirectory();
@@ -376,13 +390,28 @@ public sealed class CliCommandTests
         root.GetProperty("dryRun").GetBoolean().ShouldBeTrue();
         root.GetProperty("createCount").GetInt32().ShouldBe(3);
         root.GetProperty("updateCount").GetInt32().ShouldBe(1);
-        root.GetProperty("linkCount").GetInt32().ShouldBe(3);
+        root.GetProperty("linkCount").GetInt32().ShouldBe(5);
 
         JsonElement items = root.GetProperty("items");
         items.GetArrayLength().ShouldBe(4);
         items[0].GetProperty("key").GetString().ShouldBe("feat-yaml-sync");
         items[0].GetProperty("operation").GetString().ShouldBe("create");
         items[0].GetProperty("parentId").ValueKind.ShouldBe(JsonValueKind.Null);
+        items[0].GetProperty("links").GetArrayLength().ShouldBe(0);
+
+        JsonElement presetEngine = items.EnumerateArray()
+            .Single(item => item.GetProperty("key").GetString() == "task-preset-engine");
+        JsonElement idLink = presetEngine.GetProperty("links").EnumerateArray().ShouldHaveSingleItem();
+        idLink.GetProperty("rel").GetString().ShouldBe("System.LinkTypes.Dependency-Forward");
+        idLink.GetProperty("targetId").GetInt32().ShouldBe(4321);
+        idLink.GetProperty("targetKey").ValueKind.ShouldBe(JsonValueKind.Null);
+
+        JsonElement tfsClient = items.EnumerateArray()
+            .Single(item => item.GetProperty("key").GetString() == "task-tfs-client");
+        JsonElement keyLink = tfsClient.GetProperty("links").EnumerateArray().ShouldHaveSingleItem();
+        keyLink.GetProperty("rel").GetString().ShouldBe("System.LinkTypes.Related");
+        keyLink.GetProperty("targetKey").GetString().ShouldBe("task-preset-engine");
+        keyLink.GetProperty("targetId").ValueKind.ShouldBe(JsonValueKind.Null);
 
         JsonElement existing = items.EnumerateArray()
             .Single(item => item.GetProperty("key").GetString() == "task-existing-follow-up");

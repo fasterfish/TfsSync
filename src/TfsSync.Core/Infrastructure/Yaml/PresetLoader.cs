@@ -144,6 +144,9 @@ public sealed class PresetLoader
         string aliasesLocation = YamlDocumentSupport.CombineLocation(documentSource, "fieldAliases");
         YamlDocumentSupport.TryBuildFieldAliases(model.FieldAliases, aliasesLocation, issues, out FrozenDictionary<string, string> fieldAliases);
 
+        string linkAliasesLocation = YamlDocumentSupport.CombineLocation(documentSource, "linkAliases");
+        YamlDocumentSupport.TryBuildLinkAliases(model.LinkAliases, linkAliasesLocation, issues, out FrozenDictionary<string, string> linkAliases);
+
         if (issues.Count > issuesBefore)
         {
             return null;
@@ -157,6 +160,7 @@ public sealed class PresetLoader
             HtmlProfile = YamlDocumentSupport.NormalizeOptionalText(model.HtmlProfile),
             Fields = fields,
             FieldAliases = fieldAliases,
+            LinkAliases = linkAliases,
             Tags = tags,
         };
     }

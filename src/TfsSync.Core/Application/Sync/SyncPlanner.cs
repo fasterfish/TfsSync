@@ -175,6 +175,7 @@ public static class SyncPlanner
                 WorkItemType = workItemType,
                 Title = title,
                 DescriptionHtml = descriptionHtml,
+                Links = item.Links,
                 Operations = operations,
             });
         }

@@ -169,9 +169,14 @@ public sealed class PresetResolver
             ? FieldAliasSupport.Merge([declaration.FieldAliases])
             : FieldAliasSupport.Merge([parent.FieldAliases, declaration.FieldAliases]);
 
+        FrozenDictionary<string, string> linkAliases = parent is null
+            ? LinkAliasSupport.Merge([declaration.LinkAliases])
+            : LinkAliasSupport.Merge([parent.LinkAliases, declaration.LinkAliases]);
+
         FieldAliasSupport.ReportReservedAliases(declaration.Name, declaration.FieldAliases, issues);
         FieldAliasSupport.ReportReservedFields($"{declaration.Name}.fields", declaration.Fields, issues);
         FieldAliasSupport.ReportCollisions(declaration.Name, declaration.Fields, aliases, issues);
+        LinkAliasSupport.ReportReservedAliases(declaration.Name, declaration.LinkAliases, issues);
 
         IReadOnlyDictionary<string, string> parentFields = parent?.Fields ?? FrozenDictionary<string, string>.Empty;
 
@@ -182,6 +187,7 @@ public sealed class PresetResolver
             Type = declaration.Type ?? parent?.Type,
             HtmlProfile = declaration.HtmlProfile ?? parent?.HtmlProfile,
             FieldAliases = aliases,
+            LinkAliases = linkAliases,
             Fields = ValueMerger.MergeFields(
             [
                 FieldAliasSupport.NormalizeFields(parentFields, aliases),
