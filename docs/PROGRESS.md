@@ -19,6 +19,7 @@
 - Docs sync: README reworked (~29% shorter) with a dedicated fields section (arbitrary/custom `fields:`, reserved `TFSSYNC1017`, `inspect` discovery, `fieldAliases`), compact links/presets guidance, real `apply --dry-run` output, and `--version`/diff/`defaults.type` fixes; SPEC/PLAN stale `extends`/`plan`/`examples/manifest.yaml` references and PLAN's Docker references replaced.
 - IDE schemas: `schemas/manifest.schema.json` + `schemas/preset.schema.json` (Draft 2020-12, self-contained `$defs`, `tfs.pat` excluded on purpose) with `# yaml-language-server` hints in every example manifest, a reflection-based schema-parity test, and an autocomplete note in `README.md`.
 - Open source readiness: `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, GitHub issue forms and PR template; `TfsSync.Cli` packs as a `dotnet tool` (`PackageId` `TfsSync`, command `tfssync`) with README/license metadata; CI packs and installs the tool for a smoke run; release packs the `.nupkg`, uploads it to the GitHub Release, and pushes to NuGet.org only when `NUGET_API_KEY` is configured.
+- Description diffing tolerates on-prem TFS HTML normalization (unquoted `class`/`id`, trailing spaces before closing block/cell tags) outside `<pre>`/`<code>`; PATCH HTML stays canonical, and real text/markup/code edits still update.
 
 ## Decisions & Notes
 - Merge precedence: no item `presets` → `defaults.presets` → `defaults` → `item`; item `presets` → `defaults` → `item.presets` → `item`.

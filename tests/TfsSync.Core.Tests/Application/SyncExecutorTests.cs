@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using TfsSync.Core.Application.Api;
 using TfsSync.Core.Application.Html;
 using TfsSync.Core.Application.Sync;
@@ -8,11 +9,11 @@ using TfsSync.Core.Tests.TestSupport;
 
 namespace TfsSync.Core.Tests.Application;
 
-public sealed class SyncExecutorTests
+public sealed partial class SyncExecutorTests
 {
     private static readonly Uri BaseUrl = new("https://dev.azure.com/org/");
-    private static readonly IDescriptionCanonicalizer Canonicalizer =
-        new MarkdownCanonicalizer(new HtmlTransformer());
+    private static readonly MarkdownCanonicalizer Canonicalizer =
+        new(new HtmlTransformer());
 
     [Fact]
     public async Task ExecuteAsync_ThreeLevelHierarchy_CreatesParentFirstAndLinksChildren()
@@ -434,6 +435,83 @@ public sealed class SyncExecutorTests
             Arg.Any<CancellationToken>());
     }
 
+    [Theory]
+    [InlineData("plain")]
+    [InlineData("default")]
+    [InlineData("inline-styled")]
+    public async Task ExecuteAsync_UpdateWithTfsNormalizedDescription_ReturnsUnchanged(string htmlProfile)
+    {
+        const string Markdown =
+            "# Overview\n\nIntro paragraph.\n\n| Key | Value |\n| --- | --- |\n| Alpha | One |\n\n```csharp\nvar x = 1;\n```";
+        HtmlStyleProfile profile = HtmlStyleProfileParser.ParseOrDefault(htmlProfile);
+        string desired = Canonicalizer.Canonicalize(Markdown, profile);
+        string current = TfsNormalize(desired);
+
+        ITfsClient client = Substitute.For<ITfsClient>();
+        client.GetWorkItemAsync(3, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem
+            {
+                Id = 3,
+                Rev = 1,
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [WorkItemFields.Description] = current,
+                },
+            }));
+
+        SyncPlan plan = CreatePlan(Item("root", id: 3, description: Markdown, htmlProfile: htmlProfile));
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
+
+        result.Items.ShouldHaveSingleItem().Outcome.ShouldBe(SyncItemOutcome.Unchanged);
+        await client.DidNotReceive().UpdateWorkItemAsync(
+            Arg.Any<int>(),
+            Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData("Intro paragraph.", "Intro paragraph changed.")]
+    [InlineData("Alpha", "Alpha changed")]
+    [InlineData("var x = 1;", "var x = 2;")]
+    public async Task ExecuteAsync_UpdateWithRealDescriptionChange_ReturnsUpdated(string original, string replacement)
+    {
+        const string Markdown =
+            "# Overview\n\nIntro paragraph.\n\n| Key | Value |\n| --- | --- |\n| Alpha | One |\n\n```csharp\nvar x = 1;\n```";
+        string desired = Canonicalizer.Canonicalize(Markdown, HtmlStyleProfile.Default);
+        string current = TfsNormalize(desired);
+        current.Contains(original, StringComparison.Ordinal).ShouldBeTrue();
+        current = current.Replace(original, replacement, StringComparison.Ordinal);
+
+        ITfsClient client = Substitute.For<ITfsClient>();
+        client.GetWorkItemAsync(3, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem
+            {
+                Id = 3,
+                Rev = 1,
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [WorkItemFields.Description] = current,
+                },
+            }));
+        client.UpdateWorkItemAsync(
+                Arg.Any<int>(),
+                Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem { Id = 3, Rev = 2 }));
+
+        SyncPlan plan = CreatePlan(Item("root", id: 3, description: Markdown));
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
+
+        result.Items.ShouldHaveSingleItem().Outcome.ShouldBe(SyncItemOutcome.Updated);
+        await client.Received(1).UpdateWorkItemAsync(
+            3,
+            Arg.Is<IReadOnlyList<WorkItemPatchOperation>>(operations =>
+                operations.Any(static operation => operation.Path == "/fields/System.Description")),
+            Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task ExecuteAsync_UpdateWithPartialFieldChange_SendsOnlyChangedFields()
     {
@@ -717,7 +795,9 @@ public sealed class SyncExecutorTests
         string? parentKey = null,
         int? parentId = null,
         IReadOnlyList<string>? tags = null,
-        IReadOnlyDictionary<string, string>? fields = null) =>
+        IReadOnlyDictionary<string, string>? fields = null,
+        string? description = null,
+        string? htmlProfile = null) =>
         new()
         {
             Key = key,
@@ -729,10 +809,29 @@ public sealed class SyncExecutorTests
                 Title = title,
                 Tags = tags ?? [],
                 Fields = fields ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+                DescriptionMarkdown = description,
+                HtmlProfile = htmlProfile,
             },
             ParentKey = parentKey,
             ParentId = parentId,
         };
+
+    private static string TfsNormalize(string html)
+    {
+        string normalized = SimpleAttributeRegex().Replace(
+            html,
+            static match => $"{match.Groups["name"].Value}={match.Groups["value"].Value}");
+        normalized = ClosingTagRegex().Replace(
+            normalized,
+            static match => $" </{match.Groups["name"].Value}>");
+        return $"  {normalized.Replace("\n", "\r\n", StringComparison.Ordinal)}\r\n  ";
+    }
+
+    [GeneratedRegex(@"(?<=\s)(?<name>class|id)=""(?<value>[^""\s]+)""", RegexOptions.None, 1000)]
+    private static partial Regex SimpleAttributeRegex();
+
+    [GeneratedRegex(@"</(?<name>h[1-6]|td|th|p)>", RegexOptions.None, 1000)]
+    private static partial Regex ClosingTagRegex();
 
     private sealed record CreateCall(
         string Project,
