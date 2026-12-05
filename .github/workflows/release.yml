@@ -57,13 +57,14 @@ jobs:
       - name: Test (offline)
         run: dotnet test --solution TfsSync.slnx -c Release --no-build --filter "Category!=Integration"
 
-  publish-nuget:
+publish-nuget:
     name: publish-nuget
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - name: Checkout
@@ -95,11 +96,18 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: NuGet login (OIDC)
+        id: login
+        if: vars.NUGET_USER != ''
+        uses: NuGet/login@v1
+        with:
+          user: ${{ vars.NUGET_USER }}
+
       - name: Push to NuGet.org
-        if: env.NUGET_API_KEY != ''
+        if: vars.NUGET_USER != ''
         run: >
           dotnet nuget push out/nupkg/*.nupkg
-          --api-key "$NUGET_API_KEY"
+          --api-key "${{ steps.login.outputs.NUGET_API_KEY }}"
           --source https://api.nuget.org/v3/index.json
           --skip-duplicate
 
