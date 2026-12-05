@@ -25,7 +25,7 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 ## Phase 2: Cascading YAML Presets & Manifest Validation `[ADR-REQUIRED]`
 - [x] Write **ADR-0001** (preset inheritance, merge semantics for scalars/maps/tags, cycle detection, error reporting).
 - [x] Implement `PresetLoader`, `PresetResolver`, `ManifestLoader`, `ManifestValidator` using `YamlDotNet`.
-- [x] Add unit tests: multi-level inheritance, diamond inheritance, cycle detection, missing preset, duplicate keys, mutually exclusive `descriptionMarkdown`/`descriptionFile`, missing file, malformed YAML, and valid `examples/manifest.yaml`.
+- [x] Add unit tests: multi-level inheritance, diamond inheritance, cycle detection, missing preset, duplicate keys, mutually exclusive `descriptionMarkdown`/`descriptionFile`, missing file, malformed YAML, and valid manifests under `examples/*/manifest.yaml`.
 - [x] Verify format, Release build (0 warnings), and all offline tests.
 
 ## Phase 3: Markdown-to-TFS-HTML Pipeline `[ADR-REQUIRED]`
@@ -42,16 +42,16 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 
 ## Phase 5: Sync Engine (`SyncPlanner` / `SyncExecutor`) & `Spectre.Console` CLI
 - [x] Implement `SyncPlanner` (topological flatten, HTML rendering, diff/patch preparation) and `SyncExecutor` (parent-first execution, `key -> TfsId` mapping, `System.LinkTypes.Hierarchy-Reverse`, `--dry-run`, branch failure isolation).
-- [x] Implement CLI commands in `TfsSync.Cli`: `inspect`, `validate`, `render-html`, `plan`, `apply` with DI (`TypeRegistrar`/`TypeResolver`), env var + flag precedence, deterministic exit codes (`0`, `1`, `2`).
-- [x] Add unit tests for `SyncPlanner`/`SyncExecutor` (3-level tree, update+child, branch failure isolation) and CLI tests in `TfsSync.Cli.Tests` against `examples/manifest.yaml`.
+- [x] Implement CLI commands in `TfsSync.Cli`: `inspect`, `validate`, `render-html`, and `apply` (with `--dry-run` planning) with DI (`TypeRegistrar`/`TypeResolver`), env var + flag precedence, deterministic exit codes (`0`, `1`, `2`).
+- [x] Add unit tests for `SyncPlanner`/`SyncExecutor` (3-level tree, update+child, branch failure isolation) and CLI tests in `TfsSync.Cli.Tests` against `examples/*/manifest.yaml`.
 - [x] Verify format, Release build (0 warnings), and all offline tests.
 
-## Phase 6: Cross-OS Docker (Win/Lin), CI/CD, GitHub Releases & Docs `[ADR-REQUIRED]`
-- [x] Write **ADR-0004** (packaging & container strategy: single-file/self-contained binaries for `win-x64`/`linux-x64`, `Dockerfile.linux` chiseled vs `Dockerfile.windows` nanoserver, GHCR & GitHub Release automation).
-- [x] Create `Dockerfile.linux`, `Dockerfile.windows`, `.dockerignore`.
-- [x] Create `.github/workflows/ci.yml` (matrix `ubuntu-latest` + `windows-latest`: format check, Release build, offline tests, Docker image build).
-- [x] Create `.github/workflows/release.yml` (triggered on tag `v*.*.*`: build/test, publish `win-x64` `.zip` & `linux-x64` `.tar.gz`, SHA256SUMS, push Docker images to GHCR, create GitHub Release with release notes).
-- [x] Add `LICENSE` (MIT) and comprehensive `README.md` (architecture, quickstart, CLI reference, YAML presets, Server vs Cloud config, Docker Win/Lin, release process).
+## Phase 6: Cross-OS Single-File Releases, CI/CD, GitHub Releases & Docs `[ADR-REQUIRED]`
+- [x] Write **ADR-0004** (packaging strategy: self-contained single-file binaries for `win-x64`/`linux-x64`/`osx-arm64`; container images evaluated then dropped).
+- [x] Evaluate container images; dropped in favour of self-contained single-file releases (ADR-0004 update).
+- [x] Create `.github/workflows/ci.yml` (matrix `ubuntu-latest` + `windows-latest`: format check, Release build, offline tests).
+- [x] Create `.github/workflows/release.yml` (triggered on tag `v*.*.*`: build/test, publish `win-x64` `.zip`, `linux-x64`/`osx-arm64` `.tar.gz`, SHA256SUMS, create GitHub Release with release notes).
+- [x] Add `LICENSE` (MIT) and comprehensive `README.md` (quickstart, CLI reference, fields and presets, Server vs Cloud config, single-file releases).
 - [x] Verify format, Release build (0 warnings), and all offline tests.
 
 ## Phase 7: Live E2E Integration Tests (Azure DevOps Services Cloud Sandbox)
