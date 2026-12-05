@@ -7,8 +7,8 @@ internal sealed class PresetYaml
     [YamlMember(Alias = "name")]
     public string? Name { get; set; }
 
-    [YamlMember(Alias = "extends")]
-    public object? Extends { get; set; }
+    [YamlMember(Alias = "presets")]
+    public object? Presets { get; set; }
 
     [YamlMember(Alias = "type")]
     public string? Type { get; set; }
@@ -54,6 +54,12 @@ internal sealed class ManifestDefaultsYaml
 
     [YamlMember(Alias = "project")]
     public string? Project { get; set; }
+
+    [YamlMember(Alias = "presets")]
+    public object? Presets { get; set; }
+
+    [YamlMember(Alias = "type")]
+    public string? Type { get; set; }
 
     [YamlMember(Alias = "htmlProfile")]
     public string? HtmlProfile { get; set; }
@@ -104,8 +110,8 @@ internal sealed class WorkItemYaml
     [YamlMember(Alias = "id")]
     public int? Id { get; set; }
 
-    [YamlMember(Alias = "preset")]
-    public string? Preset { get; set; }
+    [YamlMember(Alias = "presets")]
+    public object? Presets { get; set; }
 
     [YamlMember(Alias = "type")]
     public string? Type { get; set; }

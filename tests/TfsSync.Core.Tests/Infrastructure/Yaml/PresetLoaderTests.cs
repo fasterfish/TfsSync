@@ -14,7 +14,7 @@ public sealed class PresetLoaderTests
     {
         const string yaml = """
             name: backend-task
-            extends:
+            presets:
               - base
               - shared
             type: Task
@@ -25,12 +25,12 @@ public sealed class PresetLoaderTests
             tags: backend
             """;
 
-        Result<PresetDocument> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
 
         result.IsSuccess.ShouldBeTrue();
-        PresetDocument preset = result.Value;
+        PresetDocument preset = result.Value.ShouldHaveSingleItem();
         preset.Name.ShouldBe("backend-task");
-        preset.Extends.ShouldBe(["base", "shared"], ignoreOrder: false);
+        preset.Presets.ShouldBe(["base", "shared"], ignoreOrder: false);
         preset.Type.ShouldBe("Task");
         preset.HtmlProfile.ShouldBe("inline-styled");
         preset.Fields["Microsoft.VSTS.Common.Priority"].ShouldBe("2");
@@ -50,10 +50,10 @@ public sealed class PresetLoaderTests
               priority: 2
             """;
 
-        Result<PresetDocument> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
 
         result.IsSuccess.ShouldBeTrue();
-        PresetDocument preset = result.Value;
+        PresetDocument preset = result.Value.ShouldHaveSingleItem();
         preset.FieldAliases["priority"].ShouldBe("Microsoft.VSTS.Common.Priority");
         preset.FieldAliases["AREA"].ShouldBe("System.AreaPath");
         preset.Fields.ContainsKey("priority").ShouldBeTrue();
@@ -69,7 +69,7 @@ public sealed class PresetLoaderTests
               "": Microsoft.VSTS.Common.Priority
             """;
 
-        Result<PresetDocument> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
@@ -84,7 +84,7 @@ public sealed class PresetLoaderTests
               priority: "   "
             """;
 
-        Result<PresetDocument> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
@@ -100,24 +100,24 @@ public sealed class PresetLoaderTests
                 nested: Microsoft.VSTS.Common.Priority
             """;
 
-        Result<PresetDocument> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
     }
 
     [Fact]
-    public void Parse_ScalarExtendsAndDuplicateParents_NormalizesAndDeduplicates()
+    public void Parse_ScalarPresetsAndDuplicateParents_NormalizesAndDeduplicates()
     {
         const string yaml = """
             name: leaf
-            extends: [base, Base]
+            presets: [base, Base]
             """;
 
-        Result<PresetDocument> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.Extends.ShouldBe(["base"], ignoreOrder: false);
+        result.Value.ShouldHaveSingleItem().Presets.ShouldBe(["base"], ignoreOrder: false);
     }
 
     [Fact]
@@ -127,10 +127,23 @@ public sealed class PresetLoaderTests
             type: Task
             """;
 
-        Result<PresetDocument> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
+    }
+
+    [Fact]
+    public void Parse_EmptyDocument_ReportsSchemaError()
+    {
+        const string yaml = "---\n";
+
+        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        ValidationIssue issue = result.Issues.ShouldHaveSingleItem();
+        issue.Code.ShouldBe(ValidationCodes.InvalidSchema);
+        issue.Message.ShouldBe("The preset document is empty.");
     }
 
     [Fact]
@@ -138,7 +151,7 @@ public sealed class PresetLoaderTests
     {
         const string yaml = "name: [unclosed";
 
-        Result<PresetDocument> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidYaml);
@@ -154,7 +167,7 @@ public sealed class PresetLoaderTests
               System.Title: second
             """;
 
-        Result<PresetDocument> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidYaml);
@@ -170,10 +183,67 @@ public sealed class PresetLoaderTests
                 nested: value
             """;
 
-        Result<PresetDocument> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
+    }
+
+    [Fact]
+    public void Parse_MultipleDocuments_ReturnsEveryPreset()
+    {
+        const string yaml = """
+            name: base
+            type: Feature
+            ---
+            name: task
+            presets: base
+            type: Task
+            """;
+
+        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Count.ShouldBe(2);
+        result.Value[0].Name.ShouldBe("base");
+        result.Value[0].Type.ShouldBe("Feature");
+        result.Value[1].Name.ShouldBe("task");
+        result.Value[1].Presets.ShouldBe(["base"], ignoreOrder: false);
+        result.Value[1].Type.ShouldBe("Task");
+    }
+
+    [Fact]
+    public void Parse_TrailingDocumentSeparator_IgnoresEmptyDocument()
+    {
+        const string yaml = """
+            name: base
+            type: Feature
+            ---
+            """;
+
+        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
+
+        result.IsSuccess.ShouldBeTrue();
+        PresetDocument preset = result.Value.ShouldHaveSingleItem();
+        preset.Name.ShouldBe("base");
+    }
+
+    [Fact]
+    public void Parse_ErrorInSecondDocument_ReportsLineAccurateLocation()
+    {
+        const string yaml = """
+            name: base
+            ---
+            type: Task
+            """;
+        string sourcePath = Path.Combine(Path.GetTempPath(), "tfssync-presets", "multi.yaml");
+
+        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml, sourcePath);
+
+        result.IsFailure.ShouldBeTrue();
+        ValidationIssue issue = result.Issues.ShouldHaveSingleItem();
+        issue.Code.ShouldBe(ValidationCodes.InvalidSchema);
+        issue.Location.ShouldBe($"{Path.GetFullPath(sourcePath)}:2:name");
     }
 
     [Fact]
@@ -181,7 +251,7 @@ public sealed class PresetLoaderTests
     {
         using TemporaryDirectory directory = new TemporaryDirectory();
 
-        Result<PresetDocument> result = Loader.LoadFile(Path.Combine(directory.Path, "none.yaml"));
+        Result<IReadOnlyList<PresetDocument>> result = Loader.LoadFile(Path.Combine(directory.Path, "none.yaml"));
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidYaml);
@@ -192,7 +262,7 @@ public sealed class PresetLoaderTests
     {
         using TemporaryDirectory directory = new TemporaryDirectory();
         directory.WriteFile("base.yaml", "name: base\ntype: Feature\n");
-        directory.WriteFile("task.yml", "name: task\nextends: base\n");
+        directory.WriteFile("task.yml", "name: task\npresets: base\n");
         directory.WriteFile("notes.txt", "name: ignored\n");
 
         Result<PresetCatalog> result = Loader.LoadDirectories([directory.Path]);
@@ -202,6 +272,21 @@ public sealed class PresetLoaderTests
         result.Value.TryGet("base", out PresetDocument? basePreset).ShouldBeTrue();
         basePreset.ShouldNotBeNull();
         basePreset.Type.ShouldBe("Feature");
+    }
+
+    [Fact]
+    public void LoadDirectories_LoadsEveryDocumentInOneFile()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        directory.WriteFile("presets.yaml", "name: base\ntype: Feature\n---\nname: task\npresets: base\n");
+
+        Result<PresetCatalog> result = Loader.LoadDirectories([directory.Path]);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Count.ShouldBe(2);
+        result.Value.TryGet("task", out PresetDocument? task).ShouldBeTrue();
+        task.ShouldNotBeNull();
+        task.Presets.ShouldBe(["base"], ignoreOrder: false);
     }
 
     [Fact]
@@ -222,6 +307,18 @@ public sealed class PresetLoaderTests
         using TemporaryDirectory directory = new TemporaryDirectory();
         directory.WriteFile("one.yaml", "name: base\n");
         directory.WriteFile("two.yaml", "name: BASE\n");
+
+        Result<PresetCatalog> result = Loader.LoadDirectories([directory.Path]);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.DuplicatePreset);
+    }
+
+    [Fact]
+    public void LoadDirectories_DuplicatePresetNamesInOneFile_ReportsDuplicatePreset()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        directory.WriteFile("both.yaml", "name: base\n---\nname: BASE\n");
 
         Result<PresetCatalog> result = Loader.LoadDirectories([directory.Path]);
 

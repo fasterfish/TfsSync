@@ -1,10 +1,14 @@
-# Base preset: shared fields, aliases, HTML profile, and tags.
-# Manifests select this preset with `preset: base` or inherit it through `extends`.
-name: base
-htmlProfile: inline-styled
+name: aliases
 fieldAliases:
   area: System.AreaPath
   iteration: System.IterationPath
+  priority: Microsoft.VSTS.Common.Priority
+  storyPoints: Microsoft.VSTS.Scheduling.StoryPoints
+
+---
+name: base
+presets: [aliases]
+htmlProfile: inline-styled
 fields:
   area: TfsSyncSandbox
   iteration: TfsSyncSandbox

@@ -139,7 +139,7 @@ public sealed class SyncPlannerTests
                 new WorkItemNode
                 {
                     Key = "root",
-                    Preset = "base",
+                    Presets = ["base"],
                     Title = "Root",
                     Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                     {

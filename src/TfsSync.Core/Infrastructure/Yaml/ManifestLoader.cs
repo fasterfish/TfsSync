@@ -1,4 +1,5 @@
 using YamlDotNet.Core;
+using YamlDotNet.Core.Events;
 using YamlDotNet.Serialization;
 
 namespace TfsSync.Core.Infrastructure.Yaml;
@@ -59,7 +60,22 @@ public sealed class ManifestLoader
         ManifestYaml? model;
         try
         {
-            model = _deserializer.Deserialize<ManifestYaml>(yaml);
+            using StringReader reader = new(yaml);
+            Parser parser = new(reader);
+            parser.Consume<StreamStart>();
+            model = parser.Accept<DocumentStart>(out _) ? _deserializer.Deserialize<ManifestYaml>(parser) : null;
+            if (parser.Accept<DocumentStart>(out DocumentStart? secondDocument))
+            {
+                return Result.Fail<ManifestDocument>(
+                [
+                    YamlDocumentSupport.CreateSchemaIssue(
+                        ValidationCodes.InvalidSchema,
+                        "Manifest files must contain a single YAML document.",
+                        YamlDocumentSupport.FormatLocation(normalizedSource, secondDocument.Start.Line)),
+                ]);
+            }
+
+            parser.Consume<StreamEnd>();
         }
         catch (YamlException exception)
         {
@@ -161,9 +177,17 @@ public sealed class ManifestLoader
                 $"{defaultsLocation}.writeBack"));
         }
 
+        YamlDocumentSupport.TryNormalizePresets(
+            model.Presets,
+            $"{defaultsLocation}.presets",
+            issues,
+            out IReadOnlyList<string> presets);
+
         return new ManifestDefaults
         {
             Project = YamlDocumentSupport.NormalizeOptionalText(model.Project),
+            Presets = presets,
+            Type = YamlDocumentSupport.NormalizeOptionalText(model.Type),
             HtmlProfile = YamlDocumentSupport.NormalizeOptionalText(model.HtmlProfile),
             Url = YamlDocumentSupport.NormalizeOptionalText(model.Url),
             Auth = YamlDocumentSupport.NormalizeOptionalText(model.Auth),
@@ -240,6 +264,9 @@ public sealed class ManifestLoader
         string tagsLocation = $"{location}.tags";
         YamlDocumentSupport.TryNormalizeTags(model.Tags, tagsLocation, issues, out IReadOnlyList<string> tags);
 
+        string presetsLocation = $"{location}.presets";
+        YamlDocumentSupport.TryNormalizePresets(model.Presets, presetsLocation, issues, out IReadOnlyList<string> presets);
+
         if (issues.Count > issuesBefore)
         {
             return null;
@@ -249,7 +276,7 @@ public sealed class ManifestLoader
         {
             Key = YamlDocumentSupport.NormalizeOptionalText(model.Key) ?? string.Empty,
             Id = model.Id,
-            Preset = YamlDocumentSupport.NormalizeOptionalText(model.Preset),
+            Presets = presets,
             WorkItemType = YamlDocumentSupport.NormalizeOptionalText(model.Type),
             Title = YamlDocumentSupport.NormalizeOptionalText(model.Title),
             DescriptionMarkdown = YamlDocumentSupport.NormalizeDescription(model.DescriptionMarkdown),

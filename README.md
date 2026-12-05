@@ -161,50 +161,58 @@ assigned ids. With `--json` it prints:
 Runnable examples:
 
 - [examples/manifest.yaml](examples/manifest.yaml) — items, `parent`, `parentId`, item-level
-  `htmlProfile`, `defaults.writeBack`, and manifest-level `fieldAliases`.
-- [examples/presets/base.yaml](examples/presets/base.yaml) — base preset with aliases and tags.
-- [examples/presets/backend-task.yaml](examples/presets/backend-task.yaml) — `extends: base` and
-  Task defaults.
+  `htmlProfile`, `defaults.presets`, `defaults.writeBack`, and manifest-level `fieldAliases`.
+- [examples/presets/base.yaml](examples/presets/base.yaml) — multi-document (`---`) preset file
+  declaring the `aliases` and `base` presets.
+- [examples/presets/backend-task.yaml](examples/presets/backend-task.yaml) —
+  `presets: [base, aliases]` and Task defaults.
 - [examples/onprem-ntlm-manifest.yaml](examples/onprem-ntlm-manifest.yaml) —
-  `defaults.url` / `defaults.auth: ntlm` / `defaults.apiVersion`.
+  `defaults.url` / `defaults.auth: ntlm` / `defaults.apiVersion` / `defaults.type`.
 
 ```yaml
 version: "1"                 # expected schema version (other values emit TFSSYNC2000)
 presetsPaths:                # non-recursive *.yaml / *.yml directories, relative to this file
   - ./presets
 defaults:                    # manifest-wide fallbacks
-  project: MyProject         # overridden by --project or TFS_PROJECT
+  project: TfsSyncSandbox   # overridden by --project or TFS_PROJECT
   htmlProfile: inline-styled # plain | default | inline-styled
-  url: "https://dev.azure.com/my-org/" # overridden by --url or TFS_URL
-  auth: pat                  # none | pat | ntlm; overridden by --auth or TFS_AUTH
-  apiVersion: "6.0"          # overridden by --api-version or TFS_API_VERSION
-  writeBack: true            # insert created ids into this file after a live apply
+  presets: [backend-task]    # items that omit `presets` inherit this list
+  writeBack: false           # insert created ids into this file after a live apply
 fieldAliases:                # readable names -> TFS field reference names
-  priority: Microsoft.VSTS.Common.Priority
-  storyPoints: Microsoft.VSTS.Scheduling.StoryPoints
+  valueArea: System.ValueArea
 items:                       # flat list; order is topologically sorted by parent
-  - key: feat-sync           # required, unique, case-insensitive
-    preset: base
-    type: Feature            # required on create unless a preset supplies it
-    title: "Declarative work items" # required on create
+  - key: feat-yaml-sync      # required, unique, case-insensitive
+    presets: [base, aliases] # overrides defaults.presets
+    type: Feature            # required on create unless presets or defaults.type supply it
+    title: "YAML-based Work Item Sync" # required on create
     descriptionMarkdown: |   # or descriptionFile: ./docs/api.md (mutually exclusive)
       ## Goal
-      Sync work items from YAML.
-    fields:
-      priority: 2            # alias -> Microsoft.VSTS.Common.Priority
-      System.ValueArea: Business
+      Automate work item decomposition for TFS / Azure DevOps via YAML presets.
     tags: [automation]
-  - key: task-api
-    parent: feat-sync        # link to another item in this manifest
-    preset: backend-task
-    title: "Implement the REST client"
+  - key: task-preset-engine
+    parent: feat-yaml-sync   # link to another item in this manifest
+    title: "Implement cascading YAML preset resolver" # type falls back to defaults.type
+    descriptionMarkdown: |
+      Support multi-level `presets`, cycle detection, and deterministic field merges.
+  - key: task-tfs-client
+    parent: feat-yaml-sync
     htmlProfile: plain       # this item overrides preset/default HTML profile
+    title: "Implement Server/Cloud compatible REST client"
     fields:
-      storyPoints: 5         # alias -> Microsoft.VSTS.Scheduling.StoryPoints
-  - key: task-existing
-    id: 1234                 # update existing item #1234 instead of creating
-    parentId: 5678           # link to existing item #5678; not with `parent`
+      priority: 1            # preset alias -> Microsoft.VSTS.Common.Priority
+  - key: task-existing-follow-up
+    id: 4242                 # update existing item #4242 instead of creating
+    parentId: 1234           # link to existing item #1234; not with `parent`
+    presets: [base]
+    type: Task
+    title: "Follow up on an existing work item"
+    fields:
+      valueArea: Business    # alias -> System.ValueArea
 ```
+
+`presets` accepts a list (`presets: [base, aliases]`) or a single string shorthand
+(`presets: base`). An item's `presets` replaces, rather than merges with, `defaults.presets`.
+Work item type resolution is `item.type` → preset `type` → `defaults.type`.
 
 ### Field aliases
 
@@ -225,53 +233,87 @@ items:
       storyPoints: 5           # resolves to Microsoft.VSTS.Scheduling.StoryPoints
 ```
 
-Aliases are inherited case-insensitively through `extends`; manifest aliases override preset
+Aliases are inherited case-insensitively through `presets`; manifest aliases override preset
 aliases. Alias keys inside `fields:` are expanded to their target reference names before field
 layers merge, so `priority` and `Microsoft.VSTS.Common.Priority` target the same field. Aliases
 cannot target `System.Title`, `System.Description`, or `System.Tags`; declaring either a reserved
 field or both an alias and its target in one `fields:` block fails validation.
 
-### Preset inheritance
+### Presets
 
-Each directory in `presetsPaths` is scanned at its top level. `extends` accepts one name or a list;
-later parents and the child preset override earlier parents.
-
-[examples/presets/base.yaml](examples/presets/base.yaml):
+Each directory in `presetsPaths` is scanned at its top level. A preset file may hold several
+documents separated by `---`; every document with a `name:` becomes a preset. Manifests stay
+single-document. `presets` accepts one name or a list; later entries override earlier ones, and a
+preset's own values override the presets it lists. [examples/presets/base.yaml](examples/presets/base.yaml)
+declares two presets in one file:
 
 ```yaml
-name: base
-htmlProfile: inline-styled
+name: aliases
 fieldAliases:
   area: System.AreaPath
   iteration: System.IterationPath
+  priority: Microsoft.VSTS.Common.Priority
+  storyPoints: Microsoft.VSTS.Scheduling.StoryPoints
+
+---
+name: base
+presets: [aliases]
+htmlProfile: inline-styled
 fields:
   area: TfsSyncSandbox
   iteration: TfsSyncSandbox
-tags: [tfssync]
+tags:
+  - tfssync
 ```
 
-[examples/presets/backend-task.yaml](examples/presets/backend-task.yaml):
+[examples/presets/backend-task.yaml](examples/presets/backend-task.yaml) chains presets and adds
+Task defaults:
 
 ```yaml
 name: backend-task
-extends: base
+presets: [base, aliases]
 type: Task
-fieldAliases:
-  priority: Microsoft.VSTS.Common.Priority
-  storyPoints: Microsoft.VSTS.Scheduling.StoryPoints
 fields:
   priority: 2
   storyPoints: 3
-tags: [backend, dotnet]
+tags:
+  - backend
+  - dotnet
+```
+
+An item that omits `presets` inherits the whole `defaults.presets` list; declaring item `presets`
+replaces that list. `defaults.type` is the final fallback when neither the item nor its presets
+declare a type. [examples/manifest.yaml](examples/manifest.yaml) uses both, and
+[examples/onprem-ntlm-manifest.yaml](examples/onprem-ntlm-manifest.yaml) relies on
+`defaults.type`:
+
+```yaml
+version: "1"
+defaults:
+  url: "https://tfs.company.local/tfs/DefaultCollection/"
+  auth: ntlm
+  apiVersion: "5.1"
+  project: MyProject
+  type: Task
+  writeBack: false
+items:
+  - key: onprem-onboarding
+    title: "Verify on-premises TFS connectivity"
+    descriptionMarkdown: |
+      Run `tfssync apply examples/onprem-ntlm-manifest.yaml --dry-run` before
+      sending any requests to the server.
+    tags:
+      - onprem
 ```
 
 Merge precedence:
 
-- **Scalars** (`type`, `htmlProfile`): child preset wins over parents; item `type` wins
-  over the preset; item `htmlProfile` wins over preset and `defaults.htmlProfile`.
-- **`fields`**: compared case-insensitively after alias expansion; later parents, child presets,
+- **Scalars** (`type`, `htmlProfile`): later presets win over earlier ones, a preset wins over its
+  parents, item `type` wins over preset `type` and `defaults.type`, and item `htmlProfile` wins
+  over preset and `defaults.htmlProfile`.
+- **`fields`**: compared case-insensitively after alias expansion; later presets, child presets,
   and item fields override earlier layers.
-- **`tags`**: combined across parent presets, child preset, and item, deduplicated
+- **`tags`**: combined across parent presets, child presets, and item, deduplicated
   case-insensitively while preserving first-seen casing.
 
 ### HTML profiles
