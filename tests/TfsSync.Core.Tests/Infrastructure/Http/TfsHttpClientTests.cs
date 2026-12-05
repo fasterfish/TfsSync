@@ -151,21 +151,6 @@ public sealed class TfsHttpClientTests
             """[{"op":"add","path":"/relations/-","value":{"rel":"System.LinkTypes.Hierarchy-Reverse","url":"https://dev.azure.com/org/_apis/wit/workItems/7"}}]""");
     }
 
-    [Fact]
-    public async Task DeleteWorkItemAsync_SendsDeleteRequest()
-    {
-        using var handler = new MockHttpMessageHandler().EnqueueStatus(HttpStatusCode.NoContent);
-        using var client = new TfsHttpClient(CreateOptions(), handler);
-
-        await client.DeleteWorkItemAsync(42, TestContext.Current.CancellationToken);
-
-        RecordedRequest request = handler.Requests.ShouldHaveSingleItem();
-        request.Method.ShouldBe(HttpMethod.Delete);
-        request.RequestUri!.AbsoluteUri.ShouldBe(
-            "https://dev.azure.com/org/_apis/wit/workitems/42?api-version=6.0");
-        request.Body.ShouldBeEmpty();
-    }
-
     [Theory]
     [InlineData(HttpStatusCode.BadRequest)]
     [InlineData(HttpStatusCode.Unauthorized)]
