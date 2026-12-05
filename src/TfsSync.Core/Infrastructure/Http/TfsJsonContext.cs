@@ -50,6 +50,4 @@ internal sealed record TfsErrorResponse
 [JsonSerializable(typeof(TfsWorkItemResponse))]
 [JsonSerializable(typeof(TfsErrorResponse))]
 [JsonSerializable(typeof(List<TfsSync.Core.Domain.WorkItemPatchOperation>))]
-internal sealed partial class TfsJsonContext : JsonSerializerContext
-{
-}
+internal sealed partial class TfsJsonContext : JsonSerializerContext;
