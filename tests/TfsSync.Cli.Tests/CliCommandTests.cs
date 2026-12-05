@@ -25,6 +25,58 @@ public sealed class CliCommandTests
     }
 
     [Fact]
+    public void Validate_Verbose_WritesDiagnosticsToStderrOnly()
+    {
+        (int exitCode, string output, string diagnostics) = CliRunner.RunWithDiagnostics(
+            "validate",
+            RepositoryPaths.ExampleManifest,
+            "--verbose");
+
+        exitCode.ShouldBe(0);
+        output.ShouldContain("Validation succeeded");
+        output.ShouldNotContain("[cli]");
+        diagnostics.ShouldContain("[cli] validate: loading manifest");
+        diagnostics.ShouldContain("work item(s) resolved");
+    }
+
+    [Fact]
+    public void Validate_WithoutVerbose_WritesNoDiagnostics()
+    {
+        (int exitCode, string _, string diagnostics) = CliRunner.RunWithDiagnostics(
+            "validate",
+            RepositoryPaths.ExampleManifest);
+
+        exitCode.ShouldBe(0);
+        diagnostics.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Validate_Help_ListsVerboseOption()
+    {
+        (int exitCode, string output) = CliRunner.Run("validate", "--help");
+
+        exitCode.ShouldBe(0);
+        output.ShouldContain("--verbose");
+        output.ShouldContain("stderr");
+    }
+
+    [Fact]
+    public void Apply_DryRun_Verbose_WritesCliDiagnosticsWithoutChangingStdout()
+    {
+        (int exitCode, string output, string diagnostics) = CliRunner.RunWithDiagnostics(
+            "apply",
+            RepositoryPaths.ExampleManifest,
+            "--dry-run",
+            "-v");
+
+        exitCode.ShouldBe(0);
+        output.ShouldContain("Dry run");
+        output.ShouldNotContain("[cli]");
+        diagnostics.ShouldContain("[cli] apply: plan contains");
+        diagnostics.ShouldContain("dry run");
+    }
+
+    [Fact]
     public void Validate_MissingManifest_ReturnsInvalidInput()
     {
         (int exitCode, string output) = CliRunner.Run(

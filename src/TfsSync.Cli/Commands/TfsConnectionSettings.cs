@@ -5,7 +5,7 @@ namespace TfsSync.Cli.Commands;
 /// <summary>
 /// Defines the connection options shared by commands that call TFS.
 /// </summary>
-public class TfsConnectionSettings : CommandSettings
+public class TfsConnectionSettings : CliCommandSettings
 {
     /// <summary>
     /// Gets or sets the collection/organization base URL WITHOUT project name

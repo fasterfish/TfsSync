@@ -5,7 +5,7 @@ namespace TfsSync.Cli.Commands;
 /// <summary>
 /// Settings for <c>tfssync render-html</c>.
 /// </summary>
-public sealed class RenderHtmlSettings : CommandSettings
+public sealed class RenderHtmlSettings : CliCommandSettings
 {
     /// <summary>
     /// Gets or sets the Markdown file or manifest path.
@@ -29,21 +29,26 @@ internal sealed class RenderHtmlCommand : Command<RenderHtmlSettings>
 
     private readonly ManifestService _manifests;
     private readonly IDescriptionCanonicalizer _canonicalizer;
+    private readonly StderrDiagnosticLogger _logger;
 
     /// <summary>
     /// Initializes the command.
     /// </summary>
     /// <param name="manifests">The manifest loader.</param>
     /// <param name="canonicalizer">The Markdown renderer.</param>
+    /// <param name="logger">The opt-in diagnostic logger.</param>
     public RenderHtmlCommand(
         ManifestService manifests,
-        IDescriptionCanonicalizer canonicalizer)
+        IDescriptionCanonicalizer canonicalizer,
+        StderrDiagnosticLogger logger)
     {
         ArgumentNullException.ThrowIfNull(manifests);
         ArgumentNullException.ThrowIfNull(canonicalizer);
+        ArgumentNullException.ThrowIfNull(logger);
 
         _manifests = manifests;
         _canonicalizer = canonicalizer;
+        _logger = logger;
     }
 
     /// <inheritdoc />
@@ -52,6 +57,8 @@ internal sealed class RenderHtmlCommand : Command<RenderHtmlSettings>
         ArgumentNullException.ThrowIfNull(settings);
 
         IAnsiConsole console = AnsiConsole.Console;
+        _logger.IsEnabled = settings.Verbose;
+        _logger.Log("cli", $"render-html: rendering '{settings.Path}'");
 
         HtmlStyleProfile? profileOverride = null;
         if (!string.IsNullOrWhiteSpace(settings.Profile))

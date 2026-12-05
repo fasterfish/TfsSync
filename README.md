@@ -106,6 +106,8 @@ tfssync apply examples/manifest.yaml --project MyProject
 - `--dry-run` prints the plan without creating or updating anything.
 - `--json` writes one JSON object instead of Spectre.Console tables.
 - `--write-back` / `--no-write-back` override `defaults.writeBack`; passing both exits with `2`.
+- `-v` / `--verbose` writes `[cli]`, `[sync]`, and `[http]` diagnostics to `stderr`, leaving
+  stdout clean for tables, HTML, and `--json`.
 
 Exit codes: `0` success, `1` runtime failure (TFS/HTTP error, failed branch, cancellation), `2`
 invalid input, manifest, or configuration.
@@ -140,8 +142,18 @@ Work item #42 rev 7
 └────────────────────────────────────┴──────────────────────────────────────┘
 ```
 
+```text
+$ tfssync apply examples/manifest.yaml --dry-run --verbose
+[cli] apply: loading manifest 'examples/manifest.yaml'
+[cli] apply: plan contains 4 work item(s)
+[cli] apply: dry run, no TFS requests will be sent
+Sync plan
+...
+```
+
 A live `apply` prints a summary table (`CREATED`, `UPDATED`, `UNCHANGED`, `SKIPPED`, `FAILED`) with
-assigned ids. With `--json` it prints:
+assigned ids; the `Details` column summarizes the created type/revision, changed field names, or
+parent link. With `--json` it prints:
 
 ```json
 {
@@ -152,7 +164,7 @@ assigned ids. With `--json` it prints:
   "unchangedCount": 0,
   "skippedCount": 0,
   "failedCount": 0,
-  "items": [{ "key": "task-api", "outcome": "created", "id": 501, "message": null }]
+  "items": [{ "key": "task-api", "outcome": "created", "id": 501, "message": "Task (rev 1)" }]
 }
 ```
 

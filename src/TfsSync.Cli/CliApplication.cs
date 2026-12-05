@@ -1,6 +1,7 @@
 using System.Runtime.ExceptionServices;
 using Microsoft.Extensions.DependencyInjection;
 using TfsSync.Cli.Commands;
+using TfsSync.Core.Application;
 using TfsSync.Core.Application.Html;
 using TfsSync.Core.Infrastructure.Markdown;
 
@@ -16,9 +17,12 @@ public static class CliApplication
     /// </summary>
     /// <param name="args">The command line arguments.</param>
     /// <param name="console">The console that receives command output; defaults to <see cref="AnsiConsole.Console"/>.</param>
+    /// <param name="diagnostics">
+    /// The writer that receives opt-in <c>--verbose</c> diagnostics; defaults to <see cref="Console.Error"/>.
+    /// </param>
     /// <returns>A deterministic exit code: <c>0</c> success, <c>1</c> runtime failure, <c>2</c> invalid input or configuration.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="args"/> is <see langword="null"/>.</exception>
-    public static int Run(string[] args, IAnsiConsole? console = null)
+    public static int Run(string[] args, IAnsiConsole? console = null, TextWriter? diagnostics = null)
     {
         ArgumentNullException.ThrowIfNull(args);
 
@@ -28,7 +32,10 @@ public static class CliApplication
         CommandApp? app = null;
         try
         {
+            StderrDiagnosticLogger diagnosticLogger = new(diagnostics ?? Console.Error);
             ServiceCollection services = new ServiceCollection();
+            services.AddSingleton(diagnosticLogger);
+            services.AddSingleton<IDiagnosticLogger>(diagnosticLogger);
             services.AddSingleton<IHtmlTransformer, HtmlTransformer>();
             services.AddSingleton<IDescriptionCanonicalizer, MarkdownCanonicalizer>();
             services.AddSingleton<ManifestService>();
