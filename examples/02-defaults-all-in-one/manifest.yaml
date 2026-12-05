@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../schemas/manifest.schema.json
 # Approach 2: All-in-one without presets — everything lives in one manifest using `defaults`
 # and on-premises TFS connection settings in `tfs`.
 #   tfssync validate examples/02-defaults-all-in-one/manifest.yaml

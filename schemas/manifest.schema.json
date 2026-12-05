@@ -1,0 +1,283 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/fasterfish/TfsSync/main/schemas/manifest.schema.json",
+  "title": "TfsSync manifest",
+  "description": "A TfsSync manifest declares cascading presets, connection settings, and the work item hierarchy to create or update.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version"],
+  "properties": {
+    "version": {
+      "description": "Manifest schema version. `\"1\"` is the only accepted value today; other values emit TFSSYNC2000.",
+      "type": ["string", "number"]
+    },
+    "presetsPaths": {
+      "description": "Directories scanned for top-level `*.yaml` / `*.yml` preset files.",
+      "$ref": "#/$defs/pathList"
+    },
+    "presetPaths": {
+      "description": "Alias of `presetsPaths`; directories scanned for preset YAML files.",
+      "$ref": "#/$defs/pathList"
+    },
+    "writeBack": {
+      "description": "Inserts created work item ids back into this manifest in place. Defaults to `false`.",
+      "type": "boolean",
+      "default": false
+    },
+    "tfs": {
+      "description": "Connection settings. `pat` is intentionally rejected here: supply PATs only through the `TFS_PAT` environment variable.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "description": "Collection or organization root URL without the project, for example `https://tfs.local/tfs/DefaultCollection/` or `https://dev.azure.com/my-org/`.",
+          "type": "string"
+        },
+        "auth": {
+          "description": "Authentication mode. Defaults to `pat` when `TFS_PAT` is set, otherwise `none`.",
+          "type": "string",
+          "enum": ["none", "pat", "ntlm"]
+        },
+        "apiVersion": {
+          "description": "`api-version` query value: `6.0` for Server 2020+/Cloud, `5.0`/`5.1` for TFS 2018/2019. Defaults to `6.0`.",
+          "type": "string"
+        },
+        "project": {
+          "description": "Target team project name.",
+          "type": "string"
+        }
+      }
+    },
+    "inlinePresets": {
+      "description": "Preset bodies embedded directly in the manifest instead of preset files.",
+      "type": "array",
+      "items": {
+        "description": "One inline preset with the same shape as a preset file document.",
+        "$ref": "#/$defs/preset"
+      }
+    },
+    "defaults": {
+      "description": "Preset-shaped defaults applied to every item; omit `name` because defaults are never referenced by name.",
+      "$ref": "#/$defs/presetBody"
+    },
+    "items": {
+      "description": "Work items to create or update, in parent-friendly order; parents are always processed before children.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/workItem"
+      }
+    }
+  },
+  "$defs": {
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "pathList": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/nonEmptyString"
+      }
+    },
+    "nameOrNames": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/nonEmptyString"
+          }
+        }
+      ]
+    },
+    "htmlProfile": {
+      "type": "string",
+      "enum": ["plain", "default", "inline-styled"]
+    },
+    "fieldValues": {
+      "type": "object",
+      "additionalProperties": {
+        "type": ["string", "number", "boolean"]
+      }
+    },
+    "aliasMap": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/nonEmptyString"
+      }
+    },
+    "presetBody": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "presets": {
+          "description": "Parent presets merged before this body. Accepts one name or a non-empty list of names.",
+          "$ref": "#/$defs/nameOrNames"
+        },
+        "type": {
+          "description": "Default TFS work item type (for example `Task` or `Feature`).",
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "htmlProfile": {
+          "description": "HTML rendering profile applied to `System.Description` unless an item overrides it.",
+          "$ref": "#/$defs/htmlProfile"
+        },
+        "fields": {
+          "description": "TFS field reference names (or declared field aliases) mapped to scalar values.",
+          "$ref": "#/$defs/fieldValues"
+        },
+        "fieldAliases": {
+          "description": "Readable field aliases mapped to exact TFS field reference names.",
+          "$ref": "#/$defs/aliasMap"
+        },
+        "linkAliases": {
+          "description": "Readable link aliases mapped to TFS relation reference names.",
+          "$ref": "#/$defs/aliasMap"
+        },
+        "tags": {
+          "description": "Tags combined into `System.Tags`. Accepts one tag or a non-empty list of tags.",
+          "$ref": "#/$defs/nameOrNames"
+        }
+      }
+    },
+    "preset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "description": "Unique preset name that items reference from `presets`.",
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "presets": {
+          "description": "Parent presets merged before this preset. Accepts one name or a non-empty list of names.",
+          "$ref": "#/$defs/nameOrNames"
+        },
+        "type": {
+          "description": "Default TFS work item type (for example `Task` or `Feature`) contributed by this preset.",
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "htmlProfile": {
+          "description": "HTML rendering profile applied to `System.Description` unless an item overrides it.",
+          "$ref": "#/$defs/htmlProfile"
+        },
+        "fields": {
+          "description": "TFS field reference names (or declared field aliases) mapped to scalar values.",
+          "$ref": "#/$defs/fieldValues"
+        },
+        "fieldAliases": {
+          "description": "Readable field aliases mapped to exact TFS field reference names.",
+          "$ref": "#/$defs/aliasMap"
+        },
+        "linkAliases": {
+          "description": "Readable link aliases mapped to TFS relation reference names.",
+          "$ref": "#/$defs/aliasMap"
+        },
+        "tags": {
+          "description": "Tags combined into `System.Tags`. Accepts one tag or a non-empty list of tags.",
+          "$ref": "#/$defs/nameOrNames"
+        }
+      }
+    },
+    "linkTarget": {
+      "oneOf": [
+        {
+          "description": "Manifest item key (quote numeric keys so they stay strings).",
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        {
+          "description": "Existing TFS work item id (an unquoted integer).",
+          "type": "integer",
+          "minimum": 1
+        }
+      ]
+    },
+    "linkTargets": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/linkTarget"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/linkTarget"
+          }
+        }
+      ]
+    },
+    "workItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key"],
+      "properties": {
+        "key": {
+          "description": "Required, unique (case-insensitive) manifest key used for parent and link references; never sent to TFS.",
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "id": {
+          "description": "Existing work item id. When present the item is updated instead of created.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "presets": {
+          "description": "Presets merged into this item. Accepts one name or a non-empty list of names.",
+          "$ref": "#/$defs/nameOrNames"
+        },
+        "type": {
+          "description": "TFS work item type; overrides types from `defaults` and presets.",
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "title": {
+          "description": "Work item title mapped to `System.Title`; required on create.",
+          "type": "string"
+        },
+        "descriptionMarkdown": {
+          "description": "Inline Markdown rendered to canonical TFS HTML for `System.Description`; mutually exclusive with `descriptionFile`.",
+          "type": "string"
+        },
+        "descriptionFile": {
+          "description": "Manifest-relative Markdown file rendered to canonical TFS HTML; mutually exclusive with `descriptionMarkdown`.",
+          "type": "string"
+        },
+        "htmlProfile": {
+          "description": "HTML rendering profile overriding the preset and `defaults` profiles for this item.",
+          "$ref": "#/$defs/htmlProfile"
+        },
+        "fields": {
+          "description": "Writable TFS field reference names (or declared aliases) mapped to scalar values.",
+          "$ref": "#/$defs/fieldValues"
+        },
+        "tags": {
+          "description": "Tags written to `System.Tags`; on update this replaces the item's existing tags.",
+          "$ref": "#/$defs/nameOrNames"
+        },
+        "parent": {
+          "description": "Manifest key of the parent item; hierarchy is added only when missing. Never combine with `parentId`.",
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        "parentId": {
+          "description": "Existing TFS work item id of the parent. Never combine with `parent`.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "links": {
+          "description": "Non-hierarchy relations keyed by built-in alias, `linkAliases` alias, or full TFS relation reference name.",
+          "type": "object",
+          "propertyNames": {
+            "not": {
+              "enum": ["parent", "System.LinkTypes.Hierarchy-Reverse"]
+            }
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/linkTargets"
+          }
+        }
+      }
+    }
+  }
+}
