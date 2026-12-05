@@ -23,7 +23,7 @@ public sealed class ManifestLoaderTests
             items:
               - key: root
                 id: 42
-                preset: base
+                presets: [base]
                 type: Feature
                 title: Root
                 descriptionMarkdown: |
@@ -53,7 +53,7 @@ public sealed class ManifestLoaderTests
         WorkItemNode root = manifest.Items[0];
         root.Key.ShouldBe("root");
         root.Id.ShouldBe(42);
-        root.Preset.ShouldBe("base");
+        root.Presets.ShouldBe(["base"], ignoreOrder: false);
         root.WorkItemType.ShouldBe("Feature");
         root.Title.ShouldBe("Root");
         root.DescriptionMarkdown.ShouldNotBeNull();
@@ -201,6 +201,42 @@ public sealed class ManifestLoaderTests
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidYaml);
+    }
+
+    [Fact]
+    public void Parse_MultipleDocuments_ReportsSingleDocumentError()
+    {
+        const string yaml = """
+            version: "1"
+            items: []
+            ---
+            version: "1"
+            items: []
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        ValidationIssue issue = result.Issues.ShouldHaveSingleItem();
+        issue.Code.ShouldBe(ValidationCodes.InvalidSchema);
+        issue.Message.ShouldBe("Manifest files must contain a single YAML document.");
+    }
+
+    [Fact]
+    public void Parse_TrailingDocumentSeparator_ReportsSingleDocumentError()
+    {
+        const string yaml = """
+            version: "1"
+            items: []
+            ---
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue =>
+            issue.Code == ValidationCodes.InvalidSchema &&
+            issue.Message == "Manifest files must contain a single YAML document.");
     }
 
     [Fact]

@@ -15,7 +15,7 @@ public static class ManifestValidator
     /// Validates <paramref name="manifest"/> and resolves every work item using <paramref name="presets"/>.
     /// </summary>
     /// <param name="manifest">The manifest to validate.</param>
-    /// <param name="presets">The resolver that flattens preset inheritance.</param>
+    /// <param name="presets">The resolver that flattens preset <c>presets</c> lists.</param>
     /// <returns>A report containing all issues and, when no errors occurred, the resolved items.</returns>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="manifest"/> or <paramref name="presets"/> is <see langword="null"/>.
@@ -116,10 +116,12 @@ public static class ManifestValidator
             return null;
         }
 
+        IReadOnlyList<string> effectivePresets = node.Presets.Count > 0 ? node.Presets : manifest.Defaults.Presets;
         PresetDocument? preset = null;
-        if (!string.IsNullOrWhiteSpace(node.Preset))
+        if (effectivePresets.Count > 0)
         {
-            Result<PresetDocument> presetResult = presets.Resolve(node.Preset);
+            string presetLocation = node.Presets.Count > 0 ? $"{path}.presets" : "defaults.presets";
+            Result<PresetDocument> presetResult = presets.Resolve(effectivePresets);
             if (presetResult.IsSuccess)
             {
                 preset = presetResult.Value;
@@ -128,7 +130,7 @@ public static class ManifestValidator
             {
                 foreach (ValidationIssue issue in presetResult.Issues)
                 {
-                    issues.Add(issue with { Location = $"{path}.preset" });
+                    issues.Add(issue with { Location = presetLocation });
                 }
             }
         }
@@ -144,14 +146,14 @@ public static class ManifestValidator
             });
         }
 
-        string? workItemType = node.WorkItemType ?? preset?.Type;
+        string? workItemType = node.WorkItemType ?? preset?.Type ?? manifest.Defaults.Type;
         if (node.Id is null && string.IsNullOrWhiteSpace(workItemType))
         {
             issues.Add(new ValidationIssue
             {
                 Severity = ValidationSeverity.Error,
                 Code = ValidationCodes.MissingRequiredValue,
-                Message = $"Work item '{node.Key}' must declare a type or use a preset that declares one.",
+                Message = $"Work item '{node.Key}' must declare a type or use a preset or default that declares one.",
                 Location = $"{path}.type",
             });
         }

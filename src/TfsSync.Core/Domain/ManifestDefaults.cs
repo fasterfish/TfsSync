@@ -13,6 +13,19 @@ public sealed record ManifestDefaults
     public string? Project { get; init; }
 
     /// <summary>
+    /// Gets the presets applied to every work item that does not declare its own <c>presets</c> list.
+    /// </summary>
+    /// <remarks>
+    /// Presets merge in declaration order; later presets override earlier presets.
+    /// </remarks>
+    public IReadOnlyList<string> Presets { get; init; } = [];
+
+    /// <summary>
+    /// Gets the default Azure DevOps work item type used when neither the item nor its presets declare one.
+    /// </summary>
+    public string? Type { get; init; }
+
+    /// <summary>
     /// Gets the default HTML rendering profile.
     /// </summary>
     public string? HtmlProfile { get; init; }

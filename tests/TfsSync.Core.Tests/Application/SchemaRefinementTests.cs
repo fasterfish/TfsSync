@@ -13,7 +13,7 @@ public sealed class SchemaRefinementTests
             new PresetDocument { Name = "base", Type = "Task", HtmlProfile = "inline-styled" },
         ]);
         ManifestDocument manifest = CreateManifest(
-            new WorkItemNode { Key = "root", Preset = "base", Title = "Root", HtmlProfile = "plain" }) with
+            new WorkItemNode { Key = "root", Presets = ["base"], Title = "Root", HtmlProfile = "plain" }) with
         {
             Defaults = new ManifestDefaults { Project = "P", HtmlProfile = "default" },
         };
@@ -62,7 +62,7 @@ public sealed class SchemaRefinementTests
             },
         ]);
         ManifestDocument manifest = CreateManifest(
-            new WorkItemNode { Key = "root", Preset = "base", Title = "Root" });
+            new WorkItemNode { Key = "root", Presets = ["base"], Title = "Root" });
 
         ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
 

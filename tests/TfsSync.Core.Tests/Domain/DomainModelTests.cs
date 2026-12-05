@@ -10,7 +10,7 @@ public sealed class DomainModelTests
         WorkItemNode node = new WorkItemNode { Key = "root" };
 
         node.Id.ShouldBeNull();
-        node.Preset.ShouldBeNull();
+        node.Presets.ShouldBeEmpty();
         node.WorkItemType.ShouldBeNull();
         node.Title.ShouldBeNull();
         node.Fields.ShouldBeEmpty();
@@ -75,7 +75,7 @@ public sealed class DomainModelTests
     {
         PresetDocument preset = new PresetDocument { Name = "base" };
 
-        preset.Extends.ShouldBeEmpty();
+        preset.Presets.ShouldBeEmpty();
         preset.Type.ShouldBeNull();
         preset.HtmlProfile.ShouldBeNull();
         preset.Fields.ShouldBeEmpty();

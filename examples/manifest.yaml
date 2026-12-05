@@ -7,14 +7,13 @@ presetsPaths:
 defaults:
   project: TfsSyncSandbox
   htmlProfile: inline-styled
-  writeBack: true # after a live apply, insert created ids into this file
+  presets: [backend-task] # applied to items that do not declare their own `presets`
+  writeBack: false # pass --write-back on a live apply (or set true) to insert created ids
 fieldAliases:
-  priority: Microsoft.VSTS.Common.Priority
-  storyPoints: Microsoft.VSTS.Scheduling.StoryPoints
   valueArea: System.ValueArea
 items:
   - key: feat-yaml-sync
-    preset: base
+    presets: [base, aliases] # overrides defaults.presets
     type: Feature
     title: "YAML-based Work Item Sync"
     descriptionMarkdown: |
@@ -29,15 +28,13 @@ items:
       - automation
 
   - key: task-preset-engine
-    parent: feat-yaml-sync # links to another item declared in this manifest
-    preset: backend-task
+    parent: feat-yaml-sync # inherits presets: [backend-task] and type: Task from defaults
     title: "Implement cascading YAML preset resolver"
     descriptionMarkdown: |
-      Support multi-level `extends`, cycle detection, and deterministic field merges.
+      Support multi-level `presets`, cycle detection, and deterministic field merges.
 
   - key: task-tfs-client
-    parent: feat-yaml-sync
-    preset: backend-task
+    parent: feat-yaml-sync # inherits presets: [backend-task] and type: Task from defaults
     htmlProfile: plain # item-level override of the preset/default profile
     title: "Implement Server/Cloud compatible REST client"
     fields:
@@ -48,6 +45,7 @@ items:
   - key: task-existing-follow-up
     id: 4242 # runtime-specific: update existing work item #4242 instead of creating one
     parentId: 1234 # runtime-specific: link to existing work item #1234
+    presets: [base]
     type: Task
     title: "Follow up on an existing work item"
     fields:

@@ -1,7 +1,7 @@
 namespace TfsSync.Core.Application;
 
 /// <summary>
-/// Resolves preset inheritance chains into a single merged preset.
+/// Resolves one or more presets, including the presets they reference, into a single merged preset.
 /// </summary>
 public sealed class PresetResolver
 {
@@ -30,13 +30,53 @@ public sealed class PresetResolver
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(presetName);
 
+        return Resolve([presetName]);
+    }
+
+    /// <summary>
+    /// Resolves the presets named in <paramref name="presetNames"/>, including all ancestors.
+    /// </summary>
+    /// <param name="presetNames">The preset names in declaration order; matching is case-insensitive.</param>
+    /// <returns>
+    /// A successful result containing the merged presets, or a failed result describing missing
+    /// presets and inheritance cycles.
+    /// </returns>
+    /// <remarks>
+    /// Shared ancestors are emitted once, before their dependents, so diamond-shaped inheritance
+    /// never reapplies an ancestor over a sibling override. Later presets override earlier presets.
+    /// </remarks>
+    public Result<PresetDocument> Resolve(IReadOnlyList<string> presetNames)
+    {
+        ArgumentNullException.ThrowIfNull(presetNames);
+
+        if (presetNames.Count == 0)
+        {
+            return Result.Fail<PresetDocument>(
+            [
+                new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.InvalidSchema,
+                    Message = "At least one preset name is required.",
+                    Location = "presets",
+                },
+            ]);
+        }
+
         List<string> order = [];
         HashSet<string> emitted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         List<string> stack = [];
         List<ValidationIssue> issues = [];
 
-        bool collected = CollectOrder(presetName, order, emitted, stack, issues);
-        if (!collected || issues.Count > 0)
+        foreach (string presetName in presetNames)
+        {
+            if (!CollectOrder(presetName, order, emitted, stack, issues))
+            {
+                return Result.Fail<PresetDocument>(issues);
+            }
+        }
+
+        if (issues.Count > 0)
         {
             return Result.Fail<PresetDocument>(issues);
         }
@@ -55,7 +95,7 @@ public sealed class PresetResolver
 
         if (merged is null)
         {
-            issues.Add(CreateMissingPresetIssue(presetName));
+            issues.Add(CreateMissingPresetIssue(presetNames[0]));
             return Result.Fail<PresetDocument>(issues);
         }
 
@@ -102,7 +142,7 @@ public sealed class PresetResolver
         stack.Add(preset.Name);
         try
         {
-            if (preset.Extends.Any(parentName => !CollectOrder(parentName, order, emitted, stack, issues)))
+            if (preset.Presets.Any(parentName => !CollectOrder(parentName, order, emitted, stack, issues)))
             {
                 return false;
             }
@@ -138,7 +178,7 @@ public sealed class PresetResolver
         return new PresetDocument
         {
             Name = declaration.Name,
-            Extends = [],
+            Presets = [],
             Type = declaration.Type ?? parent?.Type,
             HtmlProfile = declaration.HtmlProfile ?? parent?.HtmlProfile,
             FieldAliases = aliases,

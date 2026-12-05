@@ -6,18 +6,18 @@ namespace TfsSync.Core.Domain;
 public sealed record PresetDocument
 {
     /// <summary>
-    /// Gets the preset name used by <c>extends</c> references and manifest <c>preset</c> values.
+    /// Gets the preset name referenced by <c>presets</c> lists in presets, manifest defaults, and work items.
     /// </summary>
     public required string Name { get; init; }
 
     /// <summary>
-    /// Gets the names of the presets this preset inherits from.
+    /// Gets the names of the presets referenced by this preset.
     /// </summary>
     /// <remarks>
-    /// Parents apply in declaration order; later parents override earlier parents, and this
-    /// preset overrides every parent.
+    /// Referenced presets apply in declaration order; later presets override earlier presets, and this
+    /// preset overrides every referenced preset.
     /// </remarks>
-    public IReadOnlyList<string> Extends { get; init; } = [];
+    public IReadOnlyList<string> Presets { get; init; } = [];
 
     /// <summary>
     /// Gets the Azure DevOps work item type contributed by the preset.

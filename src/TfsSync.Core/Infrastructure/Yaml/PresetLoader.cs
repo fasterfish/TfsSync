@@ -1,5 +1,6 @@
 using TfsSync.Core.Application;
 using YamlDotNet.Core;
+using YamlDotNet.Core.Events;
 using YamlDotNet.Serialization;
 
 namespace TfsSync.Core.Infrastructure.Yaml;
@@ -21,11 +22,11 @@ public sealed class PresetLoader
     }
 
     /// <summary>
-    /// Loads the preset stored in <paramref name="path"/>.
+    /// Loads every preset document stored in <paramref name="path"/>.
     /// </summary>
-    /// <param name="path">The path of a YAML preset file.</param>
-    /// <returns>A successful result with the preset, or a failed result with parsing issues.</returns>
-    public Result<PresetDocument> LoadFile(string path)
+    /// <param name="path">The path of a YAML preset file that may contain multiple <c>---</c> documents.</param>
+    /// <returns>A successful result with the presets, or a failed result with parsing issues.</returns>
+    public Result<IReadOnlyList<PresetDocument>> LoadFile(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
@@ -37,40 +38,53 @@ public sealed class PresetLoader
         }
         catch (IOException exception)
         {
-            return Result.Fail<PresetDocument>([CreateReadIssue(fullPath, exception.Message)]);
+            return Result.Fail<IReadOnlyList<PresetDocument>>([CreateReadIssue(fullPath, exception.Message)]);
         }
         catch (UnauthorizedAccessException exception)
         {
-            return Result.Fail<PresetDocument>([CreateReadIssue(fullPath, exception.Message)]);
+            return Result.Fail<IReadOnlyList<PresetDocument>>([CreateReadIssue(fullPath, exception.Message)]);
         }
 
         return Parse(yaml, fullPath);
     }
 
     /// <summary>
-    /// Parses a preset from YAML text.
+    /// Parses every preset document from YAML text, including documents separated by <c>---</c>.
     /// </summary>
-    /// <param name="yaml">The YAML document.</param>
+    /// <param name="yaml">The YAML stream.</param>
     /// <param name="sourcePath">An optional source path used in issue locations.</param>
-    /// <returns>A successful result with the preset, or a failed result with parsing issues.</returns>
-    public Result<PresetDocument> Parse(string yaml, string? sourcePath = null)
+    /// <returns>A successful result with the presets, or a failed result with parsing issues.</returns>
+    public Result<IReadOnlyList<PresetDocument>> Parse(string yaml, string? sourcePath = null)
     {
         ArgumentNullException.ThrowIfNull(yaml);
 
         string? normalizedSource = string.IsNullOrWhiteSpace(sourcePath) ? null : Path.GetFullPath(sourcePath);
-        PresetYaml? model;
+        List<(PresetYaml Model, long Line)> documents = [];
         try
         {
-            model = _deserializer.Deserialize<PresetYaml>(yaml);
+            using StringReader reader = new(yaml);
+            Parser parser = new(reader);
+            parser.Consume<StreamStart>();
+            while (parser.Accept<DocumentStart>(out DocumentStart? documentStart))
+            {
+                PresetYaml? model = _deserializer.Deserialize<PresetYaml>(parser);
+                if (model is not null)
+                {
+                    documents.Add((model, documentStart.Start.Line));
+                }
+            }
+
+            parser.Consume<StreamEnd>();
         }
         catch (YamlException exception)
         {
-            return Result.Fail<PresetDocument>([YamlDocumentSupport.CreateParseIssue(normalizedSource, exception)]);
+            return Result.Fail<IReadOnlyList<PresetDocument>>(
+                [YamlDocumentSupport.CreateParseIssue(normalizedSource, exception)]);
         }
 
-        if (model is null)
+        if (documents.Count == 0)
         {
-            return Result.Fail<PresetDocument>(
+            return Result.Fail<IReadOnlyList<PresetDocument>>(
             [
                 YamlDocumentSupport.CreateSchemaIssue(
                     ValidationCodes.InvalidSchema,
@@ -79,43 +93,72 @@ public sealed class PresetLoader
             ]);
         }
 
+        bool multipleDocuments = documents.Count > 1;
         List<ValidationIssue> issues = [];
+        List<PresetDocument> presets = new List<PresetDocument>(documents.Count);
+        foreach ((PresetYaml model, long line) in documents)
+        {
+            string? documentSource = multipleDocuments
+                ? YamlDocumentSupport.FormatLocation(normalizedSource, line)
+                : normalizedSource;
+            PresetDocument? preset = BuildDocument(model, documentSource, issues);
+            if (preset is not null)
+            {
+                presets.Add(preset);
+            }
+        }
+
+        if (issues.Count > 0)
+        {
+            return Result.Fail<IReadOnlyList<PresetDocument>>(issues);
+        }
+
+        return Result.Ok<IReadOnlyList<PresetDocument>>(presets);
+    }
+
+    private static PresetDocument? BuildDocument(
+        PresetYaml model,
+        string? documentSource,
+        List<ValidationIssue> issues)
+    {
+        int issuesBefore = issues.Count;
+
         string? name = YamlDocumentSupport.NormalizeOptionalText(model.Name);
         if (name is null)
         {
             issues.Add(YamlDocumentSupport.CreateSchemaIssue(
                 ValidationCodes.InvalidSchema,
                 "A preset must declare a non-empty name.",
-                YamlDocumentSupport.CombineLocation(normalizedSource, "name")));
+                YamlDocumentSupport.CombineLocation(documentSource, "name")));
         }
 
-        string extendsLocation = YamlDocumentSupport.CombineLocation(normalizedSource, "extends");
-        YamlDocumentSupport.TryNormalizeExtends(model.Extends, extendsLocation, issues, out IReadOnlyList<string> extends);
+        string presetsLocation = YamlDocumentSupport.CombineLocation(documentSource, "presets");
+        YamlDocumentSupport.TryNormalizePresets(model.Presets, presetsLocation, issues, out IReadOnlyList<string> presets);
 
-        string tagsLocation = YamlDocumentSupport.CombineLocation(normalizedSource, "tags");
+        string tagsLocation = YamlDocumentSupport.CombineLocation(documentSource, "tags");
         YamlDocumentSupport.TryNormalizeTags(model.Tags, tagsLocation, issues, out IReadOnlyList<string> tags);
 
-        string fieldsLocation = YamlDocumentSupport.CombineLocation(normalizedSource, "fields");
+        string fieldsLocation = YamlDocumentSupport.CombineLocation(documentSource, "fields");
         YamlDocumentSupport.TryBuildFields(model.Fields, fieldsLocation, issues, out FrozenDictionary<string, string> fields);
 
-        string aliasesLocation = YamlDocumentSupport.CombineLocation(normalizedSource, "fieldAliases");
+        string aliasesLocation = YamlDocumentSupport.CombineLocation(documentSource, "fieldAliases");
         YamlDocumentSupport.TryBuildFieldAliases(model.FieldAliases, aliasesLocation, issues, out FrozenDictionary<string, string> fieldAliases);
 
-        if (issues.Count > 0)
+        if (issues.Count > issuesBefore)
         {
-            return Result.Fail<PresetDocument>(issues);
+            return null;
         }
 
-        return Result.Ok(new PresetDocument
+        return new PresetDocument
         {
             Name = name!,
-            Extends = extends,
+            Presets = presets,
             Type = YamlDocumentSupport.NormalizeOptionalText(model.Type),
             HtmlProfile = YamlDocumentSupport.NormalizeOptionalText(model.HtmlProfile),
             Fields = fields,
             FieldAliases = fieldAliases,
             Tags = tags,
-        });
+        };
     }
 
     /// <summary>
@@ -158,24 +201,26 @@ public sealed class PresetLoader
             IReadOnlyList<string> files = FindPresetFiles(fullPath, issues);
             foreach (string file in files)
             {
-                Result<PresetDocument> result = LoadFile(file);
+                Result<IReadOnlyList<PresetDocument>> result = LoadFile(file);
                 if (result.IsFailure)
                 {
                     issues.AddRange(result.Issues);
                     continue;
                 }
 
-                PresetDocument preset = result.Value;
-                if (names.TryAdd(preset.Name, file))
+                foreach (PresetDocument preset in result.Value)
                 {
-                    presets.Add(preset);
-                }
-                else
-                {
-                    issues.Add(YamlDocumentSupport.CreateSchemaIssue(
-                        ValidationCodes.DuplicatePreset,
-                        $"Preset '{preset.Name}' is declared by both '{names[preset.Name]}' and '{file}'.",
-                        file));
+                    if (names.TryAdd(preset.Name, file))
+                    {
+                        presets.Add(preset);
+                    }
+                    else
+                    {
+                        issues.Add(YamlDocumentSupport.CreateSchemaIssue(
+                            ValidationCodes.DuplicatePreset,
+                            $"Preset '{preset.Name}' is declared by both '{names[preset.Name]}' and '{file}'.",
+                            file));
+                    }
                 }
             }
         }

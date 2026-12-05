@@ -399,6 +399,54 @@ public sealed class CliCommandTests
         }
     }
 
+    [Fact]
+    public void Apply_DryRun_DefaultsPresetsAndType_UsesMultiDocumentPresets()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        directory.WriteFile(
+            "presets/shared.yaml",
+            """
+            name: aliases
+            fieldAliases:
+              priority: Microsoft.VSTS.Common.Priority
+
+            ---
+            name: base
+            presets: [aliases]
+            fields:
+              priority: 2
+            """);
+        string manifest = directory.WriteFile(
+            "manifest.yaml",
+            """
+            version: "1"
+            presetsPaths:
+              - ./presets
+            defaults:
+              project: P
+              presets: [base]
+              type: Task
+            items:
+              - key: from-defaults
+                title: "Uses defaults.presets and defaults.type"
+            """);
+
+        string? previousUrl = Environment.GetEnvironmentVariable("TFS_URL");
+        Environment.SetEnvironmentVariable("TFS_URL", null);
+        try
+        {
+            (int exitCode, string output) = CliRunner.Run("apply", manifest, "--dry-run");
+
+            exitCode.ShouldBe(0);
+            output.ShouldContain("CREATE");
+            output.ShouldContain("from-defaults");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TFS_URL", previousUrl);
+        }
+    }
+
     private static class RepositoryPaths
     {
         public static string ExampleManifest { get; } =

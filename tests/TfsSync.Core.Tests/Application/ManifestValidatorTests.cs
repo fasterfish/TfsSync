@@ -231,12 +231,105 @@ public sealed class ManifestValidatorTests
     public void Validate_MissingPreset_ReportsError()
     {
         ManifestDocument manifest = CreateManifest(
-            new WorkItemNode { Key = "root", Preset = "ghost", WorkItemType = "Task", Title = "Root" });
+            new WorkItemNode { Key = "root", Presets = ["ghost"], WorkItemType = "Task", Title = "Root" });
 
         ValidationReport report = Validate(manifest);
 
         report.HasErrors.ShouldBeTrue();
         report.Issues.ShouldContain(issue => issue.Code == ValidationCodes.MissingPreset);
+        report.Issues.ShouldContain(issue => issue.Location == "items[0].presets");
+    }
+
+    [Fact]
+    public void Validate_DefaultsPresetsAndType_ApplyToItemsWithoutPresets()
+    {
+        PresetCatalog catalog = new PresetCatalog(
+        [
+            new PresetDocument { Name = "base", Type = "Task", Tags = ["default"] },
+        ]);
+        ManifestDocument manifest = new()
+        {
+            Version = "1",
+            Defaults = new ManifestDefaults { Project = "P", Presets = ["base"], Type = "Task" },
+            Items = [new WorkItemNode { Key = "root", Title = "Root" }],
+        };
+
+        ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
+
+        report.HasErrors.ShouldBeFalse();
+        report.Items[0].Spec.WorkItemType.ShouldBe("Task");
+        report.Items[0].Spec.Tags.ShouldBe(["default"], ignoreOrder: false);
+    }
+
+    [Fact]
+    public void Validate_DefaultsType_UsedWhenNeitherItemNorPresetsDeclareType()
+    {
+        ManifestDocument manifest = new()
+        {
+            Version = "1",
+            Defaults = new ManifestDefaults { Project = "P", Type = "Bug" },
+            Items = [new WorkItemNode { Key = "root", Title = "Root" }],
+        };
+
+        ValidationReport report = ManifestValidator.Validate(
+            manifest,
+            new PresetResolver(new PresetCatalog([])));
+
+        report.HasErrors.ShouldBeFalse();
+        report.Items[0].Spec.WorkItemType.ShouldBe("Bug");
+    }
+
+    [Fact]
+    public void Validate_ItemPresets_OverrideDefaultsPresets()
+    {
+        PresetCatalog catalog = new PresetCatalog(
+        [
+            new PresetDocument
+            {
+                Name = "base",
+                Type = "Feature",
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["a"] = "base" },
+            },
+            new PresetDocument
+            {
+                Name = "other",
+                Type = "Task",
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["b"] = "other" },
+            },
+        ]);
+        ManifestDocument manifest = new()
+        {
+            Version = "1",
+            Defaults = new ManifestDefaults { Project = "P", Presets = ["base"] },
+            Items = [new WorkItemNode { Key = "root", Presets = ["other"], Title = "Root" }],
+        };
+
+        ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
+
+        report.HasErrors.ShouldBeFalse();
+        report.Items[0].Spec.WorkItemType.ShouldBe("Task");
+        report.Items[0].Spec.Fields.ContainsKey("a").ShouldBeFalse();
+        report.Items[0].Spec.Fields["b"].ShouldBe("other");
+    }
+
+    [Fact]
+    public void Validate_MissingDefaultsPreset_ReportsLocationOnDefaultsPresets()
+    {
+        ManifestDocument manifest = new()
+        {
+            Version = "1",
+            Defaults = new ManifestDefaults { Project = "P", Presets = ["ghost"] },
+            Items = [new WorkItemNode { Key = "root", Id = 1 }],
+        };
+
+        ValidationReport report = ManifestValidator.Validate(
+            manifest,
+            new PresetResolver(new PresetCatalog([])));
+
+        report.HasErrors.ShouldBeTrue();
+        report.Issues.ShouldContain(issue =>
+            issue.Code == ValidationCodes.MissingPreset &&
+            issue.Location == "defaults.presets");
     }
 
     [Fact]
@@ -250,7 +343,7 @@ public sealed class ManifestValidatorTests
             new WorkItemNode
             {
                 Key = "root",
-                Preset = "base",
+                Presets = ["base"],
                 WorkItemType = "Task",
                 Title = "Root",
                 Tags = ["alpha", "gamma"],
@@ -294,7 +387,7 @@ public sealed class ManifestValidatorTests
         {
             Version = "1",
             Defaults = new ManifestDefaults { Project = "P", HtmlProfile = "plain" },
-            Items = [new WorkItemNode { Key = "root", Preset = "base", Title = "Root" }],
+            Items = [new WorkItemNode { Key = "root", Presets = ["base"], Title = "Root" }],
         };
 
         ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
@@ -326,7 +419,7 @@ public sealed class ManifestValidatorTests
             new WorkItemNode
             {
                 Key = "root",
-                Preset = "base",
+                Presets = ["base"],
                 Title = "Root",
                 Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
@@ -372,7 +465,7 @@ public sealed class ManifestValidatorTests
             new WorkItemNode
             {
                 Key = "root",
-                Preset = "base",
+                Presets = ["base"],
                 Title = "Root",
                 Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
