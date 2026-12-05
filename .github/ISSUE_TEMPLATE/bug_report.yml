@@ -1,0 +1,65 @@
+name: Bug report
+description: Report a reproducible defect in tfssync.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Remove tokens, URLs, project names, and other sensitive data before
+        submitting. Security issues must go through [SECURITY.md](../../SECURITY.md), not this form.
+  - type: input
+    id: version
+    attributes:
+      label: TfsSync version
+      description: Output of `tfssync --version`.
+      placeholder: 0.6.0
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - Linux
+        - macOS
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: server
+    attributes:
+      label: Target
+      options:
+        - Azure DevOps Server / TFS (self-hosted)
+        - Azure DevOps Services (Cloud)
+        - Offline only
+    validations:
+      required: true
+  - type: input
+    id: server-version
+    attributes:
+      label: TFS / Azure DevOps Server version
+      description: Required for self-hosted targets (for example TFS 2018, Azure DevOps Server 2022).
+  - type: textarea
+    id: manifest
+    attributes:
+      label: Minimal sanitized manifest
+      description: The smallest reproduction, with tokens, URLs, and project names removed.
+      render: yaml
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: What happened. Include the command and any `--verbose` output, with secrets removed.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen.
+    validations:
+      required: true

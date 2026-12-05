@@ -57,6 +57,52 @@ jobs:
       - name: Test (offline)
         run: dotnet test --solution TfsSync.slnx -c Release --no-build --filter "Category!=Integration"
 
+  publish-nuget:
+    name: publish-nuget
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Resolve version from tag
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Tag '${GITHUB_REF_NAME}' is not a semantic version (vMAJOR.MINOR.PATCH)." >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Pack tool
+        run: dotnet pack src/TfsSync.Cli/TfsSync.Cli.csproj -c Release -p:Version=$VERSION -o out/nupkg
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfssync-nupkg
+          path: out/nupkg/*.nupkg
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Push to NuGet.org
+        if: env.NUGET_API_KEY != ''
+        run: >
+          dotnet nuget push out/nupkg/*.nupkg
+          --api-key "$NUGET_API_KEY"
+          --source https://api.nuget.org/v3/index.json
+          --skip-duplicate
+
   publish-binaries:
     name: publish-binary (${{ matrix.rid }})
     needs: verify
@@ -132,7 +178,7 @@ jobs:
 
   create-release:
     name: create GitHub release
-    needs: publish-binaries
+    needs: [publish-binaries, publish-nuget]
     runs-on: ubuntu-latest
     steps:
       - name: Download release artifacts

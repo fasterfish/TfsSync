@@ -1,0 +1,40 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- `dotnet tool` packaging: `dotnet tool install -g TfsSync` installs the `tfssync` command.
+
+## [0.6.0] - 2026-12-05
+
+### Added
+
+- Normalized manifest schema: `tfs:` (`url`, `auth`, `apiVersion`, `project`), root `writeBack:`,
+  root `inlinePresets:`, and preset-shaped `defaults:`.
+- Cascading presets: multi-document preset files (`---`), `presetsPaths`, per-item `presets`, and
+  `inlinePresets`.
+- Arbitrary `links:` maps with built-in and user-defined `linkAliases`, plus full dotted TFS relation
+  reference names.
+- JSON Schemas for manifests and presets (`schemas/manifest.schema.json`,
+  `schemas/preset.schema.json`).
+- `--json` output for dry-run and live apply, and `--verbose` diagnostics on `stderr`.
+- Single-file, self-contained releases for `win-x64`, `linux-x64`, and `osx-arm64`.
+
+### Changed
+
+- Updates diff fields, tags, numeric values, parent relations, and links client-side; redundant
+  operations are dropped and unchanged items are reported as `UNCHANGED` without a `PATCH`.
+
+### Fixed
+
+- Write-back is line-preserving (comments, blank lines, quoting, key order, CRLF/LF) and runs
+  whenever at least one item was created, even if deferred linking failed.
+
+[Unreleased]: https://github.com/fasterfish/TfsSync/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/fasterfish/TfsSync/releases/tag/v0.6.0
