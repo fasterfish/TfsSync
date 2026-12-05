@@ -14,6 +14,7 @@ Solo-maintained, high-performance open-source .NET 10 CLI to manage self-hosted 
 8. **Testing**: Every feature MUST include unit tests (happy path + edge cases) AND pass `TfsSync.Architecture.Tests`. Live TFS integration tests MUST be tagged `[Trait("Category", "Integration")]` and auto-skip when env vars are absent.
 9. **Secrets Hygiene**: NEVER read, print, log, or commit `.env`, `TFS_PAT`, `TFS_INTEGRATION_PAT`, or `Authorization` headers.
 10. **Git Discipline**: Do NOT run `git push` or `git commit` when invoked by `scripts/run-overnight.ps1` (the orchestrator handles verified commits/pushes). In interactive mode, commit only when asked.
+11. **Examples & README References**: Every user-facing feature (manifest options, preset inheritance, `fieldAliases`, `htmlProfile`, CLI flags) MUST have runnable, valid examples under `examples/`. Every manifest in `examples/` MUST pass offline `validate` and `apply --dry-run` in `TfsSync.Cli.Tests`, and `README.md` MUST explicitly link to those files in `examples/`.
 
 ## Design-First Gate (`[ADR-REQUIRED]`)
 - **Interactive Mode (default)**: Before implementing any phase marked `[ADR-REQUIRED]` in `docs/PLAN.md`, write an ADR in `docs/adr/` comparing 2–3 options against the 6 criteria in `docs/SPEC.md`, set `Status: Proposed`, and STOP for user approval.

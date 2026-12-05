@@ -22,7 +22,7 @@ public sealed class ManifestValidatorTests
 
         report.HasErrors.ShouldBeFalse();
         report.Issues.ShouldBeEmpty();
-        report.Items.Count.ShouldBe(3);
+        report.Items.Count.ShouldBe(4);
 
         ResolvedWorkItem feature = report.Items.Single(item => item.Key == "feat-yaml-sync");
         feature.Project.ShouldBe("TfsSyncSandbox");
@@ -40,8 +40,14 @@ public sealed class ManifestValidatorTests
 
         ResolvedWorkItem secondTask = report.Items.Single(item => item.Key == "task-tfs-client");
         secondTask.ParentKey.ShouldBe("feat-yaml-sync");
+        secondTask.Spec.HtmlProfile.ShouldBe("plain");
         secondTask.Spec.Fields["Microsoft.VSTS.Common.Priority"].ShouldBe("1");
         secondTask.Spec.Tags.ShouldBe(["tfssync", "backend", "dotnet", "rest-api"], ignoreOrder: false);
+
+        ResolvedWorkItem existing = report.Items.Single(item => item.Key == "task-existing-follow-up");
+        existing.Id.ShouldBe(4242);
+        existing.ParentKey.ShouldBeNull();
+        existing.ParentId.ShouldBe(1234);
     }
 
     [Fact]

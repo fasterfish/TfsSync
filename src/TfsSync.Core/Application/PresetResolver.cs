@@ -133,6 +133,7 @@ public sealed class PresetResolver
             : FieldAliasSupport.Merge([parent.FieldAliases, declaration.FieldAliases]);
 
         FieldAliasSupport.ReportReservedAliases(declaration.Name, declaration.FieldAliases, issues);
+        FieldAliasSupport.ReportReservedFields($"{declaration.Name}.fields", declaration.Fields, issues);
         FieldAliasSupport.ReportCollisions(declaration.Name, declaration.Fields, aliases, issues);
 
         IReadOnlyDictionary<string, string> parentFields = parent?.Fields ?? FrozenDictionary<string, string>.Empty;

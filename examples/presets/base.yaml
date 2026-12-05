@@ -1,7 +1,12 @@
+# Base preset: shared fields, aliases, HTML profile, and tags.
+# Manifests select this preset with `preset: base` or inherit it through `extends`.
 name: base
 htmlProfile: inline-styled
+fieldAliases:
+  area: System.AreaPath
+  iteration: System.IterationPath
 fields:
-  System.AreaPath: "TfsSyncSandbox"
-  System.IterationPath: "TfsSyncSandbox"
+  area: TfsSyncSandbox
+  iteration: TfsSyncSandbox
 tags:
   - tfssync

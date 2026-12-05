@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using Microsoft.Extensions.DependencyInjection;
 using TfsSync.Cli.Commands;
 using TfsSync.Core.Application.Html;
@@ -24,6 +25,7 @@ public static class CliApplication
         IAnsiConsole resolvedConsole = console ?? AnsiConsole.Console;
         IAnsiConsole previous = AnsiConsole.Console;
         AnsiConsole.Console = resolvedConsole;
+        CommandApp? app = null;
         try
         {
             var services = new ServiceCollection();
@@ -31,12 +33,18 @@ public static class CliApplication
             services.AddSingleton<IDescriptionCanonicalizer, MarkdownCanonicalizer>();
             services.AddSingleton<ManifestService>();
 
-            var app = new CommandApp(new TypeRegistrar(services));
+            app = new CommandApp(new TypeRegistrar(services));
             app.Configure(config =>
             {
+                config.ConfigureConsole(resolvedConsole);
                 config.SetApplicationName("tfssync");
                 config.SetExceptionHandler((exception, _) =>
                 {
+                    if (exception is CommandAppException)
+                    {
+                        ExceptionDispatchInfo.Capture(exception).Throw();
+                    }
+
                     resolvedConsole.MarkupLine($"[red]{Markup.Escape(exception.Message)}[/]");
                     return ExitCodes.RuntimeError;
                 });
@@ -48,10 +56,6 @@ public static class CliApplication
                 config.AddCommand<RenderHtmlCommand>("render-html")
                     .WithDescription("Renders Markdown or a manifest description to canonical TFS HTML.")
                     .WithExample("render-html", "docs/design.md", "--profile", "inline-styled");
-
-                config.AddCommand<PlanCommand>("plan")
-                    .WithDescription("Prints the deterministic create/update/link execution plan.")
-                    .WithExample("plan", "examples/manifest.yaml");
 
                 config.AddCommand<ApplyCommand>("apply")
                     .WithDescription("Creates and updates work items in parent-first order.")
@@ -70,21 +74,51 @@ public static class CliApplication
                         "inspect",
                         "42",
                         "--url",
-                        "https://tfs.local/tfs/DefaultCollection/",
-                        "--project",
-                        "MyProject");
+                        "https://tfs.local/tfs/DefaultCollection/");
             });
 
             return app.Run(args);
         }
         catch (CommandAppException exception)
         {
-            resolvedConsole.MarkupLine($"[red]{Markup.Escape(exception.Message)}[/]");
+            if (exception.Pretty is not null)
+            {
+                resolvedConsole.Write(exception.Pretty);
+            }
+            else
+            {
+                resolvedConsole.MarkupLine($"[red]{Markup.Escape(exception.Message)}[/]");
+                WriteCommandHelp(app, args);
+            }
+
             return ExitCodes.InvalidInput;
         }
         finally
         {
             AnsiConsole.Console = previous;
+        }
+    }
+
+    private static void WriteCommandHelp(CommandApp? app, string[] args)
+    {
+        if (app is null)
+        {
+            return;
+        }
+
+        string? command = args.FirstOrDefault(static argument => argument.Length > 0 && argument[0] != '-');
+        if (string.IsNullOrEmpty(command))
+        {
+            return;
+        }
+
+        try
+        {
+            app.Run([command, "--help"]);
+        }
+        catch (CommandAppException)
+        {
+            // Help rendering must never hide the original parse error.
         }
     }
 }

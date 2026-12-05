@@ -220,10 +220,11 @@ public sealed class ManifestLoaderTests
         Result<ManifestDocument> result = Loader.Load(RepositoryPaths.ExampleManifest);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.Items.Count.ShouldBe(3);
+        result.Value.Items.Count.ShouldBe(4);
         result.Value.Items[0].Key.ShouldBe("feat-yaml-sync");
         result.Value.Items[1].ParentKey.ShouldBe("feat-yaml-sync");
         result.Value.Items[2].ParentKey.ShouldBe("feat-yaml-sync");
+        result.Value.Items[3].ParentId.ShouldBe(1234);
         result.Value.PresetPaths.ShouldHaveSingleItem();
         Path.IsPathRooted(result.Value.PresetPaths[0]).ShouldBeTrue();
     }

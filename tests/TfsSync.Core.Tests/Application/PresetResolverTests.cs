@@ -115,13 +115,13 @@ public sealed class PresetResolverTests
             new PresetDocument
             {
                 Name = "base",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["System.Title"] = "base" },
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Custom.Field"] = "base" },
             },
             new PresetDocument
             {
                 Name = "leaf",
                 Extends = ["base"],
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["system.title"] = "leaf" },
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["custom.field"] = "leaf" },
             },
         ]);
 
@@ -129,8 +129,8 @@ public sealed class PresetResolverTests
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.Fields.Count.ShouldBe(1);
-        result.Value.Fields.ContainsKey("System.Title").ShouldBeTrue();
-        result.Value.Fields["SYSTEM.TITLE"].ShouldBe("leaf");
+        result.Value.Fields.ContainsKey("Custom.Field").ShouldBeTrue();
+        result.Value.Fields["CUSTOM.FIELD"].ShouldBe("leaf");
     }
 
     [Fact]

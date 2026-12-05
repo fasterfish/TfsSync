@@ -51,6 +51,11 @@ public sealed record WorkItemNode
     public IReadOnlyList<string> Tags { get; init; } = [];
 
     /// <summary>
+    /// Gets the HTML rendering profile override for this item, if any.
+    /// </summary>
+    public string? HtmlProfile { get; init; }
+
+    /// <summary>
     /// Gets the key of another item in the same manifest that becomes the parent of this item.
     /// </summary>
     public string? ParentKey { get; init; }

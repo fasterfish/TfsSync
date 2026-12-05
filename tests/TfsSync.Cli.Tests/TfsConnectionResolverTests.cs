@@ -190,6 +190,99 @@ public sealed class TfsConnectionResolverTests
         result.Options.UseDefaultCredentials.ShouldBeTrue();
     }
 
+    [Fact]
+    public void Resolve_ManifestDefaults_FillMissingFlagsAndEnvironment()
+    {
+        TfsConnectionResolution result = TfsConnectionResolver.Resolve(
+            url: null,
+            auth: null,
+            apiVersion: null,
+            CreateEnvironment(),
+            defaultUrl: "https://tfs.local/tfs/DefaultCollection/",
+            defaultAuth: "ntlm",
+            defaultApiVersion: "5.1");
+
+        result.Error.ShouldBeNull();
+        result.Options.ShouldNotBeNull();
+        result.Options.BaseUrl.AbsoluteUri.ShouldBe("https://tfs.local/tfs/DefaultCollection/");
+        result.Options.AuthMode.ShouldBe(TfsAuthMode.Ntlm);
+        result.Options.ApiVersion.ShouldBe("5.1");
+    }
+
+    [Fact]
+    public void Resolve_FlagsWinOverManifestDefaults()
+    {
+        TfsConnectionResolution result = TfsConnectionResolver.Resolve(
+            "https://dev.azure.com/org/",
+            "none",
+            "7.2",
+            CreateEnvironment((TfsConnectionResolver.PatVariable, "token")),
+            defaultUrl: "https://tfs.local/tfs/DefaultCollection/",
+            defaultAuth: "ntlm",
+            defaultApiVersion: "5.1");
+
+        result.Options.ShouldNotBeNull();
+        result.Options.BaseUrl.AbsoluteUri.ShouldBe("https://dev.azure.com/org/");
+        result.Options.AuthMode.ShouldBe(TfsAuthMode.None);
+        result.Options.ApiVersion.ShouldBe("7.2");
+    }
+
+    [Fact]
+    public void Resolve_EnvironmentWinsOverManifestDefaults()
+    {
+        Func<string, string?> environment = CreateEnvironment(
+            (TfsConnectionResolver.UrlVariable, "https://env.local/tfs/DefaultCollection/"),
+            (TfsConnectionResolver.AuthVariable, "pat"),
+            (TfsConnectionResolver.PatVariable, "token"),
+            (TfsConnectionResolver.ApiVersionVariable, "7.1"));
+
+        TfsConnectionResolution result = TfsConnectionResolver.Resolve(
+            url: null,
+            auth: null,
+            apiVersion: null,
+            environment,
+            defaultUrl: "https://tfs.local/tfs/DefaultCollection/",
+            defaultAuth: "ntlm",
+            defaultApiVersion: "5.1");
+
+        result.Options.ShouldNotBeNull();
+        result.Options.BaseUrl.AbsoluteUri.ShouldBe("https://env.local/tfs/DefaultCollection/");
+        result.Options.AuthMode.ShouldBe(TfsAuthMode.Pat);
+        result.Options.ApiVersion.ShouldBe("7.1");
+    }
+
+    [Fact]
+    public void Resolve_ManifestDefaultPatWithoutToken_ReturnsConfigurationError()
+    {
+        TfsConnectionResolution result = TfsConnectionResolver.Resolve(
+            url: null,
+            auth: null,
+            apiVersion: null,
+            CreateEnvironment(),
+            defaultUrl: "https://dev.azure.com/org/",
+            defaultAuth: "pat");
+
+        result.Options.ShouldBeNull();
+        result.Error.ShouldNotBeNull();
+        result.Error.ShouldContain(TfsConnectionResolver.PatVariable);
+    }
+
+    [Fact]
+    public void IsUrlConfigured_ChecksFlagEnvironmentAndManifestDefaults()
+    {
+        Func<string, string?> empty = CreateEnvironment();
+        TfsConnectionResolver.IsUrlConfigured(null, empty).ShouldBeFalse();
+        TfsConnectionResolver.IsUrlConfigured("https://dev.azure.com/org/", empty).ShouldBeTrue();
+        TfsConnectionResolver.IsUrlConfigured(
+                null,
+                CreateEnvironment((TfsConnectionResolver.UrlVariable, "https://dev.azure.com/org/")),
+                null)
+            .ShouldBeTrue();
+        TfsConnectionResolver.IsUrlConfigured(null, empty, "https://tfs.local/tfs/DefaultCollection/")
+            .ShouldBeTrue();
+        TfsConnectionResolver.IsUrlConfigured("  ", empty, "  ").ShouldBeFalse();
+    }
+
     private static Func<string, string?> CreateEnvironment(params (string Name, string Value)[] values)
     {
         var environment = values.ToDictionary(
