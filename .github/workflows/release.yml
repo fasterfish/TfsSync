@@ -57,7 +57,7 @@ jobs:
       - name: Test (offline)
         run: dotnet test --solution TfsSync.slnx -c Release --no-build --filter "Category!=Integration"
 
-publish-nuget:
+  publish-nuget:
     name: publish-nuget
     needs: verify
     runs-on: ubuntu-latest
