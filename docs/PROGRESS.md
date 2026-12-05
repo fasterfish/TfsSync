@@ -1,8 +1,8 @@
 # Project Progress
 
-- **Current Phase**: Phase 6 complete; docs synced to v0.6.0 (README, SPEC, PLAN, PROGRESS); Phase 7 (live E2E) next.
+- **Current Phase**: Phase 6 complete; docs synced to v0.6.0; `dotnet tool` packaging + OSS community files in place; Phase 7 (live E2E) next.
 - **Approved ADRs**: ADR-0001 Cascading YAML Presets; ADR-0002 Markdown-to-TFS-HTML; ADR-0003 Dual-Compatible REST Client; ADR-0004 Cross-OS Packaging & Releases — all Accepted (Autonomous - Pending Review).
-- **Last Verified Command**: `dotnet format TfsSync.slnx --verify-no-changes` (clean); `dotnet build TfsSync.slnx -c Release` (0 warnings, 0 errors); `dotnet test --solution TfsSync.slnx -c Release --filter "Category!=Integration"` (401 passed).
+- **Last Verified Command**: `dotnet format` (clean), `build -c Release` (0 warnings), offline `test` suite, and pack/install smoke (`tfssync --version`, `validate`) all pass.
 
 ## Completed
 - Phases 0–2: solution tooling, CPM, strict analyzers/editorconfig, immutable domain, loaders, preset resolver, validator with stable `TFSSYNC1xxx`/`2xxx` codes.
@@ -18,6 +18,7 @@
 - Post-normalization audit: CI smoke-runs `--help`/`--version` and validates every `examples/*/manifest.yaml`; forward links keep `Created` and created ids are written back even when deferred linking fails; empty/null/duplicate `links:` keys are handled (duplicates report `TFSSYNC1000`); help examples point at `examples/01-presets-composition/manifest.yaml`.
 - Docs sync: README reworked (~29% shorter) with a dedicated fields section (arbitrary/custom `fields:`, reserved `TFSSYNC1017`, `inspect` discovery, `fieldAliases`), compact links/presets guidance, real `apply --dry-run` output, and `--version`/diff/`defaults.type` fixes; SPEC/PLAN stale `extends`/`plan`/`examples/manifest.yaml` references and PLAN's Docker references replaced.
 - IDE schemas: `schemas/manifest.schema.json` + `schemas/preset.schema.json` (Draft 2020-12, self-contained `$defs`, `tfs.pat` excluded on purpose) with `# yaml-language-server` hints in every example manifest, a reflection-based schema-parity test, and an autocomplete note in `README.md`.
+- Open source readiness: `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, GitHub issue forms and PR template; `TfsSync.Cli` packs as a `dotnet tool` (`PackageId` `TfsSync`, command `tfssync`) with README/license metadata; CI packs and installs the tool for a smoke run; release packs the `.nupkg`, uploads it to the GitHub Release, and pushes to NuGet.org only when `NUGET_API_KEY` is configured.
 
 ## Decisions & Notes
 - Merge precedence: no item `presets` → `defaults.presets` → `defaults` → `item`; item `presets` → `defaults` → `item.presets` → `item`.
