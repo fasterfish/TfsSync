@@ -128,7 +128,7 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
             return ExecuteDryRun(console, settings, validated, plan);
         }
 
-        TfsConnectionResolution connection = ResolveConnection(settings, validated.Manifest.Defaults);
+        TfsConnectionResolution connection = ResolveConnection(settings, validated.Manifest.Tfs);
 
         if (connection.Options is null)
         {
@@ -147,7 +147,7 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
 
             bool writeBackApplied = false;
             bool writeBack = settings.WriteBack
-                || (!settings.NoWriteBack && validated.Manifest.Defaults.WriteBack);
+                || (!settings.NoWriteBack && validated.Manifest.WriteBack);
 
             if (writeBack)
             {
@@ -155,6 +155,7 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
                     console,
                     settings,
                     validated,
+                    plan,
                     result,
                     quiet: settings.Json,
                     out writeBackApplied);
@@ -201,9 +202,9 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
         if (TfsConnectionResolver.IsUrlConfigured(
             settings.Server,
             Environment.GetEnvironmentVariable,
-            validated.Manifest.Defaults.Url))
+            validated.Manifest.Tfs.Url))
         {
-            TfsConnectionResolution connection = ResolveConnection(settings, validated.Manifest.Defaults);
+            TfsConnectionResolution connection = ResolveConnection(settings, validated.Manifest.Tfs);
             if (connection.Options is null)
             {
                 console.MarkupLine($"[red]{Markup.Escape(connection.Error ?? "Invalid TFS configuration.")}[/]");
@@ -226,17 +227,22 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
         IAnsiConsole console,
         ApplySettings settings,
         ValidatedManifest validated,
+        SyncPlan plan,
         SyncExecutionResult result,
         bool quiet,
         out bool applied)
     {
         applied = false;
         Dictionary<string, int> createdIds = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (SyncRunResult item in result.Items)
+        for (int index = 0; index < result.Items.Count && index < plan.Items.Count; index++)
         {
-            if (item.Outcome == SyncItemOutcome.Created && item.Id is { } id)
+            // Match on the planned operation, not only the final outcome: a create whose deferred
+            // linking failed still exists in TFS, so its new id must be written back to avoid
+            // creating a duplicate on the next run.
+            if (plan.Items[index].Operation == SyncOperationKind.Create
+                && result.Items[index].Id is { } id)
             {
-                createdIds[item.Key] = id;
+                createdIds[result.Items[index].Key] = id;
             }
         }
 
@@ -278,13 +284,13 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
 
     private static TfsConnectionResolution ResolveConnection(
         ApplySettings settings,
-        ManifestDefaults defaults) =>
+        TfsSettings tfs) =>
         TfsConnectionResolver.Resolve(
             settings.Server,
             settings.Auth,
             settings.ApiVersion,
             Environment.GetEnvironmentVariable,
-            defaults.Url,
-            defaults.Auth,
-            defaults.ApiVersion);
+            tfs.Url,
+            tfs.Auth,
+            tfs.ApiVersion);
 }

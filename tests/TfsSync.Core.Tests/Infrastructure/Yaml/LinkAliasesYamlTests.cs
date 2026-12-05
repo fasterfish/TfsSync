@@ -31,15 +31,16 @@ public sealed class LinkAliasesYamlTests
     {
         const string yaml = """
             version: "1"
-            linkAliases:
-              blockedBy: System.LinkTypes.Dependency-Reverse
+            defaults:
+              linkAliases:
+                blockedBy: System.LinkTypes.Dependency-Reverse
             items: []
             """;
 
         Result<ManifestDocument> result = ManifestLoader.Parse(yaml);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.LinkAliases["blockedBy"].ShouldBe("System.LinkTypes.Dependency-Reverse");
+        result.Value.Defaults.LinkAliases["blockedBy"].ShouldBe("System.LinkTypes.Dependency-Reverse");
     }
 
     [Fact]
@@ -62,8 +63,9 @@ public sealed class LinkAliasesYamlTests
     {
         const string yaml = """
             version: "1"
-            linkAliases:
-              "": System.LinkTypes.Related
+            defaults:
+              linkAliases:
+                "": System.LinkTypes.Related
             items: []
             """;
 

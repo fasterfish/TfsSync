@@ -4,7 +4,7 @@ internal static class RepositoryPaths
 {
     public static string Root { get; } = FindRoot();
 
-    public static string ExampleManifest => Path.Combine(Root, "examples", "manifest.yaml");
+    public static string ExampleManifest => Path.Combine(Root, "examples", "03-presets-and-defaults", "manifest.yaml");
 
     private static string FindRoot()
     {

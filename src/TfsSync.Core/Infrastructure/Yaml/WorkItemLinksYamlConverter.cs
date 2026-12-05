@@ -20,11 +20,38 @@ internal sealed class WorkItemLinksYamlConverter : IYamlTypeConverter
     /// <inheritdoc />
     public object? ReadYaml(IParser parser, Type type, ObjectDeserializer rootDeserializer)
     {
+        // `links:` may be omitted, empty, or explicitly null; all mean "no links".
+        if (parser.TryConsume<Scalar>(out Scalar? empty))
+        {
+            if (empty.Style == ScalarStyle.Plain
+                && (empty.Value.Length == 0
+                    || string.Equals(empty.Value, "null", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(empty.Value, "~", StringComparison.Ordinal)))
+            {
+                return new WorkItemLinksYaml();
+            }
+
+            throw new YamlException(
+                empty.Start,
+                empty.End,
+                "'links' must be a mapping of link types to target ids or keys.");
+        }
+
         WorkItemLinksYaml links = new();
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
         parser.Consume<MappingStart>();
         while (!parser.TryConsume<MappingEnd>(out _))
         {
             Scalar key = parser.Consume<Scalar>();
+            string trimmedKey = key.Value.Trim();
+            if (!seen.Add(trimmedKey))
+            {
+                throw new YamlException(
+                    key.Start,
+                    key.End,
+                    $"Duplicate key '{trimmedKey}' in links.");
+            }
+
             List<WorkItemLinkTargetYaml> targets = [];
             if (parser.TryConsume<SequenceStart>(out _))
             {
@@ -38,7 +65,7 @@ internal sealed class WorkItemLinksYamlConverter : IYamlTypeConverter
                 targets.Add(ReadTarget(parser));
             }
 
-            links[key.Value.Trim()] = targets;
+            links[trimmedKey] = targets;
         }
 
         return links;

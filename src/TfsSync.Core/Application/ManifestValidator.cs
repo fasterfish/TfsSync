@@ -39,14 +39,14 @@ public static class ManifestValidator
             });
         }
 
-        if (string.IsNullOrWhiteSpace(manifest.Defaults.Project))
+        if (string.IsNullOrWhiteSpace(manifest.Tfs.Project))
         {
             issues.Add(new ValidationIssue
             {
                 Severity = ValidationSeverity.Warning,
                 Code = ValidationCodes.MissingProject,
-                Message = "The manifest does not declare defaults.project; the project must be supplied by the command.",
-                Location = "defaults.project",
+                Message = "The manifest does not declare tfs.project; the project must be supplied by the command.",
+                Location = "tfs.project",
             });
         }
 
@@ -61,8 +61,10 @@ public static class ManifestValidator
             });
         }
 
-        FieldAliasSupport.ReportReservedAliases("manifest", manifest.FieldAliases, issues);
-        LinkAliasSupport.ReportReservedAliases("manifest", manifest.LinkAliases, issues);
+        FieldAliasSupport.ReportReservedAliases("defaults", manifest.Defaults.FieldAliases, issues);
+        LinkAliasSupport.ReportReservedAliases("defaults", manifest.Defaults.LinkAliases, issues);
+
+        DefaultsContext defaults = ResolveDefaults(manifest, presets, issues);
 
         Dictionary<string, string> declaredKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (WorkItemNode node in manifest.Items)
@@ -84,6 +86,7 @@ public static class ManifestValidator
                 presets,
                 declaredKeys,
                 keys,
+                defaults,
                 issues);
             if (item is not null)
             {
@@ -97,6 +100,48 @@ public static class ManifestValidator
         return new ValidationReport(issues, hasErrors ? [] : resolved);
     }
 
+    private static DefaultsContext ResolveDefaults(
+        ManifestDocument manifest,
+        PresetResolver presets,
+        List<ValidationIssue> issues)
+    {
+        PresetDocument? preset = null;
+        if (manifest.Defaults.Presets.Count > 0)
+        {
+            Result<PresetDocument> result = presets.Resolve(manifest.Defaults.Presets);
+            if (result.IsSuccess)
+            {
+                preset = result.Value;
+            }
+            else
+            {
+                foreach (ValidationIssue issue in result.Issues)
+                {
+                    issues.Add(issue with { Location = "defaults.presets" });
+                }
+            }
+        }
+
+        FrozenDictionary<string, string> aliases = FieldAliasSupport.Merge(
+        [
+            preset?.FieldAliases ?? EmptyAliases,
+            manifest.Defaults.FieldAliases,
+        ]);
+
+        FieldAliasSupport.ReportCollisions("defaults", manifest.Defaults.Fields, aliases, issues);
+        FieldAliasSupport.ReportReservedFields("defaults.fields", manifest.Defaults.Fields, issues);
+
+        return new DefaultsContext(
+            preset,
+            aliases,
+            LinkAliasSupport.MergeWithBuiltIns(
+            [
+                preset?.LinkAliases ?? EmptyAliases,
+                manifest.Defaults.LinkAliases,
+            ]),
+            FieldAliasSupport.NormalizeFields(manifest.Defaults.Fields, aliases));
+    }
+
     private static ResolvedWorkItem? ValidateItem(
         ManifestDocument manifest,
         WorkItemNode node,
@@ -104,6 +149,7 @@ public static class ManifestValidator
         PresetResolver presets,
         IReadOnlyDictionary<string, string> declaredKeys,
         HashSet<string> keys,
+        DefaultsContext defaults,
         List<ValidationIssue> issues)
     {
         if (string.IsNullOrWhiteSpace(node.Key))
@@ -130,23 +176,30 @@ public static class ManifestValidator
             return null;
         }
 
-        IReadOnlyList<string> effectivePresets = node.Presets.Count > 0 ? node.Presets : manifest.Defaults.Presets;
-        PresetDocument? preset = null;
-        if (effectivePresets.Count > 0)
+        bool usesItemPresets = node.Presets.Count > 0;
+        PresetDocument? preset;
+        FrozenDictionary<string, string> aliases;
+        FrozenDictionary<string, string> linkAliases;
+
+        if (usesItemPresets)
         {
-            string presetLocation = node.Presets.Count > 0 ? $"{path}.presets" : "defaults.presets";
-            Result<PresetDocument> presetResult = presets.Resolve(effectivePresets);
-            if (presetResult.IsSuccess)
-            {
-                preset = presetResult.Value;
-            }
-            else
-            {
-                foreach (ValidationIssue issue in presetResult.Issues)
-                {
-                    issues.Add(issue with { Location = presetLocation });
-                }
-            }
+            preset = ResolveItemPresets(node.Presets, $"{path}.presets", presets, issues);
+            aliases = FieldAliasSupport.Merge(
+            [
+                preset?.FieldAliases ?? EmptyAliases,
+                manifest.Defaults.FieldAliases,
+            ]);
+            linkAliases = LinkAliasSupport.MergeWithBuiltIns(
+            [
+                preset?.LinkAliases ?? EmptyAliases,
+                manifest.Defaults.LinkAliases,
+            ]);
+        }
+        else
+        {
+            preset = defaults.Preset;
+            aliases = defaults.FieldAliases;
+            linkAliases = defaults.LinkAliases;
         }
 
         if (node.Id is <= 0)
@@ -160,7 +213,10 @@ public static class ManifestValidator
             });
         }
 
-        string? workItemType = node.WorkItemType ?? preset?.Type ?? manifest.Defaults.Type;
+        string? workItemType = usesItemPresets
+            ? node.WorkItemType ?? preset?.Type ?? manifest.Defaults.Type
+            : node.WorkItemType ?? manifest.Defaults.Type ?? preset?.Type;
+
         if (node.Id is null && string.IsNullOrWhiteSpace(workItemType))
         {
             issues.Add(new ValidationIssue
@@ -210,28 +266,25 @@ public static class ManifestValidator
             });
         }
 
-        FrozenDictionary<string, string> aliases = FieldAliasSupport.Merge(
-        [
-            preset?.FieldAliases ?? EmptyAliases,
-            manifest.FieldAliases,
-        ]);
         FieldAliasSupport.ReportCollisions(path, node.Fields, aliases, issues);
         FieldAliasSupport.ReportReservedFields($"{path}.fields", node.Fields, issues);
 
-        FrozenDictionary<string, string> linkAliases = LinkAliasSupport.MergeWithBuiltIns(
-        [
-            preset?.LinkAliases ?? EmptyAliases,
-            manifest.LinkAliases,
-        ]);
         List<WorkItemLink> links = ValidateLinks(node, path, linkAliases, declaredKeys, issues);
 
+        FrozenDictionary<string, string> normalizedItemFields = FieldAliasSupport.NormalizeFields(node.Fields, aliases);
         IReadOnlyDictionary<string, string> presetFields = preset?.Fields ?? EmptyFields;
-        FrozenDictionary<string, string> fields = ValueMerger.MergeFields(
-        [
-            FieldAliasSupport.NormalizeFields(presetFields, aliases),
-            FieldAliasSupport.NormalizeFields(node.Fields, aliases),
-        ]);
-        IReadOnlyList<string> tags = ValueMerger.MergeTags([preset?.Tags ?? [], node.Tags]);
+        FrozenDictionary<string, string> normalizedPresetFields = FieldAliasSupport.NormalizeFields(presetFields, aliases);
+        FrozenDictionary<string, string> fields = usesItemPresets
+            ? ValueMerger.MergeFields([defaults.Fields, normalizedPresetFields, normalizedItemFields])
+            : ValueMerger.MergeFields([normalizedPresetFields, defaults.Fields, normalizedItemFields]);
+
+        IReadOnlyList<string> tags = usesItemPresets
+            ? ValueMerger.MergeTags([manifest.Defaults.Tags, preset?.Tags ?? [], node.Tags])
+            : ValueMerger.MergeTags([preset?.Tags ?? [], manifest.Defaults.Tags, node.Tags]);
+
+        string? htmlProfile = usesItemPresets
+            ? node.HtmlProfile ?? preset?.HtmlProfile ?? manifest.Defaults.HtmlProfile
+            : node.HtmlProfile ?? manifest.Defaults.HtmlProfile ?? preset?.HtmlProfile;
 
         WorkItemSpec spec = new WorkItemSpec
         {
@@ -239,7 +292,7 @@ public static class ManifestValidator
             Title = node.Title,
             DescriptionMarkdown = node.DescriptionMarkdown,
             DescriptionFile = descriptionFile,
-            HtmlProfile = node.HtmlProfile ?? preset?.HtmlProfile ?? manifest.Defaults.HtmlProfile,
+            HtmlProfile = htmlProfile,
             Fields = fields,
             Tags = tags,
         };
@@ -247,13 +300,33 @@ public static class ManifestValidator
         return new ResolvedWorkItem
         {
             Key = node.Key,
-            Project = manifest.Defaults.Project,
+            Project = manifest.Tfs.Project,
             Id = node.Id,
             Spec = spec,
             Links = links,
             ParentKey = Normalize(node.ParentKey),
             ParentId = node.ParentId,
         };
+    }
+
+    private static PresetDocument? ResolveItemPresets(
+        IReadOnlyList<string> presetNames,
+        string location,
+        PresetResolver presets,
+        List<ValidationIssue> issues)
+    {
+        Result<PresetDocument> result = presets.Resolve(presetNames);
+        if (result.IsSuccess)
+        {
+            return result.Value;
+        }
+
+        foreach (ValidationIssue issue in result.Issues)
+        {
+            issues.Add(issue with { Location = location });
+        }
+
+        return null;
     }
 
     private static List<WorkItemLink> ValidateLinks(
@@ -525,6 +598,12 @@ public static class ManifestValidator
 
     private static string? Normalize(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private sealed record DefaultsContext(
+        PresetDocument? Preset,
+        FrozenDictionary<string, string> FieldAliases,
+        FrozenDictionary<string, string> LinkAliases,
+        FrozenDictionary<string, string> Fields);
 
     private static string ResolveDescriptionFile(ManifestDocument manifest, string descriptionFile)
     {

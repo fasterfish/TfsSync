@@ -90,8 +90,26 @@ public sealed class DomainModelTests
         manifest.PresetPaths.ShouldBeEmpty();
         manifest.Items.ShouldBeEmpty();
         manifest.Defaults.ShouldNotBeNull();
-        manifest.Defaults.Project.ShouldBeNull();
+        manifest.Tfs.ShouldNotBeNull();
+        manifest.Tfs.Project.ShouldBeNull();
         manifest.Defaults.HtmlProfile.ShouldBeNull();
+        manifest.Defaults.Fields.ShouldBeEmpty();
+        manifest.Defaults.FieldAliases.ShouldBeEmpty();
+        manifest.Defaults.LinkAliases.ShouldBeEmpty();
+        manifest.Defaults.Tags.ShouldBeEmpty();
+        manifest.InlinePresets.ShouldBeEmpty();
+        manifest.WriteBack.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void TfsSettings_DefaultsToNoConnectionValues()
+    {
+        TfsSettings settings = new();
+
+        settings.Url.ShouldBeNull();
+        settings.Auth.ShouldBeNull();
+        settings.ApiVersion.ShouldBeNull();
+        settings.Project.ShouldBeNull();
     }
 
     [Fact]

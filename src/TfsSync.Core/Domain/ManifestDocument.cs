@@ -30,14 +30,20 @@ public sealed record ManifestDocument
     public ManifestDefaults Defaults { get; init; } = new();
 
     /// <summary>
-    /// Gets the manifest-wide field aliases that override preset aliases, mapping an alias to a TFS field reference name.
+    /// Gets the connection and project settings declared under <c>tfs</c>.
     /// </summary>
-    public IReadOnlyDictionary<string, string> FieldAliases { get; init; } = FrozenDictionary<string, string>.Empty;
+    public TfsSettings Tfs { get; init; } = new();
 
     /// <summary>
-    /// Gets the manifest-wide link aliases that override preset aliases, mapping an alias to a TFS relation reference name.
+    /// Gets a value indicating whether created work item identifiers are written back into the
+    /// manifest after a successful <c>apply</c>.
     /// </summary>
-    public IReadOnlyDictionary<string, string> LinkAliases { get; init; } = FrozenDictionary<string, string>.Empty;
+    public bool WriteBack { get; init; }
+
+    /// <summary>
+    /// Gets the presets declared inline in the manifest, available to items and defaults by name.
+    /// </summary>
+    public IReadOnlyList<PresetDocument> InlinePresets { get; init; } = [];
 
     /// <summary>
     /// Gets the flat list of work items declared by the manifest.

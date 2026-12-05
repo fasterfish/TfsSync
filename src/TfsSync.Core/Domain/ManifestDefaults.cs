@@ -1,17 +1,14 @@
-using System.Diagnostics.CodeAnalysis;
-
 namespace TfsSync.Core.Domain;
 
 /// <summary>
 /// Represents manifest-wide defaults inherited by every work item.
 /// </summary>
+/// <remarks>
+/// The shape matches a preset body (without <c>name</c>) so the same template rules apply to
+/// presets, inline presets, and manifest defaults.
+/// </remarks>
 public sealed record ManifestDefaults
 {
-    /// <summary>
-    /// Gets the default Azure DevOps project name.
-    /// </summary>
-    public string? Project { get; init; }
-
     /// <summary>
     /// Gets the presets applied to every work item that does not declare its own <c>presets</c> list.
     /// </summary>
@@ -31,30 +28,22 @@ public sealed record ManifestDefaults
     public string? HtmlProfile { get; init; }
 
     /// <summary>
-    /// Gets the default collection/organization base URL used when neither <c>--url</c> nor
-    /// <c>TFS_URL</c> is set.
+    /// Gets the default field values contributed to every work item.
     /// </summary>
-    [SuppressMessage(
-        "Design",
-        "CA1056:URI-like properties should not be strings",
-        Justification = "Manifest defaults are raw YAML scalars validated by the connection resolver.")]
-    public string? Url { get; init; }
+    public IReadOnlyDictionary<string, string> Fields { get; init; } = FrozenDictionary<string, string>.Empty;
 
     /// <summary>
-    /// Gets the default authentication mode (<c>none</c>, <c>pat</c>, or <c>ntlm</c>) used when
-    /// neither <c>--auth</c> nor <c>TFS_AUTH</c> is set.
+    /// Gets the default short field aliases, mapping an alias to a TFS field reference name.
     /// </summary>
-    public string? Auth { get; init; }
+    public IReadOnlyDictionary<string, string> FieldAliases { get; init; } = FrozenDictionary<string, string>.Empty;
 
     /// <summary>
-    /// Gets the default <c>api-version</c> query value used when neither <c>--api-version</c> nor
-    /// <c>TFS_API_VERSION</c> is set.
+    /// Gets the default short link aliases, mapping an alias to a TFS relation reference name.
     /// </summary>
-    public string? ApiVersion { get; init; }
+    public IReadOnlyDictionary<string, string> LinkAliases { get; init; } = FrozenDictionary<string, string>.Empty;
 
     /// <summary>
-    /// Gets a value indicating whether created work item identifiers are written back into the
-    /// manifest after a successful <c>apply</c>.
+    /// Gets the default tags contributed to every work item.
     /// </summary>
-    public bool WriteBack { get; init; }
+    public IReadOnlyList<string> Tags { get; init; } = [];
 }

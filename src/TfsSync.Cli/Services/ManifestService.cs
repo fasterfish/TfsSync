@@ -27,7 +27,7 @@ internal sealed class ManifestService
             return Result.Fail<ValidatedManifest>(manifest.Issues);
         }
 
-        Result<PresetCatalog> presets = _presetLoader.LoadDirectories(manifest.Value.PresetPaths);
+        Result<PresetCatalog> presets = _presetLoader.LoadForManifest(manifest.Value);
         if (presets.IsFailure)
         {
             return Result.Fail<ValidatedManifest>(presets.Issues);

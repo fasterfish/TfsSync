@@ -536,7 +536,12 @@ public sealed class SyncExecutor
                     message = string.IsNullOrEmpty(current.Message) ? detail : $"{current.Message}; {detail}";
                 }
 
-                SyncRunResult linked = new(batch.Item.Key, SyncItemOutcome.Updated, id, message);
+                // A created item stays created: the deferred relation is part of the same creation
+                // and must not turn the outcome into an update.
+                SyncItemOutcome outcome = current.Outcome == SyncItemOutcome.Unchanged
+                    ? SyncItemOutcome.Updated
+                    : current.Outcome;
+                SyncRunResult linked = new(batch.Item.Key, outcome, id, message);
                 results[batch.ResultIndex] = linked;
                 LogOutcome(position, results.Count, linked);
             }

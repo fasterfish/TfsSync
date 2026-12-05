@@ -58,7 +58,7 @@ public static class CliApplication
 
                 config.AddCommand<ValidateCommand>("validate")
                     .WithDescription("Validates a manifest and resolves its cascading presets.")
-                    .WithExample("validate", "examples/manifest.yaml");
+                    .WithExample("validate", "examples/01-presets-composition/manifest.yaml");
 
                 config.AddCommand<RenderHtmlCommand>("render-html")
                     .WithDescription("Renders Markdown or a manifest description to canonical TFS HTML.")
@@ -66,10 +66,10 @@ public static class CliApplication
 
                 config.AddCommand<ApplyCommand>("apply")
                     .WithDescription("Creates and updates work items in parent-first order.")
-                    .WithExample("apply", "examples/manifest.yaml", "--dry-run")
+                    .WithExample("apply", "examples/01-presets-composition/manifest.yaml", "--dry-run")
                     .WithExample(
                         "apply",
-                        "examples/manifest.yaml",
+                        "examples/01-presets-composition/manifest.yaml",
                         "--url",
                         "https://dev.azure.com/org/",
                         "--project",

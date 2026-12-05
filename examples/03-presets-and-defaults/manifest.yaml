@@ -1,0 +1,61 @@
+# Approach 3: External presets (multi-doc `---`) combined with manifest `defaults` overrides.
+#   tfssync validate examples/03-presets-and-defaults/manifest.yaml
+#   tfssync apply examples/03-presets-and-defaults/manifest.yaml --dry-run
+version: "1"
+presetsPaths:
+  - ./presets
+writeBack: false
+
+tfs:
+  project: TfsSyncSandbox
+
+defaults:
+  presets: [backend-task]
+  htmlProfile: inline-styled
+  fieldAliases:
+    valueArea: System.ValueArea
+  fields:
+    iteration: 'TfsSyncSandbox\Sprint 42'
+
+items:
+  - key: feat-yaml-sync
+    presets: [base, aliases]
+    type: Feature
+    title: "YAML-based Work Item Sync"
+    descriptionMarkdown: |
+      ## Goal
+      Automate work item decomposition for TFS / Azure DevOps via YAML presets.
+
+      | Module | Role |
+      | :--- | :--- |
+      | Core | Domain, Presets, Markdown, REST |
+      | CLI | Spectre.Console Commands |
+    tags:
+      - automation
+
+  - key: task-preset-engine
+    parent: feat-yaml-sync
+    title: "Implement cascading YAML preset resolver"
+    descriptionMarkdown: |
+      Support multi-level `presets`, cycle detection, and deterministic field merges.
+
+  - key: task-tfs-client
+    parent: feat-yaml-sync
+    htmlProfile: plain
+    title: "Implement Server/Cloud compatible REST client"
+    fields:
+      priority: 1
+    tags:
+      - rest-api
+    links:
+      predecessor: [task-preset-engine]
+      related: 1234
+
+  - key: task-existing-follow-up
+    id: 4242
+    parentId: 1234
+    presets: [base]
+    type: Task
+    title: "Follow up on an existing work item"
+    fields:
+      valueArea: Business

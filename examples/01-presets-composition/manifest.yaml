@@ -1,0 +1,37 @@
+# Approach 1: Pure preset composition — each preset lives in its own file,
+# and every work item explicitly declares its `presets` without manifest `defaults`.
+#   tfssync validate examples/01-presets-composition/manifest.yaml
+#   tfssync apply examples/01-presets-composition/manifest.yaml --dry-run
+version: "1"
+presetsPaths:
+  - ./presets
+writeBack: false
+
+tfs:
+  project: TfsSyncSandbox
+
+items:
+  - key: feat-composition
+    presets: [base, aliases]
+    type: Feature
+    title: "Modular preset composition"
+    descriptionMarkdown: |
+      ## Goal
+      Compose reusable presets from separate files without duplicating fields.
+    tags:
+      - architecture
+
+  - key: task-schema
+    parent: feat-composition
+    presets: [backend-task]
+    title: "Design database schema"
+
+  - key: task-api
+    parent: feat-composition
+    presets: [backend-task]
+    title: "Implement REST endpoint"
+    fields:
+      priority: 1
+    links:
+      dependsOn: [task-schema, 1234]
+      related: 5678

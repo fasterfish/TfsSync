@@ -17,8 +17,9 @@ public sealed class ManifestLoaderTests
         const string yaml = """
             version: 1
             presetsPaths: [./presets]
-            defaults:
+            tfs:
               project: MyProject
+            defaults:
               htmlProfile: plain
             items:
               - key: root
@@ -46,7 +47,7 @@ public sealed class ManifestLoaderTests
         manifest.SourcePath.ShouldBe(SourcePath);
         manifest.PresetPaths.ShouldHaveSingleItem();
         manifest.PresetPaths[0].ShouldBe(Path.Combine(SourceDirectory, "presets"));
-        manifest.Defaults.Project.ShouldBe("MyProject");
+        manifest.Tfs.Project.ShouldBe("MyProject");
         manifest.Defaults.HtmlProfile.ShouldBe("plain");
         manifest.Items.Count.ShouldBe(2);
 
@@ -256,12 +257,99 @@ public sealed class ManifestLoaderTests
         Result<ManifestDocument> result = Loader.Load(RepositoryPaths.ExampleManifest);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.Items.Count.ShouldBe(4);
-        result.Value.Items[0].Key.ShouldBe("feat-yaml-sync");
-        result.Value.Items[1].ParentKey.ShouldBe("feat-yaml-sync");
-        result.Value.Items[2].ParentKey.ShouldBe("feat-yaml-sync");
-        result.Value.Items[3].ParentId.ShouldBe(1234);
-        result.Value.PresetPaths.ShouldHaveSingleItem();
-        Path.IsPathRooted(result.Value.PresetPaths[0]).ShouldBeTrue();
+        ManifestDocument manifest = result.Value;
+        manifest.SourcePath.ShouldBe(RepositoryPaths.ExampleManifest);
+        manifest.Items.ShouldNotBeEmpty();
+        manifest.Items.ShouldAllBe(static item => item.Key.Length > 0);
+        manifest.PresetPaths.ShouldAllBe(static path => Path.IsPathRooted(path));
+
+        Result<PresetCatalog> catalog = new PresetLoader().LoadForManifest(manifest);
+        catalog.IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Parse_InlinePresets_AreMappedWithTheirBody()
+    {
+        const string yaml = """
+            version: "1"
+            inlinePresets:
+              - name: base
+                type: Task
+                fields:
+                  priority: 2
+                tags: [alpha]
+              - name: leaf
+                presets: [base]
+                htmlProfile: plain
+            items: []
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsSuccess.ShouldBeTrue();
+        IReadOnlyList<PresetDocument> presets = result.Value.InlinePresets;
+        presets.Count.ShouldBe(2);
+        presets[0].Name.ShouldBe("base");
+        presets[0].Type.ShouldBe("Task");
+        presets[0].Fields["priority"].ShouldBe("2");
+        presets[0].Tags.ShouldBe(["alpha"], ignoreOrder: false);
+        presets[1].Presets.ShouldBe(["base"], ignoreOrder: false);
+        presets[1].HtmlProfile.ShouldBe("plain");
+    }
+
+    [Fact]
+    public void Parse_InlinePresetWithoutName_ReportsSchemaErrorAtThatIndex()
+    {
+        const string yaml = """
+            version: "1"
+            inlinePresets:
+              - type: Task
+            items: []
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue =>
+            issue.Code == ValidationCodes.InvalidSchema &&
+            issue.Location!.Contains("inlinePresets[0].name", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Parse_InlinePresetWithInvalidBody_ReportsSchemaErrorAtThatIndex()
+    {
+        const string yaml = """
+            version: "1"
+            inlinePresets:
+              - name: base
+                fields:
+                  priority:
+                    nested: value
+            items: []
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue =>
+            issue.Code == ValidationCodes.InvalidSchema &&
+            issue.Location!.Contains("inlinePresets[0].fields", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Parse_DefaultsFieldAliases_AreMappedInsteadOfRootAliases()
+    {
+        const string yaml = """
+            version: "1"
+            defaults:
+              fieldAliases:
+                priority: Microsoft.VSTS.Common.Priority
+            items: []
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Defaults.FieldAliases["priority"].ShouldBe("Microsoft.VSTS.Common.Priority");
     }
 }

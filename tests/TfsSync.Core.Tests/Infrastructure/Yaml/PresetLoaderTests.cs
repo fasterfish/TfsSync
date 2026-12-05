@@ -325,4 +325,84 @@ public sealed class PresetLoaderTests
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.DuplicatePreset);
     }
+
+    [Fact]
+    public void LoadForManifest_MergesFileAndInlinePresets()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        directory.WriteFile("file.yaml", "name: from-file\ntype: Feature\n");
+        ManifestDocument manifest = new()
+        {
+            Version = "1",
+            PresetPaths = [directory.Path],
+            InlinePresets =
+            [
+                new PresetDocument { Name = "from-inline", Type = "Task" },
+            ],
+        };
+
+        Result<PresetCatalog> result = Loader.LoadForManifest(manifest);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Count.ShouldBe(2);
+        result.Value.TryGet("from-file", out PresetDocument? filePreset).ShouldBeTrue();
+        filePreset.ShouldNotBeNull();
+        filePreset.Type.ShouldBe("Feature");
+        result.Value.TryGet("from-inline", out PresetDocument? inlinePreset).ShouldBeTrue();
+        inlinePreset.ShouldNotBeNull();
+        inlinePreset.Type.ShouldBe("Task");
+    }
+
+    [Fact]
+    public void LoadForManifest_NoPresets_ReturnsEmptyCatalog()
+    {
+        ManifestDocument manifest = new() { Version = "1" };
+
+        Result<PresetCatalog> result = Loader.LoadForManifest(manifest);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Count.ShouldBe(0);
+    }
+
+    [Fact]
+    public void LoadForManifest_DuplicateInlinePresetNames_ReportsDuplicatePreset()
+    {
+        ManifestDocument manifest = new()
+        {
+            Version = "1",
+            InlinePresets =
+            [
+                new PresetDocument { Name = "shared" },
+                new PresetDocument { Name = "SHARED" },
+            ],
+        };
+
+        Result<PresetCatalog> result = Loader.LoadForManifest(manifest);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.DuplicatePreset);
+    }
+
+    [Fact]
+    public void LoadForManifest_InlinePresetCollidingWithFilePreset_ReportsDuplicatePreset()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        directory.WriteFile("file.yaml", "name: shared\n");
+        ManifestDocument manifest = new()
+        {
+            Version = "1",
+            PresetPaths = [directory.Path],
+            InlinePresets =
+            [
+                new PresetDocument { Name = "Shared" },
+            ],
+        };
+
+        Result<PresetCatalog> result = Loader.LoadForManifest(manifest);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue =>
+            issue.Code == ValidationCodes.DuplicatePreset &&
+            issue.Message.Contains("shared", StringComparison.OrdinalIgnoreCase));
+    }
 }

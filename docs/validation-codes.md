@@ -47,12 +47,13 @@ YAML (for example with an editor YAML extension). Locations usually include the 
 ### TFSSYNC1001
 
 `InvalidSchema` — a value has the wrong shape. Examples: a missing manifest `version`, an empty
-preset `name`, non-scalar `fields` values, non-boolean `defaults.writeBack`, a `presets` value that
-is neither a string nor a list, a manifest split into multiple `---` documents (only preset files
-may be multi-document), or a personal access token stored in `defaults.pat`.
+preset `name`, non-scalar `fields` values, a non-boolean root `writeBack`, a `presets` value that
+is neither a string nor a list, a malformed `inlinePresets` entry, a manifest split into multiple
+`---` documents (only preset files may be multi-document), or a personal access token stored in
+`tfs.pat`.
 
-**Resolve:** match the documented manifest and preset schema, and keep tokens in `TFS_PAT` instead
-of YAML.
+**Resolve:** match the documented manifest and preset schema (`tfs`, root `writeBack`, root
+`inlinePresets`, and a preset-shaped `defaults`), and keep tokens in `TFS_PAT` instead of YAML.
 
 ### TFSSYNC1002
 
@@ -84,8 +85,8 @@ or invalid encoding).
 ### TFSSYNC1006
 
 `MissingPreset` — `presets:` on an item or under `defaults` names a preset that is not present in
-any configured preset directory. Preset files may contain multiple `---` documents, and every
-document with a `name:` is a candidate preset.
+any configured preset directory or in `inlinePresets`. Preset files may contain multiple `---`
+documents, and every document with a `name:` is a candidate preset.
 
 **Resolve:** add a document with the matching `name:` (in its own file or in a multi-document
 preset file), or fix the spelling. Names are case-insensitive.
@@ -98,11 +99,11 @@ preset file), or fix the spelling. Names are case-insensitive.
 
 ### TFSSYNC1008
 
-`DuplicatePreset` — two preset documents in the scanned preset directories declare the same `name:`,
-whether they are separate files or `---` documents in one file.
+`DuplicatePreset` — two preset definitions declare the same `name:`, whether they come from separate
+files, `---` documents in one file, or an `inlinePresets` entry.
 
-**Resolve:** rename one preset or remove the duplicate document. Only top-level `*.yaml` / `*.yml`
-files are scanned.
+**Resolve:** rename one preset or remove the duplicate document/entry. Only top-level `*.yaml` /
+`*.yml` files in `presetsPaths` are scanned.
 
 ### TFSSYNC1009
 
@@ -118,8 +119,9 @@ files are scanned.
 that cannot resolve a project.
 
 **Resolve:** declare the missing value on the item, in one of its presets, or under `defaults`
-(`defaults.type` is the last type fallback), or supply `--project` / `TFS_PROJECT`. Items with a
-positive `id` do not require `type` or `title` because they update an existing work item.
+(`defaults.type` is the last type fallback), or supply `--project` / `TFS_PROJECT` / `tfs.project`.
+Items with a positive `id` do not require `type` or `title` because they update an existing work
+item.
 
 ### TFSSYNC1011
 
@@ -148,31 +150,32 @@ existing work item.
 
 ### TFSSYNC1015
 
-`ReservedFieldAlias` — a `fieldAliases` entry targets `System.Title`, `System.Description`, or
-`System.Tags`.
+`ReservedFieldAlias` — a `fieldAliases` entry in `defaults` or a preset targets `System.Title`,
+`System.Description`, or `System.Tags`.
 
 **Resolve:** use the top-level item properties `title`, `descriptionMarkdown` /
 `descriptionFile`, and `tags` instead.
 
 ### TFSSYNC1016
 
-`FieldAliasCollision` — one `fields` block declares both an alias and its target reference name
-(for example `priority` and `Microsoft.VSTS.Common.Priority`).
+`FieldAliasCollision` — one `fields` block (in `defaults`, a preset, or an item) declares both an
+alias and its target reference name (for example `priority` and
+`Microsoft.VSTS.Common.Priority`).
 
 **Resolve:** keep one spelling per block; precedence is otherwise ambiguous.
 
 ### TFSSYNC1017
 
-`ReservedField` — a `fields` block (in a preset or manifest item) declares `System.Title`,
-`System.Description`, or `System.Tags` directly.
+`ReservedField` — a `fields` block (in `defaults`, a preset, or a manifest item) declares
+`System.Title`, `System.Description`, or `System.Tags` directly.
 
 **Resolve:** move the value to `title`, `descriptionMarkdown` / `descriptionFile`, or `tags`.
 Reserved fields are owned by those properties and are ignored by patch generation.
 
 ### TFSSYNC1018
 
-`ReservedLinkType` — a `links` block key, or a `linkAliases` entry name or target, uses `parent`
-or `System.LinkTypes.Hierarchy-Reverse`.
+`ReservedLinkType` — a `links` block key, or a `linkAliases` entry in `defaults` or a preset (name
+or target), uses `parent` or `System.LinkTypes.Hierarchy-Reverse`.
 
 **Resolve:** declare hierarchy with `parent` or `parentId`. Use `links` only for other relations
 (`related`, `predecessor`, `testedBy`, custom types, and so on).
@@ -200,8 +203,9 @@ existing external work item.
 ### TFSSYNC1022
 
 `UnknownLinkType` — a `links` key is not one of the built-in aliases (`predecessor`, `successor`,
-`related`, `child`, `duplicate`, `duplicateOf`, `testedBy`, `tests`), not a `linkAliases` entry,
-and does not contain a `.` that would make it a full relation reference name.
+`related`, `child`, `duplicate`, `duplicateOf`, `testedBy`, `tests`), not a `linkAliases` entry in
+`defaults` or a preset, and does not contain a `.` that would make it a full relation reference
+name.
 
 **Resolve:** use a built-in alias, declare the alias under `linkAliases`, or spell the full dotted
 reference name such as `Custom.Link.Reviewed`.
@@ -224,9 +228,9 @@ reject the document.
 
 ### TFSSYNC2001
 
-`MissingProject` — `defaults.project` is absent or blank.
+`MissingProject` — `tfs.project` is absent or blank.
 
-**Resolve:** add `defaults.project` or pass `--project` / `TFS_PROJECT` when applying.
+**Resolve:** add `tfs.project` or pass `--project` / `TFS_PROJECT` when applying.
 
 ### TFSSYNC2002
 

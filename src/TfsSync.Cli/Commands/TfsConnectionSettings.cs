@@ -10,13 +10,13 @@ public class TfsConnectionSettings : CliCommandSettings
     /// <summary>
     /// Gets or sets the collection/organization base URL WITHOUT project name
     /// (e.g. https://tfs.local/tfs/DefaultCollection/ or https://dev.azure.com/org/).
-    /// Pass project via --project, TFS_PROJECT, or defaults.project. Overrides <c>TFS_URL</c>.
+    /// Pass project via --project, TFS_PROJECT, or tfs.project. Overrides <c>TFS_URL</c>.
     /// </summary>
     [CommandOption("--url <URL>")]
     [Description(
         "Collection/organization base URL WITHOUT project name "
         + "(e.g. https://tfs.local/tfs/DefaultCollection/ or https://dev.azure.com/org/). "
-        + "Pass project via --project, TFS_PROJECT, or defaults.project.")]
+        + "Pass project via --project, TFS_PROJECT, or tfs.project.")]
     public string? Server { get; set; }
 
     /// <summary>
