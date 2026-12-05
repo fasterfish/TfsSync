@@ -35,7 +35,7 @@ public sealed class SyncExecutor
     /// <param name="cancellationToken">A token that cancels the execution.</param>
     /// <returns>The per-item outcomes; failed branches do not stop unrelated branches.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="plan"/> is <see langword="null"/>.</exception>
-    /// <exception cref="OperationCanceledException">The caller cancelled the operation.</exception>
+    /// <exception cref="OperationCanceledException">The caller canceled the operation.</exception>
     public async Task<SyncExecutionResult> ExecuteAsync(
         SyncPlan plan,
         CancellationToken cancellationToken = default)
@@ -51,13 +51,7 @@ public sealed class SyncExecutor
             if (item.ParentKey is { } parentKey && blocked.Contains(parentKey))
             {
                 blocked.Add(item.Key);
-                results.Add(new SyncRunResult
-                {
-                    Key = item.Key,
-                    Outcome = SyncItemOutcome.Skipped,
-                    Id = item.Id,
-                    Message = $"Parent '{parentKey}' did not complete successfully.",
-                });
+                results.Add(new(item.Key, SyncItemOutcome.Skipped, item.Id, $"Parent '{parentKey}' did not complete successfully."));
                 continue;
             }
 
@@ -80,13 +74,7 @@ public sealed class SyncExecutor
             catch (Exception exception) when (IsRecoverable(exception))
             {
                 blocked.Add(item.Key);
-                results.Add(new SyncRunResult
-                {
-                    Key = item.Key,
-                    Outcome = SyncItemOutcome.Failed,
-                    Id = item.Id,
-                    Message = exception.Message,
-                });
+                results.Add(new SyncRunResult(item.Key, SyncItemOutcome.Failed, item.Id, exception.Message));
             }
         }
 
@@ -126,13 +114,7 @@ public sealed class SyncExecutor
             .CreateWorkItemAsync(project, workItemType, operations, cancellationToken)
             .ConfigureAwait(false);
 
-        return new SyncRunResult
-        {
-            Key = item.Key,
-            Outcome = SyncItemOutcome.Created,
-            Id = created.Id,
-            Message = message,
-        };
+        return new(item.Key, SyncItemOutcome.Created, created.Id, message);
     }
 
     private async Task<SyncRunResult> UpdateAsync(
@@ -170,23 +152,12 @@ public sealed class SyncExecutor
 
         if (operations.Count == 0)
         {
-            return new SyncRunResult
-            {
-                Key = item.Key,
-                Outcome = SyncItemOutcome.Unchanged,
-                Id = id,
-            };
+            return new SyncRunResult(item.Key, SyncItemOutcome.Unchanged, item.Id, null);
         }
 
         await _client.UpdateWorkItemAsync(id, operations, cancellationToken).ConfigureAwait(false);
 
-        return new SyncRunResult
-        {
-            Key = item.Key,
-            Outcome = SyncItemOutcome.Updated,
-            Id = id,
-            Message = linked ? "Parent link added." : null,
-        };
+        return new(item.Key, SyncItemOutcome.Updated, id, linked ? "Parent link added." : null);
     }
 
     private static bool HasParent(TfsWorkItem workItem, int parentId)
