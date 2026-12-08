@@ -117,6 +117,40 @@ public sealed class ManifestLoaderTests
     }
 
     [Fact]
+    public void Parse_UnquotedIntegerIdOverflow_ReportsSchemaError()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - id: 9999999999999
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue =>
+            issue.Code == ValidationCodes.InvalidSchema &&
+            issue.Location!.Contains("items[0].id", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Parse_QuotedSignedNumericId_BecomesLocalIdForValidation()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - id: "-123"
+              - id: "+123"
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Items[0].Id.LocalId.ShouldBe("-123");
+        result.Value.Items[1].Id.LocalId.ShouldBe("+123");
+    }
+
+    [Fact]
     public void Parse_NonScalarId_ReportsSchemaError()
     {
         const string yaml = """

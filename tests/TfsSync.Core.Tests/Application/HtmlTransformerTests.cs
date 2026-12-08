@@ -76,6 +76,44 @@ public sealed class HtmlTransformerTests
         result.ShouldBe("<p>before</p><p>after</p>");
     }
 
+    [Fact]
+    public void Transform_EventHandlerTextOutsideTags_IsPreserved()
+    {
+        const string Html = "<p>onError=retry and onclick=noop()</p><pre><code>onError=retry</code></pre>";
+
+        string result = _transformer.Transform(Html, HtmlStyleProfile.Plain);
+
+        result.ShouldBe(Html);
+    }
+
+    [Theory]
+    [InlineData("<a href=\"javascript:alert(1)\">x</a>", "<a>x</a>")]
+    [InlineData("<a href='JaVaScRiPt:alert(1)'>x</a>", "<a>x</a>")]
+    [InlineData("<img src=\"javascript:alert(1)\">", "<img>")]
+    [InlineData("<img src=javascript:alert(1)>", "<img>")]
+    public void Transform_JavaScriptUrls_AreRemoved(string html, string expected)
+    {
+        string result = _transformer.Transform(html, HtmlStyleProfile.Plain);
+
+        result.ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData("<p>a</p><iframe src=\"x\"></iframe><p>b</p>", "<p>a</p><p>b</p>")]
+    [InlineData("<p>a</p><object data=\"x\"><param name=\"p\" value=\"v\"></object><p>b</p>", "<p>a</p><p>b</p>")]
+    [InlineData("<p>a<embed src=\"x\">b</p>", "<p>ab</p>")]
+    [InlineData("<p>a<embed src=\"x\" />b</p>", "<p>ab</p>")]
+    [InlineData("<iframe src=\"x\">", "")]
+    public void Transform_EmbeddedElements_AreRemoved(string html, string expected)
+    {
+        string result = _transformer.Transform(html, HtmlStyleProfile.Plain);
+
+        result.ShouldBe(expected);
+        result.ShouldNotContain("<iframe", Case.Insensitive);
+        result.ShouldNotContain("<object", Case.Insensitive);
+        result.ShouldNotContain("<embed", Case.Insensitive);
+    }
+
     [Theory]
     [InlineData(" onclick=\"evil()\"")]
     [InlineData(" onclick='evil()'")]

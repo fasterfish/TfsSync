@@ -30,6 +30,7 @@ internal sealed class RenderHtmlCommand : Command<RenderHtmlSettings>
     private readonly ManifestService _manifests;
     private readonly IDescriptionCanonicalizer _canonicalizer;
     private readonly StderrDiagnosticLogger _logger;
+    private readonly IAnsiConsole _console;
 
     /// <summary>
     /// Initializes the command.
@@ -37,18 +38,22 @@ internal sealed class RenderHtmlCommand : Command<RenderHtmlSettings>
     /// <param name="manifests">The manifest loader.</param>
     /// <param name="canonicalizer">The Markdown renderer.</param>
     /// <param name="logger">The opt-in diagnostic logger.</param>
+    /// <param name="console">The console that receives command output.</param>
     public RenderHtmlCommand(
         ManifestService manifests,
         IDescriptionCanonicalizer canonicalizer,
-        StderrDiagnosticLogger logger)
+        StderrDiagnosticLogger logger,
+        IAnsiConsole console)
     {
         ArgumentNullException.ThrowIfNull(manifests);
         ArgumentNullException.ThrowIfNull(canonicalizer);
         ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(console);
 
         _manifests = manifests;
         _canonicalizer = canonicalizer;
         _logger = logger;
+        _console = console;
     }
 
     /// <inheritdoc />
@@ -56,7 +61,7 @@ internal sealed class RenderHtmlCommand : Command<RenderHtmlSettings>
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        IAnsiConsole console = AnsiConsole.Console;
+        IAnsiConsole console = _console;
         _logger.IsEnabled = settings.Verbose;
         _logger.Log("cli", $"render-html: rendering '{settings.Path}'");
 

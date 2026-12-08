@@ -172,6 +172,19 @@ public sealed class WorkItemPatchBuilderTests
     }
 
     [Fact]
+    public void BuildRelationLink_WithComment_AttachesCommentToRelation()
+    {
+        WorkItemPatchOperation operation = WorkItemPatchBuilder.BuildRelationLink(
+            "System.LinkTypes.Related",
+            9,
+            new Uri("https://dev.azure.com/org/"),
+            "Same goal");
+
+        WorkItemRelationReference relation = operation.Value.ShouldBeOfType<WorkItemRelationReference>();
+        relation.Comment.ShouldBe("Same goal");
+    }
+
+    [Fact]
     public void BuildRelationLink_WithBlankRelationType_ThrowsArgumentException()
     {
         Should.Throw<ArgumentException>(

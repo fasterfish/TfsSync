@@ -40,6 +40,11 @@ public sealed record WorkItemRelationReference
     /// Gets the absolute URL of the related work item.
     /// </summary>
     public required Uri Url { get; init; }
+
+    /// <summary>
+    /// Gets the optional relation comment sent to TFS.
+    /// </summary>
+    public string? Comment { get; init; }
 }
 
 /// <summary>

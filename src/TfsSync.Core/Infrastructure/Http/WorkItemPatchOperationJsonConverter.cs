@@ -66,6 +66,14 @@ internal sealed class WorkItemPatchOperationJsonConverter : JsonConverter<WorkIt
                 writer.WriteStartObject();
                 writer.WriteString("rel", relation.Rel);
                 writer.WriteString("url", relation.Url.AbsoluteUri);
+                if (!string.IsNullOrEmpty(relation.Comment))
+                {
+                    writer.WritePropertyName("attributes");
+                    writer.WriteStartObject();
+                    writer.WriteString("comment", relation.Comment);
+                    writer.WriteEndObject();
+                }
+
                 writer.WriteEndObject();
                 break;
             default:

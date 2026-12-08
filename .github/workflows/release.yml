@@ -6,7 +6,7 @@ on:
       - 'v*.*.*'
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref_name }}
@@ -17,6 +17,25 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
+  resolve-version:
+    name: resolve version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+
+    steps:
+      - name: Resolve version from tag
+        id: resolve
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Tag '${GITHUB_REF_NAME}' is not a semantic version (vMAJOR.MINOR.PATCH)." >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   verify:
     name: verify (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -35,16 +54,6 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Validate version tag
-        shell: bash
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
-            echo "Tag '${GITHUB_REF_NAME}' is not a semantic version (vMAJOR.MINOR.PATCH)." >&2
-            exit 1
-          fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-
       - name: Restore
         run: dotnet restore TfsSync.slnx
 
@@ -59,7 +68,7 @@ jobs:
 
   publish-nuget:
     name: publish-nuget
-    needs: verify
+    needs: [verify, resolve-version]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -75,18 +84,8 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Resolve version from tag
-        shell: bash
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
-            echo "Tag '${GITHUB_REF_NAME}' is not a semantic version (vMAJOR.MINOR.PATCH)." >&2
-            exit 1
-          fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-
       - name: Pack tool
-        run: dotnet pack src/TfsSync.Cli/TfsSync.Cli.csproj -c Release -p:Version=$VERSION -o out/nupkg
+        run: dotnet pack src/TfsSync.Cli/TfsSync.Cli.csproj -c Release -p:Version=${{ needs.resolve-version.outputs.version }} -o out/nupkg
 
       - name: Upload package artifact
         uses: actions/upload-artifact@v4
@@ -113,7 +112,7 @@ jobs:
 
   publish-binaries:
     name: publish-binary (${{ matrix.rid }})
-    needs: verify
+    needs: [verify, resolve-version]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -138,16 +137,6 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Resolve version from tag
-        shell: bash
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]]; then
-            echo "Tag '${GITHUB_REF_NAME}' is not a semantic version (vMAJOR.MINOR.PATCH)." >&2
-            exit 1
-          fi
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-
       - name: Publish self-contained single-file binary
         shell: bash
         run: >
@@ -161,8 +150,18 @@ jobs:
           -p:PublishTrimmed=false
           -p:DebugType=None
           -p:DebugSymbols=false
-          -p:Version=$VERSION
+          -p:Version=${{ needs.resolve-version.outputs.version }}
           -o out/${{ matrix.rid }}
+
+      - name: Verify single-file output
+        shell: bash
+        run: |
+          file_count=$(find "out/${{ matrix.rid }}" -maxdepth 1 -type f | wc -l)
+          if [[ "$file_count" -ne 1 ]]; then
+            echo "Expected exactly one published file in out/${{ matrix.rid }}, found ${file_count}." >&2
+            find "out/${{ matrix.rid }}" -maxdepth 1 -type f >&2
+            exit 1
+          fi
 
       # Cross-compiled binaries are never executed on the build runner: osx-arm64 is
       # produced on ubuntu-latest, so a smoke run is only possible on the native OS.
@@ -172,14 +171,14 @@ jobs:
         run: |
           mkdir -p dist
           chmod +x "out/${{ matrix.rid }}/tfssync"
-          tar -czf "dist/tfssync-v${VERSION}-${{ matrix.rid }}.tar.gz" -C "out/${{ matrix.rid }}" .
+          tar -czf "dist/tfssync-v${{ needs.resolve-version.outputs.version }}-${{ matrix.rid }}.tar.gz" -C "out/${{ matrix.rid }}" .
 
       - name: Pack archive (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Compress-Archive -Path "out/win-x64/*" -DestinationPath "dist/tfssync-v$env:VERSION-win-x64.zip"
+          Compress-Archive -Path "out/win-x64/*" -DestinationPath "dist/tfssync-v${{ needs.resolve-version.outputs.version }}-win-x64.zip"
 
       - name: Upload release artifact
         uses: actions/upload-artifact@v4
@@ -193,6 +192,10 @@ jobs:
     name: create GitHub release
     needs: [publish-binaries, publish-nuget]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+
     steps:
       - name: Download release artifacts
         uses: actions/download-artifact@v4

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Json;
 using TfsSync.Core.Application.Api;
 using TfsSync.Core.Domain;
 using TfsSync.Core.Infrastructure.Http;
@@ -214,6 +215,38 @@ public sealed class TfsHttpClientTests
 
         handler.Requests.ShouldHaveSingleItem().Body.ShouldBe(
             """[{"op":"add","path":"/relations/-","value":{"rel":"System.LinkTypes.Hierarchy-Reverse","url":"https://dev.azure.com/org/_apis/wit/workItems/7"}}]""");
+    }
+
+    [Fact]
+    public async Task GetWorkItemAsync_WithNonAuthoritativeInformation_ThrowsAuthenticationFailure()
+    {
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler()
+            .EnqueueStatus(HttpStatusCode.NonAuthoritativeInformation);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+
+        TfsApiException exception = await Should.ThrowAsync<TfsApiException>(
+            () => client.GetWorkItemAsync(1, TestContext.Current.CancellationToken));
+
+        exception.StatusCode.ShouldBe(HttpStatusCode.NonAuthoritativeInformation);
+        exception.Message.ShouldContain("login page", Case.Insensitive);
+        handler.Requests.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task GetWorkItemAsync_WithNonJsonBody_ThrowsTfsApiExceptionWithSnippet()
+    {
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler()
+            .EnqueueJson(HttpStatusCode.OK, "<html><body>Sign in to TFS</body></html>");
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+
+        TfsApiException exception = await Should.ThrowAsync<TfsApiException>(
+            () => client.GetWorkItemAsync(1, TestContext.Current.CancellationToken));
+
+        exception.StatusCode.ShouldBe(HttpStatusCode.OK);
+        exception.ResponseBody.ShouldNotBeNull();
+        exception.ResponseBody.ShouldContain("Sign in to TFS");
+        exception.Message.ShouldContain("Sign in to TFS");
+        exception.InnerException.ShouldBeOfType<JsonException>();
     }
 
     [Theory]

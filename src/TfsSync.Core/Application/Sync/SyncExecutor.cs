@@ -263,19 +263,37 @@ public sealed class SyncExecutor
             operations.Add(WorkItemPatchBuilder.BuildParentLink(externalParentId, _baseUrl));
         }
 
-        List<(string RelationType, int TargetId)> additions = [];
+        List<(string RelationType, int TargetId, string? Comment)> additions = [];
         List<DeferredLinkGroup> deferred = [];
-        foreach (WorkItemLink link in item.Links)
+        foreach (IGrouping<string, WorkItemLink> group in item.Links
+            .GroupBy(static link => link.RelationType, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(static grouping => grouping.Key, StringComparer.OrdinalIgnoreCase))
         {
-            int? targetId = await ResolveTargetAsync(link, ids, verifiedExternalTargets, cancellationToken)
-                .ConfigureAwait(false);
-            if (targetId is { } resolved)
+            List<(string RelationType, int TargetId, string? Comment)> resolvedLinks = [];
+            bool unresolved = false;
+            foreach (WorkItemLink link in group)
             {
-                additions.Add((link.RelationType, resolved));
+                int? targetId = await ResolveTargetAsync(link, ids, verifiedExternalTargets, cancellationToken)
+                    .ConfigureAwait(false);
+                if (targetId is { } resolved)
+                {
+                    resolvedLinks.Add((group.Key, resolved, link.Comment));
+                }
+                else
+                {
+                    unresolved = true;
+                }
+            }
+
+            // Defer the entire relation type, matching UpdateAsync, so the deferred reconciliation
+            // never removes relations that were just added during CREATE.
+            if (unresolved)
+            {
+                deferred.Add(new DeferredLinkGroup(group.Key, item.Reconcile.GetLink(group.Key), [.. group]));
             }
             else
             {
-                AddDeferred(deferred, item.Reconcile.GetLink(link.RelationType), link);
+                additions.AddRange(resolvedLinks);
             }
         }
 
@@ -362,7 +380,7 @@ public sealed class SyncExecutor
         }
 
         List<int> removeIndexes = [];
-        List<(string RelationType, int TargetId)> additions = [];
+        List<(string RelationType, int TargetId, string? Comment)> additions = [];
         List<DeferredLinkGroup> deferred = [];
         bool needsParentLink = false;
 
@@ -372,7 +390,7 @@ public sealed class SyncExecutor
             removeIndexes.AddRange(parentDiff.RemoveIndexes);
             if (parentDiff.AddTargets.Count > 0)
             {
-                additions.Add((WorkItemFields.ParentRelation, parentDiff.AddTargets[0]));
+                additions.Add((WorkItemFields.ParentRelation, parentDiff.AddTargets[0], null));
                 needsParentLink = true;
             }
         }
@@ -384,6 +402,7 @@ public sealed class SyncExecutor
                 string.Equals(link.RelationType, relationType, StringComparison.OrdinalIgnoreCase))];
 
             List<int> desiredTargets = [];
+            Dictionary<int, string?> comments = [];
             bool unresolved = false;
             foreach (WorkItemLink link in links)
             {
@@ -392,6 +411,7 @@ public sealed class SyncExecutor
                 if (targetId is { } resolved)
                 {
                     desiredTargets.Add(resolved);
+                    comments[resolved] = link.Comment;
                 }
                 else
                 {
@@ -409,7 +429,7 @@ public sealed class SyncExecutor
             removeIndexes.AddRange(diff.RemoveIndexes);
             foreach (int targetId in diff.AddTargets)
             {
-                additions.Add((relationType, targetId));
+                additions.Add((relationType, targetId, comments.GetValueOrDefault(targetId)));
             }
         }
 
@@ -541,20 +561,26 @@ public sealed class SyncExecutor
             int position = batch.ResultIndex + 1;
             try
             {
-                List<(string RelationType, List<int> Targets, ReconcileMode Mode)> groups = [];
+                List<(string RelationType, List<(int TargetId, string? Comment)> Links, ReconcileMode Mode)> groups = [];
                 string? missingTarget = null;
                 foreach (DeferredLinkGroup group in batch.Groups)
                 {
-                    List<int> targets = [];
+                    List<(int TargetId, string? Comment)> links = [];
                     foreach (WorkItemLink link in group.Links)
                     {
+                        if (link.TargetId is { } externalTargetId)
+                        {
+                            links.Add((externalTargetId, link.Comment));
+                            continue;
+                        }
+
                         if (link.TargetLocalId is not { } candidateKey || !ids.TryGetValue(candidateKey, out int targetId))
                         {
                             missingTarget = link.TargetLocalId ?? "(unknown)";
                             break;
                         }
 
-                        targets.Add(targetId);
+                        links.Add((targetId, link.Comment));
                     }
 
                     if (missingTarget is not null)
@@ -562,7 +588,7 @@ public sealed class SyncExecutor
                         break;
                     }
 
-                    groups.Add((group.RelationType, targets, group.Mode));
+                    groups.Add((group.RelationType, links, group.Mode));
                 }
 
                 if (missingTarget is not null)
@@ -583,18 +609,25 @@ public sealed class SyncExecutor
                     .ConfigureAwait(false);
 
                 List<int> removeIndexes = [];
-                List<(string RelationType, int TargetId)> additions = [];
-                foreach ((string relationType, List<int> targets, ReconcileMode mode) in groups)
+                List<(string RelationType, int TargetId, string? Comment)> additions = [];
+                foreach ((string relationType, List<(int TargetId, string? Comment)> links, ReconcileMode mode) in groups)
                 {
+                    List<int> desiredTargets = [.. links.Select(static link => link.TargetId)];
+                    Dictionary<int, string?> comments = [];
+                    foreach ((int targetId, string? comment) in links)
+                    {
+                        comments[targetId] = comment;
+                    }
+
                     WorkItemDiffer.RelationDiff diff = WorkItemDiffer.DiffLinkType(
                         relationType,
                         mode,
-                        targets,
+                        desiredTargets,
                         existing);
                     removeIndexes.AddRange(diff.RemoveIndexes);
                     foreach (int targetId in diff.AddTargets)
                     {
-                        additions.Add((relationType, targetId));
+                        additions.Add((relationType, targetId, comments.GetValueOrDefault(targetId)));
                     }
                 }
 
@@ -691,6 +724,12 @@ public sealed class SyncExecutor
             return DescriptionHtmlComparer.AreEquivalent(currentValue, desiredValue);
         }
 
+        // Titles are opaque text: "007" and "7" are different titles, not the same number.
+        if (string.Equals(fieldName, WorkItemFields.Title, StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Equals(currentValue, desiredValue, StringComparison.Ordinal);
+        }
+
         // TFS returns identity fields such as System.AssignedTo or custom user fields as
         // "DisplayName <uniqueName>"; a manifest that names the user by display name is unchanged.
         if (IdentityValueComparer.IsIdentityValue(currentValue))
@@ -698,29 +737,23 @@ public sealed class SyncExecutor
             return IdentityValueComparer.AreEquivalent(currentValue, desiredValue);
         }
 
-        if (decimal.TryParse(currentValue, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal currentNumber)
-            && decimal.TryParse(desiredValue, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal desiredNumber))
+        // Only plain decimal syntax is numeric equivalence; thousands separators ("1,000" vs
+        // "1000") are intentionally not treated as equal.
+        if (decimal.TryParse(
+                currentValue,
+                NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture,
+                out decimal currentNumber)
+            && decimal.TryParse(
+                desiredValue,
+                NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture,
+                out decimal desiredNumber))
         {
             return currentNumber == desiredNumber;
         }
 
         return string.Equals(currentValue, desiredValue, StringComparison.Ordinal);
-    }
-
-    private static void AddDeferred(
-        List<DeferredLinkGroup> deferred,
-        ReconcileMode mode,
-        WorkItemLink link)
-    {
-        int index = deferred.FindIndex(group =>
-            string.Equals(group.RelationType, link.RelationType, StringComparison.OrdinalIgnoreCase));
-        if (index < 0)
-        {
-            deferred.Add(new DeferredLinkGroup(link.RelationType, mode, [link]));
-            return;
-        }
-
-        deferred[index].Links.Add(link);
     }
 
     private sealed record ItemExecution(SyncRunResult Result, List<DeferredLinkGroup> DeferredLinks);

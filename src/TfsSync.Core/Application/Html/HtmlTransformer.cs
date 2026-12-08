@@ -45,14 +45,28 @@ public sealed partial class HtmlTransformer : IHtmlTransformer
 
     private static string Sanitize(string html)
     {
-        // Remove elements first, then any leftover opener (self-closing or unclosed) to end of input.
+        // Remove unsafe elements first, then any leftover opener (self-closing or unclosed) to end of input.
         string result = ScriptElementRegex().Replace(html, string.Empty);
         result = StyleElementRegex().Replace(result, string.Empty);
+        result = EmbeddedElementRegex().Replace(result, string.Empty);
         result = SelfClosingScriptRegex().Replace(result, string.Empty);
         result = SelfClosingStyleRegex().Replace(result, string.Empty);
         result = UnclosedScriptRegex().Replace(result, string.Empty);
         result = UnclosedStyleRegex().Replace(result, string.Empty);
-        return EventHandlerAttributeRegex().Replace(result, string.Empty);
+        result = UnclosedEmbeddedRegex().Replace(result, string.Empty);
+        result = EmbeddedTagRegex().Replace(result, string.Empty);
+        return SanitizeTagAttributes(result);
+    }
+
+    // Attributes are only removed inside real tags, so text such as `onError=retry` inside prose,
+    // <code>, or <pre> is never altered.
+    private static string SanitizeTagAttributes(string html) =>
+        HtmlTagRegex().Replace(html, static match => SanitizeTag(match.Value));
+
+    private static string SanitizeTag(string tag)
+    {
+        string result = EventHandlerAttributeRegex().Replace(tag, string.Empty);
+        return JavaScriptUrlAttributeRegex().Replace(result, string.Empty);
     }
 
     private static string ApplyInlineStyles(string html)
@@ -129,6 +143,9 @@ public sealed partial class HtmlTransformer : IHtmlTransformer
     [GeneratedRegex(@"<style\b[^>]*>.*?</style\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline, 1000)]
     private static partial Regex StyleElementRegex();
 
+    [GeneratedRegex(@"<(?<tag>iframe|object|embed)\b[^>]*>.*?</\k<tag>\s*>", RegexOptions.IgnoreCase | RegexOptions.Singleline, 1000)]
+    private static partial Regex EmbeddedElementRegex();
+
     [GeneratedRegex(@"<script\b[^>]*/\s*>", RegexOptions.IgnoreCase, 1000)]
     private static partial Regex SelfClosingScriptRegex();
 
@@ -141,8 +158,23 @@ public sealed partial class HtmlTransformer : IHtmlTransformer
     [GeneratedRegex(@"<style\b[^>]*>.*$", RegexOptions.IgnoreCase | RegexOptions.Singleline, 1000)]
     private static partial Regex UnclosedStyleRegex();
 
+    [GeneratedRegex(@"<(?:iframe|object)\b[^>]*>.*$", RegexOptions.IgnoreCase | RegexOptions.Singleline, 1000)]
+    private static partial Regex UnclosedEmbeddedRegex();
+
+    [GeneratedRegex(@"<(?:iframe|object|embed)\b[^>]*/?>", RegexOptions.IgnoreCase, 1000)]
+    private static partial Regex EmbeddedTagRegex();
+
+    [GeneratedRegex(@"</?[a-zA-Z][^>]*>", RegexOptions.Singleline, 1000)]
+    private static partial Regex HtmlTagRegex();
+
     [GeneratedRegex(@"\son[a-z]+\s*=\s*(?:""[^""]*""|'[^']*'|[^\s>]+)", RegexOptions.IgnoreCase, 1000)]
     private static partial Regex EventHandlerAttributeRegex();
+
+    [GeneratedRegex(
+        @"\s(?:href|src)\s*=\s*(?:""\s*javascript:[^""]*""|'\s*javascript:[^']*'|javascript:[^\s>]+)",
+        RegexOptions.IgnoreCase,
+        1000)]
+    private static partial Regex JavaScriptUrlAttributeRegex();
 
     [GeneratedRegex(@"<(?<tag>table|th|td|pre|blockquote)(?=[\s/>])(?<attributes>(?:\s[^>]*)?)>", RegexOptions.IgnoreCase, 1000)]
     private static partial Regex TagRegex();

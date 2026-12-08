@@ -3,7 +3,7 @@ namespace TfsSync.Cli.Infrastructure;
 /// <summary>
 /// Resolves command dependencies from the Microsoft dependency injection container.
 /// </summary>
-internal sealed class TypeResolver : ITypeResolver
+internal sealed class TypeResolver : ITypeResolver, IDisposable
 {
     private readonly IServiceProvider _provider;
 
@@ -19,4 +19,13 @@ internal sealed class TypeResolver : ITypeResolver
 
     /// <inheritdoc />
     public object? Resolve(Type? type) => type is null ? null : _provider.GetService(type);
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (_provider is IDisposable disposable)
+        {
+            disposable.Dispose();
+        }
+    }
 }

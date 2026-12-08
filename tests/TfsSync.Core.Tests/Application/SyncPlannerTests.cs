@@ -377,6 +377,45 @@ public sealed class SyncPlannerTests
         result.Value.Items.Select(static item => item.Reference).ShouldBe(["left", "right"]);
     }
 
+    [Fact]
+    public void Create_NonParentCycleWithUnemittedParent_BreaksAfterEmittingParent()
+    {
+        Result<SyncPlan> result = SyncPlanner.Create(
+            [
+                Item("child", type: "Task", title: "Child", parentKey: "mid", links:
+                [
+                    new WorkItemLink
+                    {
+                        RelationType = "System.LinkTypes.Related",
+                        TargetLocalId = "peer",
+                    },
+                ]),
+                Item("mid", type: "Task", title: "Mid", links:
+                [
+                    new WorkItemLink
+                    {
+                        RelationType = "System.LinkTypes.Related",
+                        TargetLocalId = "child",
+                    },
+                ]),
+                Item("peer", type: "Task", title: "Peer", links:
+                [
+                    new WorkItemLink
+                    {
+                        RelationType = "System.LinkTypes.Related",
+                        TargetLocalId = "child",
+                    },
+                ]),
+            ],
+            "P",
+            Canonicalizer);
+
+        result.IsSuccess.ShouldBeTrue();
+        SyncPlan plan = result.Value;
+        plan.Items.Select(static item => item.Reference).ShouldBe(["mid", "child", "peer"]);
+        plan.Items[1].ParentReference.ShouldBe("mid");
+    }
+
     private static ResolvedWorkItem Item(
         string? localId = null,
         int? id = null,

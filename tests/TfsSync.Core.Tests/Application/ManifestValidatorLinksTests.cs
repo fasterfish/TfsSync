@@ -56,7 +56,7 @@ public sealed class ManifestValidatorLinksTests
     }
 
     [Fact]
-    public void Validate_ManifestLinkAlias_OverridesPresetAlias()
+    public void Validate_ItemPresetLinkAlias_OverridesDefaultsAlias()
     {
         PresetCatalog catalog = new PresetCatalog(
         [
@@ -86,7 +86,7 @@ public sealed class ManifestValidatorLinksTests
 
         report.HasErrors.ShouldBeFalse();
         report.Items.Single(item => item.Id.LocalId == "root").Links.ShouldHaveSingleItem()
-            .RelationType.ShouldBe("Custom.Manifest.Blocks");
+            .RelationType.ShouldBe("Custom.Base.Blocks");
     }
 
     [Fact]
@@ -272,6 +272,73 @@ public sealed class ManifestValidatorLinksTests
         report.HasErrors.ShouldBeFalse();
         WorkItemLink link = report.Items.Single(item => item.Id.LocalId == "root").Links.ShouldHaveSingleItem();
         link.TargetLocalId.ShouldBe("other");
+    }
+
+    [Fact]
+    public void Validate_ItemLinkAlias_OverridesPresetAndDefaultsAlias()
+    {
+        PresetCatalog catalog = new PresetCatalog(
+        [
+            new Preset
+            {
+                Name = "base",
+                LinkAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["blocks"] = "Custom.Base.Blocks",
+                },
+            },
+        ]);
+        ManifestDocument manifest = CreateManifest(
+            new WorkItem
+            {
+                Id = WorkItemId.FromLocalId("root"),
+                Type = "Task",
+                Title = "Root",
+                Presets = ["base"],
+                LinkAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["blocks"] = "Custom.Item.Blocks",
+                },
+                Links = Links(("blocks", Targets(Local("other")))),
+            },
+            Item("other")) with
+        {
+            Defaults = new WorkItemTemplate
+            {
+                LinkAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["blocks"] = "Custom.Defaults.Blocks",
+                },
+            },
+        };
+
+        ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
+
+        report.HasErrors.ShouldBeFalse();
+        report.Items.Single(item => item.Id.LocalId == "root").Links.ShouldHaveSingleItem()
+            .RelationType.ShouldBe("Custom.Item.Blocks");
+    }
+
+    [Fact]
+    public void Validate_ReservedItemLinkAlias_ReportsInvalidSchema()
+    {
+        ManifestDocument manifest = CreateManifest(
+            new WorkItem
+            {
+                Id = WorkItemId.FromLocalId("root"),
+                Type = "Task",
+                Title = "Root",
+                LinkAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["hierarchy"] = "System.LinkTypes.Hierarchy-Reverse",
+                },
+            });
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeTrue();
+        ValidationIssue issue = report.Issues.Single(candidate => candidate.Code == ValidationCodes.InvalidSchema);
+        issue.Location.ShouldBe("items[0].linkAliases.hierarchy");
     }
 
     private static ValidationReport Validate(ManifestDocument manifest) =>

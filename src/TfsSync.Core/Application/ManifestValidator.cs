@@ -64,6 +64,7 @@ public static class ManifestValidator
 
         FieldAliasSupport.ReportReservedAliases("defaults", manifest.Defaults.FieldAliases, issues);
         LinkAliasSupport.ReportReservedAliases("defaults", manifest.Defaults.LinkAliases, issues);
+        ValidateHtmlProfile(manifest.Defaults.HtmlProfile, "defaults.htmlProfile", issues);
 
         DefaultsContext defaults = ResolveDefaults(manifest, presets, issues);
         Dictionary<string, string> declaredLocalIds = CollectLocalIds(manifest, issues);
@@ -144,6 +145,11 @@ public static class ManifestValidator
             "defaults.reconcile",
             issues);
 
+        if (preset is not null)
+        {
+            defaultsReconcile = ValueMerger.MergePolicies(defaultsReconcile, preset.Reconcile);
+        }
+
         FrozenDictionary<string, FieldValue> normalizedFields =
             FieldAliasSupport.NormalizeFields(manifest.Defaults.Fields, aliases);
         FrozenDictionary<string, LinkValue> normalizedLinks =
@@ -165,11 +171,23 @@ public static class ManifestValidator
     {
         Dictionary<string, string> declared = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        HashSet<int> seenTfsIds = [];
 
         for (int index = 0; index < manifest.Items.Count; index++)
         {
             WorkItem item = manifest.Items[index];
             string path = $"items[{index}].id";
+
+            if (item.Id.TfsId is { } tfsId && tfsId > 0 && !seenTfsIds.Add(tfsId))
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.DuplicateWorkItemKey,
+                    Message = $"Work item id '{tfsId.ToString(CultureInfo.InvariantCulture)}' is declared more than once.",
+                    Location = path,
+                });
+            }
 
             if (item.Id.TfsId is <= 0)
             {
@@ -254,20 +272,30 @@ public static class ManifestValidator
             preset = ResolveItemPresets(node.Presets, $"{path}.presets", presets, issues);
             aliases = FieldAliasSupport.MergeWithBuiltIns(
             [
+                defaults.FieldAliases,
                 preset?.FieldAliases ?? EmptyAliases,
-                manifest.Defaults.FieldAliases,
+                node.FieldAliases,
             ]);
             linkAliases = LinkAliasSupport.MergeWithBuiltIns(
             [
+                defaults.LinkAliases,
                 preset?.LinkAliases ?? EmptyAliases,
-                manifest.Defaults.LinkAliases,
+                node.LinkAliases,
             ]);
         }
         else
         {
             preset = defaults.Preset;
-            aliases = defaults.FieldAliases;
-            linkAliases = defaults.LinkAliases;
+            aliases = FieldAliasSupport.MergeWithBuiltIns(
+            [
+                defaults.FieldAliases,
+                node.FieldAliases,
+            ]);
+            linkAliases = LinkAliasSupport.MergeWithBuiltIns(
+            [
+                defaults.LinkAliases,
+                node.LinkAliases,
+            ]);
         }
 
         string? workItemType = usesItemPresets
@@ -289,6 +317,8 @@ public static class ManifestValidator
         string? htmlProfile = usesItemPresets
             ? node.HtmlProfile ?? preset?.HtmlProfile ?? manifest.Defaults.HtmlProfile
             : node.HtmlProfile ?? manifest.Defaults.HtmlProfile ?? preset?.HtmlProfile;
+
+        ValidateHtmlProfile(node.HtmlProfile, $"{path}.htmlProfile", issues);
 
         bool creates = node.Id.TfsId is null;
 
@@ -343,6 +373,8 @@ public static class ManifestValidator
 
         FieldAliasSupport.ReportCollisions(path, node.Fields, aliases, issues);
         FieldAliasSupport.ReportReservedFields($"{path}.fields", node.Fields, issues);
+        FieldAliasSupport.ReportReservedAliases(path, node.FieldAliases, issues);
+        LinkAliasSupport.ReportReservedAliases(path, node.LinkAliases, issues);
 
         InheritPolicy itemInherit = PolicySupport.Normalize(
             node.Inherit,
@@ -358,7 +390,11 @@ public static class ManifestValidator
             issues);
 
         InheritPolicy effectiveItemInherit = ValueMerger.MergePolicies(itemInherit, defaults.Inherit);
-        ReconcilePolicy effectiveReconcile = ValueMerger.MergePolicies(itemReconcile, defaults.Reconcile);
+        ReconcilePolicy effectiveReconcile = usesItemPresets
+            ? ValueMerger.MergePolicies(
+                itemReconcile,
+                ValueMerger.MergePolicies(preset?.Reconcile ?? new ReconcilePolicy(), defaults.Reconcile))
+            : ValueMerger.MergePolicies(itemReconcile, defaults.Reconcile);
 
         FrozenDictionary<string, FieldValue> normalizedItemFields =
             FieldAliasSupport.NormalizeFields(node.Fields, aliases);
@@ -871,17 +907,39 @@ public static class ManifestValidator
         });
     }
 
+    private static void ValidateHtmlProfile(string? profile, string location, List<ValidationIssue> issues)
+    {
+        if (string.IsNullOrWhiteSpace(profile) || HtmlStyleProfileParser.TryParse(profile, out _))
+        {
+            return;
+        }
+
+        issues.Add(new ValidationIssue
+        {
+            Severity = ValidationSeverity.Error,
+            Code = ValidationCodes.InvalidSchema,
+            Message = $"htmlProfile '{profile}' is not a supported profile; use 'plain', 'default', or 'inline-styled'.",
+            Location = location,
+        });
+    }
+
     private static bool IsNumeric(string value)
     {
-        foreach (char character in value)
+        int start = value.Length > 0 && value[0] is '+' or '-' ? 1 : 0;
+        if (start >= value.Length)
         {
-            if (!char.IsAsciiDigit(character))
+            return false;
+        }
+
+        for (int index = start; index < value.Length; index++)
+        {
+            if (!char.IsAsciiDigit(value[index]))
             {
                 return false;
             }
         }
 
-        return value.Length > 0;
+        return true;
     }
 
     private static string Describe(WorkItemId id, string path) =>
