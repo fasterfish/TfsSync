@@ -1,8 +1,8 @@
 # Project Progress
 
-- **Current Phase**: Phase 8 / `v0.8.1` stabilization — Step 1A complete (reconcile cascade, deferred links, cycle-breaking, relation comments, numeric diffing).
+- **Current Phase**: Phase 8 / `v0.8.1` stabilization — Steps 1A–1B complete (reconcile cascade, deferred links, cycle-breaking, relation comments, numeric diffing, write-back link references, validator/converter and sanitizer edge cases, HTTP response hardening).
 - **Approved ADRs**: ADR-0001 Cascading YAML Presets; ADR-0002 Markdown-to-TFS-HTML; ADR-0003 Dual-Compatible REST Client; ADR-0004 Cross-OS Packaging & Releases; ADR-0005 Manifest v0.8.0 Unification & Collection Policies — all Accepted.
-- **Last Verified Command**: `dotnet format TfsSync.slnx --verify-no-changes`, `dotnet build TfsSync.slnx -c Release` (0 warnings), and `dotnet test --solution TfsSync.slnx -c Release --filter "Category!=Integration"` (582 passed).
+- **Last Verified Command**: `dotnet format TfsSync.slnx --verify-no-changes`, `dotnet build TfsSync.slnx -c Release` (0 warnings), and `dotnet test --solution TfsSync.slnx -c Release --filter "Category!=Integration"` (611 passed).
 
 ## Completed
 - Phases 0–2: solution tooling, CPM, strict analyzers/editorconfig, immutable domain, loaders, preset resolver, validator with stable `TFSSYNC1xxx`/`2xxx` codes.
@@ -17,6 +17,7 @@
 - ADR-0005 step 3: schema v0.8 (scalar `links.parent`, policy exclusions, legacy rejection), examples/presets migrated with `inherit`/`reconcile`, README/CHANGELOG/validation-codes updated (`1024`–`1026` added; `1011`/`1012`/`1018` retired), CLI unified-id output/JSON, and v0.8 write-back replacing created local ids.
 - Open source readiness: `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, issue forms/PR template, `dotnet tool` packaging with NuGet/GitHub Release publishing.
 - `v0.8.1` Step 1A: preset `reconcile` cascades (`item > preset > defaults`); non-parent cycles break only on an item whose local parent is already emitted; deferred linking groups by relation type on CREATE and UPDATE (mixed external/local targets); link `comment` flows into JSON Patch `attributes`; numeric equivalence excludes titles and thousands separators.
+- `v0.8.1` Step 1B: write-back rewrites local ids inside `links:` (scalars, flow/block sequences, `{ target, comment }` mappings) across `items`/`defaults`/`inlinePresets`; `htmlProfile` and item aliases are validated with item > preset > defaults precedence; duplicate integer ids, id overflow, and quoted signed numerics are rejected; the HTML sanitizer scopes `on*`/`javascript:` handling to real tags and drops `iframe`/`object`/`embed`; HTTP 203 and non-JSON bodies surface as recoverable `TfsApiException`s.
 
 ## Decisions & Notes
 - Identifier: unquoted positive integer = existing TFS item (`UPDATE`); non-numeric string = local `CREATE` and targetable; omitted/`null` = anonymous `CREATE`; quoted numeric string = `TFSSYNC1024`.
@@ -27,4 +28,4 @@
 - Connection precedence: flags > environment > `tfs` > built-ins; dry-run validates only when a URL is configured. Integration tests stay offline unless `TFS_INTEGRATION_*` is set.
 
 ## Next Action
-Implement the remaining `v0.8.1` stabilization steps (Step 1B onward), then re-run the Stage 4 gate.
+Re-run the full Stage 4 gate after `v0.8.1` stabilization Step 1C and beyond.

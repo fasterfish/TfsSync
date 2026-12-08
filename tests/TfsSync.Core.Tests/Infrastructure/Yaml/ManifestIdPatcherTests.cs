@@ -297,6 +297,109 @@ public sealed class ManifestIdPatcherTests
             """);
     }
 
+    [Fact]
+    public void Patch_RewritesLocalIdsInsideLinksAcrossSections()
+    {
+        const string yaml = """
+            version: "1"
+            defaults:
+              links:
+                related: beta # defaults comment
+            inlinePresets:
+              - name: base
+                links:
+                  predecessor: [alpha, "beta"]
+            items:
+              - id: alpha
+                title: Alpha
+                links:
+                  parent: "beta"
+                  related: gamma
+                  successor: [beta, gamma]
+                  testedBy:
+                    - beta
+                    - target: gamma
+                      comment: "gamma note"
+                  duplicate: { target: beta, comment: "gamma note" }
+              - id: beta
+                title: Beta
+              - id: gamma
+                title: Gamma
+            """;
+
+        string patched = ManifestIdPatcher.Patch(
+            yaml,
+            CreatedIds(("alpha", 1), ("beta", 2), ("gamma", 3)));
+
+        patched.ShouldBe(
+            """
+            version: "1"
+            defaults:
+              links:
+                related: 2 # defaults comment
+            inlinePresets:
+              - name: base
+                links:
+                  predecessor: [1, 2]
+            items:
+              - id: 1
+                title: Alpha
+                links:
+                  parent: 2
+                  related: 3
+                  successor: [2, 3]
+                  testedBy:
+                    - 2
+                    - target: 3
+                      comment: "gamma note"
+                  duplicate: { target: 2, comment: "gamma note" }
+              - id: 2
+                title: Beta
+              - id: 3
+                title: Gamma
+            """);
+    }
+
+    [Fact]
+    public void Patch_RewritesLinkReferences_PreservingCrlfLineEndings()
+    {
+        string yaml =
+            "items:\r\n  - id: alpha\r\n    title: Alpha\r\n    links:\r\n      parent: \"beta\"\r\n"
+            + "  - id: beta\r\n    title: Beta\r\n";
+
+        string patched = ManifestIdPatcher.Patch(yaml, CreatedIds(("alpha", 10), ("beta", 20)));
+
+        patched.ShouldBe(
+            "items:\r\n  - id: 10\r\n    title: Alpha\r\n    links:\r\n      parent: 20\r\n"
+            + "  - id: 20\r\n    title: Beta\r\n");
+        patched.Replace("\r\n", string.Empty, StringComparison.Ordinal).ShouldNotContain("\n");
+    }
+
+    [Fact]
+    public void Patch_LeavesUnrelatedLinkValuesAndCommentsUntouched()
+    {
+        const string yaml = """
+            items:
+              - id: alpha
+                links:
+                  related: existing-local
+                  comment: alpha
+                  successor: ["alpha", 42]
+            """;
+
+        string patched = ManifestIdPatcher.Patch(yaml, CreatedIds(("alpha", 5)));
+
+        patched.ShouldBe(
+            """
+            items:
+              - id: 5
+                links:
+                  related: existing-local
+                  comment: alpha
+                  successor: [5, 42]
+            """);
+    }
+
     private static Dictionary<string, int> CreatedIds(params (string Id, int TfsId)[] values) =>
         values.ToDictionary(
             static pair => pair.Id,

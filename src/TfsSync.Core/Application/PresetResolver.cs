@@ -182,6 +182,7 @@ public sealed class PresetResolver
         FieldAliasSupport.ReportReservedFields($"{declaration.Name}.fields", declaration.Fields, issues);
         FieldAliasSupport.ReportCollisions(declaration.Name, declaration.Fields, aliases, issues);
         LinkAliasSupport.ReportReservedAliases(declaration.Name, declaration.LinkAliases, issues);
+        ValidateHtmlProfile(declaration.Name, declaration.HtmlProfile, issues);
 
         InheritPolicy inherit = PolicySupport.Normalize(
             declaration.Inherit,
@@ -298,4 +299,23 @@ public sealed class PresetResolver
         Message = $"Preset '{presetName}' is not defined.",
         Location = presetName,
     };
+
+    private static void ValidateHtmlProfile(
+        string presetName,
+        string? profile,
+        List<ValidationIssue> issues)
+    {
+        if (string.IsNullOrWhiteSpace(profile) || HtmlStyleProfileParser.TryParse(profile, out _))
+        {
+            return;
+        }
+
+        issues.Add(new ValidationIssue
+        {
+            Severity = ValidationSeverity.Error,
+            Code = ValidationCodes.InvalidSchema,
+            Message = $"htmlProfile '{profile}' is not a supported profile; use 'plain', 'default', or 'inline-styled'.",
+            Location = $"{presetName}.htmlProfile",
+        });
+    }
 }

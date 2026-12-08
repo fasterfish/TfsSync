@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using TfsSync.Core.Application;
@@ -292,6 +291,18 @@ public sealed class TfsHttpClient : ITfsClient, IDisposable
                     + $"{response.ReasonPhrase} ({elapsedMilliseconds}ms)");
             }
 
+            if (response.StatusCode == HttpStatusCode.NonAuthoritativeInformation)
+            {
+                try
+                {
+                    throw await CreateApiExceptionAsync(response, uri, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    response.Dispose();
+                }
+            }
+
             if (response.IsSuccessStatusCode)
             {
                 return response;
@@ -329,9 +340,30 @@ public sealed class TfsHttpClient : ITfsClient, IDisposable
         HttpResponseMessage response,
         CancellationToken cancellationToken)
     {
-        TfsWorkItemResponse? payload = await response.Content
-            .ReadFromJsonAsync(TfsJsonContext.Default.TfsWorkItemResponse, cancellationToken)
-            .ConfigureAwait(false);
+        string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            throw new TfsApiException(
+                "The TFS server returned an empty work item payload.",
+                response.StatusCode,
+                responseBody: null);
+        }
+
+        TfsWorkItemResponse? payload;
+        try
+        {
+            payload = JsonSerializer.Deserialize(body, TfsJsonContext.Default.TfsWorkItemResponse);
+        }
+        catch (JsonException exception)
+        {
+            string? snippet = Truncate(body);
+            throw new TfsApiException(
+                $"The TFS server returned a non-JSON work item response with HTTP {(int)response.StatusCode} "
+                + $"({response.ReasonPhrase ?? "Unknown"}). Response snippet: {snippet}",
+                response.StatusCode,
+                snippet,
+                exception);
+        }
 
         return payload is null
             ? throw new TfsApiException("The TFS server returned an empty work item payload.", response.StatusCode, responseBody: null)
@@ -354,6 +386,11 @@ public sealed class TfsHttpClient : ITfsClient, IDisposable
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
             message += NotFoundHint;
+        }
+        else if (response.StatusCode == HttpStatusCode.NonAuthoritativeInformation)
+        {
+            message += " HTTP 203 usually means the server returned a login page instead of the REST API; "
+                + "verify the authentication mode and credentials.";
         }
 
         return new TfsApiException(message, response.StatusCode, Truncate(body));

@@ -397,6 +397,51 @@ public sealed class WorkItemLinksYamlTests
     }
 
     [Fact]
+    public void Parse_InvalidMappingInsideSequence_StaysInSyncAndReportsSchemaError()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - id: root
+                links:
+                  related:
+                    - 5
+                    - unknown: nested
+                    - 6
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue =>
+            issue.Code == ValidationCodes.InvalidSchema &&
+            issue.Location!.Contains("items[0].links.related", StringComparison.Ordinal));
+        result.Issues.ShouldNotContain(issue => issue.Code == ValidationCodes.InvalidYaml);
+    }
+
+    [Fact]
+    public void Parse_InvalidFlowMappingTargetInsideSequence_StaysInSyncAndReportsSchemaError()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - id: root
+                links:
+                  related:
+                    - { target: "", comment: "bad" }
+                    - 6
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue =>
+            issue.Code == ValidationCodes.InvalidSchema &&
+            issue.Location!.Contains("items[0].links.related", StringComparison.Ordinal));
+        result.Issues.ShouldNotContain(issue => issue.Code == ValidationCodes.InvalidYaml);
+    }
+
+    [Fact]
     public void Parse_LinksBlankLinkType_ReportsSchemaError()
     {
         const string yaml = """

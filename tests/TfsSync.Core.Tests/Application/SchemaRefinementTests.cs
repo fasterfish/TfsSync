@@ -102,6 +102,78 @@ public sealed class SchemaRefinementTests
         report.Issues.ShouldContain(issue => issue.Code == ValidationCodes.ReservedField);
     }
 
+    [Fact]
+    public void Validate_UnknownItemHtmlProfile_ReportsInvalidSchema()
+    {
+        ManifestDocument manifest = CreateManifest(
+            new WorkItem
+            {
+                Id = WorkItemId.FromTfsId(1),
+                HtmlProfile = "fancy",
+            });
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeTrue();
+        ValidationIssue issue = report.Issues.Single(candidate => candidate.Code == ValidationCodes.InvalidSchema);
+        issue.Location.ShouldBe("items[0].htmlProfile");
+    }
+
+    [Fact]
+    public void Validate_UnknownDefaultsHtmlProfile_ReportsInvalidSchema()
+    {
+        ManifestDocument manifest = CreateManifest(
+            new WorkItem { Id = WorkItemId.FromTfsId(1) }) with
+        {
+            Defaults = new WorkItemTemplate { HtmlProfile = "fancy" },
+        };
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeTrue();
+        ValidationIssue issue = report.Issues.Single(candidate => candidate.Code == ValidationCodes.InvalidSchema);
+        issue.Location.ShouldBe("defaults.htmlProfile");
+    }
+
+    [Fact]
+    public void Validate_UnknownPresetHtmlProfile_ReportsInvalidSchema()
+    {
+        PresetCatalog catalog = new PresetCatalog(
+        [
+            new Preset { Name = "base", Type = "Task", HtmlProfile = "fancy" },
+        ]);
+        ManifestDocument manifest = CreateManifest(
+            new WorkItem
+            {
+                Id = WorkItemId.FromLocalId("root"),
+                Presets = ["base"],
+                Title = "Root",
+            });
+
+        ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
+
+        report.HasErrors.ShouldBeTrue();
+        report.Issues.ShouldContain(issue =>
+            issue.Code == ValidationCodes.InvalidSchema &&
+            issue.Message.Contains("htmlProfile", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Validate_KnownHtmlProfiles_AreAccepted()
+    {
+        ManifestDocument manifest = CreateManifest(
+            new WorkItem
+            {
+                Id = WorkItemId.FromTfsId(1),
+                HtmlProfile = "Inline-Styled",
+            });
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeFalse();
+        report.Items[0].Spec.HtmlProfile.ShouldBe("Inline-Styled");
+    }
+
     private static Dictionary<string, FieldValue> Fields(
         params (string Key, FieldValue Value)[] fields)
     {

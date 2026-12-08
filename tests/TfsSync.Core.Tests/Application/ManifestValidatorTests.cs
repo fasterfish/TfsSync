@@ -53,6 +53,36 @@ public sealed class ManifestValidatorTests
         issue.Location.ShouldBe("items[0].id");
     }
 
+    [Theory]
+    [InlineData("-123")]
+    [InlineData("+123")]
+    public void Validate_QuotedSignedNumericLocalId_ReportsAmbiguousNumericId(string localId)
+    {
+        ManifestDocument manifest = CreateManifest(
+            new WorkItem { Id = WorkItemId.FromLocalId(localId), Type = "Task", Title = "Root" });
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeTrue();
+        ValidationIssue issue = report.Issues.Single(candidate => candidate.Code == ValidationCodes.AmbiguousNumericId);
+        issue.Location.ShouldBe("items[0].id");
+    }
+
+    [Fact]
+    public void Validate_DuplicatePositiveTfsIds_ReportsDuplicateWorkItemKey()
+    {
+        ManifestDocument manifest = CreateManifest(
+            new WorkItem { Id = WorkItemId.FromTfsId(42) },
+            new WorkItem { Id = WorkItemId.FromTfsId(42) });
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeTrue();
+        ValidationIssue issue = report.Issues.Single(candidate => candidate.Code == ValidationCodes.DuplicateWorkItemKey);
+        issue.Location.ShouldBe("items[1].id");
+        issue.Message.ShouldContain("42");
+    }
+
     [Fact]
     public void Validate_NonPositiveTfsId_ReportsInvalidSchema()
     {
@@ -498,7 +528,7 @@ public sealed class ManifestValidatorTests
     }
 
     [Fact]
-    public void Validate_ManifestFieldAlias_OverridesPresetAliasForItemFields()
+    public void Validate_ItemPresetFieldAlias_OverridesDefaultsAlias()
     {
         PresetCatalog catalog = new PresetCatalog(
         [
@@ -519,7 +549,6 @@ public sealed class ManifestValidatorTests
                 Id = WorkItemId.FromLocalId("root"),
                 Presets = ["base"],
                 Title = "Root",
-                Fields = Fields(("area", FieldValue.FromScalar("ItemArea"))),
             }) with
         {
             Defaults = new WorkItemTemplate
@@ -536,8 +565,44 @@ public sealed class ManifestValidatorTests
         report.HasErrors.ShouldBeFalse();
         IReadOnlyDictionary<string, string> fields = report.Items[0].Spec.Fields;
         fields.ContainsKey("area").ShouldBeFalse();
+        fields.ContainsKey("System.IterationPath").ShouldBeFalse();
         fields["System.AreaPath"].ShouldBe("PresetArea");
-        fields["System.IterationPath"].ShouldBe("ItemArea");
+    }
+
+    [Fact]
+    public void Validate_ItemFieldAlias_OverridesPresetAlias()
+    {
+        PresetCatalog catalog = new PresetCatalog(
+        [
+            new Preset
+            {
+                Name = "base",
+                Type = "Task",
+                FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["area"] = "System.AreaPath",
+                },
+            },
+        ]);
+        ManifestDocument manifest = CreateManifest(
+            new WorkItem
+            {
+                Id = WorkItemId.FromLocalId("root"),
+                Presets = ["base"],
+                Title = "Root",
+                FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["area"] = "Custom.Area",
+                },
+                Fields = Fields(("area", FieldValue.FromScalar("ItemArea"))),
+            });
+
+        ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
+
+        report.HasErrors.ShouldBeFalse();
+        IReadOnlyDictionary<string, string> fields = report.Items[0].Spec.Fields;
+        fields.ContainsKey("System.AreaPath").ShouldBeFalse();
+        fields["Custom.Area"].ShouldBe("ItemArea");
     }
 
     [Fact]
