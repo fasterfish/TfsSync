@@ -218,12 +218,13 @@ public sealed class JsonSchemaTests
         foreach (string policyName in new[] { "inheritPolicy", "reconcilePolicy" })
         {
             JsonElement properties = definitions.GetProperty(policyName).GetProperty("properties");
-            properties.GetProperty("fields").GetProperty("description").GetString()!
-                .ShouldContain("System.Tags");
-            properties.GetProperty("fields").GetProperty("description").GetString()!
-                .ShouldContain("Tags");
-            properties.GetProperty("links").GetProperty("description").GetString()!
-                .ShouldContain("default");
+
+            string fieldsDescription = properties.GetProperty("fields").GetProperty("description").GetString().ShouldNotBeNull();
+            fieldsDescription.ShouldContain("System.Tags");
+            fieldsDescription.ShouldContain("Tags");
+
+            string linksDescription = properties.GetProperty("links").GetProperty("description").GetString().ShouldNotBeNull();
+            linksDescription.ShouldContain("default");
         }
     }
 

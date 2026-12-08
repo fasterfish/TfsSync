@@ -27,23 +27,7 @@ public static class CliApplication
     {
         ArgumentNullException.ThrowIfNull(args);
 
-        IAnsiConsole resolvedConsole = console ?? AnsiConsole.Console;
-        TextWriter errorWriter = diagnostics ?? Console.Error;
-        CommandApp? app = null;
-        try
-        {
-            app = CreateApp(resolvedConsole, errorWriter);
-            return app.Run(args);
-        }
-        catch (OperationCanceledException)
-        {
-            errorWriter.WriteLine("Operation cancelled.");
-            return ExitCodes.RuntimeError;
-        }
-        catch (CommandAppException exception)
-        {
-            return HandleCommandAppException(app, args, resolvedConsole, exception);
-        }
+        return RunSync(args, console ?? AnsiConsole.Console, diagnostics ?? Console.Error);
     }
 
     /// <summary>
@@ -76,7 +60,26 @@ public static class CliApplication
         }
         catch (OperationCanceledException)
         {
-            await errorWriter.WriteLineAsync("Operation cancelled.").ConfigureAwait(false);
+            await errorWriter.WriteLineAsync("Operation cancelled.".AsMemory(), cancellationToken).ConfigureAwait(false);
+            return ExitCodes.RuntimeError;
+        }
+        catch (CommandAppException exception)
+        {
+            return HandleCommandAppException(app, args, resolvedConsole, exception);
+        }
+    }
+
+    private static int RunSync(string[] args, IAnsiConsole resolvedConsole, TextWriter errorWriter)
+    {
+        CommandApp? app = null;
+        try
+        {
+            app = CreateApp(resolvedConsole, errorWriter);
+            return app.Run(args);
+        }
+        catch (OperationCanceledException)
+        {
+            errorWriter.WriteLine("Operation cancelled.");
             return ExitCodes.RuntimeError;
         }
         catch (CommandAppException exception)
@@ -98,6 +101,12 @@ public static class CliApplication
         services.AddSingleton<ManifestService>();
 
         CommandApp app = new CommandApp(new TypeRegistrar(services));
+        ConfigureApp(app, resolvedConsole);
+        return app;
+    }
+
+    private static void ConfigureApp(CommandApp app, IAnsiConsole resolvedConsole)
+    {
         app.Configure(config =>
         {
             config.ConfigureConsole(resolvedConsole);
@@ -141,8 +150,6 @@ public static class CliApplication
                     "--url",
                     "https://tfs.local/tfs/DefaultCollection/");
         });
-
-        return app;
     }
 
     private static int HandleCommandAppException(
