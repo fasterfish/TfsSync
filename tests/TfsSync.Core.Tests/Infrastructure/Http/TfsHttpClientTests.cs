@@ -30,6 +30,27 @@ public sealed class TfsHttpClientTests
         }
         """;
 
+    private const string IdentityWorkItemJson = """
+        {
+          "id": 7,
+          "rev": 1,
+          "fields": {
+            "System.AssignedTo": {
+              "displayName": "Ivanov Ivan",
+              "uniqueName": "DOMAIN\\i.ivanov",
+              "id": "8f3c"
+            },
+            "Microsoft.VSTS.Common.ResolvedBy": {
+              "displayName": "Petrov Petr",
+              "uniqueName": "p.petrov@corp.local"
+            },
+            "Custom.Reviewer": {
+              "displayName": "Sidorov Sid"
+            }
+          }
+        }
+        """;
+
     [Fact]
     public async Task GetWorkItemAsync_WithServerUrl_BuildsExpectedUriAndMapsResponse()
     {
@@ -51,6 +72,20 @@ public sealed class TfsHttpClientTests
         request.Method.ShouldBe(HttpMethod.Get);
         request.RequestUri!.AbsoluteUri.ShouldBe(
             "https://tfs.local/tfs/DefaultCollection/_apis/wit/workitems/42?$expand=relations&api-version=6.0");
+    }
+
+    [Fact]
+    public async Task GetWorkItemAsync_WithIdentityFields_MapsDisplayNameAndUniqueName()
+    {
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler()
+            .EnqueueJson(HttpStatusCode.OK, IdentityWorkItemJson);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+
+        TfsWorkItem item = await client.GetWorkItemAsync(7, TestContext.Current.CancellationToken);
+
+        item.Fields["System.AssignedTo"].ShouldBe(@"Ivanov Ivan <DOMAIN\i.ivanov>");
+        item.Fields["Microsoft.VSTS.Common.ResolvedBy"].ShouldBe("Petrov Petr <p.petrov@corp.local>");
+        item.Fields["Custom.Reviewer"].ShouldBe("Sidorov Sid");
     }
 
     [Fact]

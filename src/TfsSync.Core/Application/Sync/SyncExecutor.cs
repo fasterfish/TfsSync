@@ -610,6 +610,13 @@ public sealed class SyncExecutor
             return DescriptionHtmlComparer.AreEquivalent(currentValue, desiredValue);
         }
 
+        // TFS returns identity fields such as System.AssignedTo or custom user fields as
+        // "DisplayName <uniqueName>"; a manifest that names the user by display name is unchanged.
+        if (IdentityValueComparer.IsIdentityValue(currentValue))
+        {
+            return IdentityValueComparer.AreEquivalent(currentValue, desiredValue);
+        }
+
         if (decimal.TryParse(currentValue, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal currentNumber)
             && decimal.TryParse(desiredValue, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal desiredNumber))
         {
