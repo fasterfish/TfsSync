@@ -54,7 +54,8 @@ Use **Option A**. `PresetLoader`/`ManifestLoader` (`Infrastructure.Yaml`) own Ya
 - Hierarchy errors: `TFSSYNC1011` when both `parent` and `parentId` are declared, `TFSSYNC1012` for a non-positive `parentId`, `TFSSYNC1013` for an unknown `parent` key, and `TFSSYNC1014` for self-parenting or a parent cycle with an explicit chain (`a -> b -> a`).
 - Non-fatal findings (unsupported version, missing project default, empty item list) use warning codes `TFSSYNC2xxx`.
 - Any error suppresses resolved items; warnings never block a successful report.
-- Relative `presetsPaths`/`presetPaths` and `descriptionFile` paths resolve against the manifest directory; an omitted preset path defaults to `<manifest-dir>/presets`.
+- Relative `presetsPaths`/`presetPaths` and `descriptionFile` paths resolve against the manifest directory. Preset directories are never scanned implicitly: without an explicit path, a named preset must come from `inlinePresets` or loading fails with `TFSSYNC1006`.
+- Only preset files that declare a referenced preset (or a transitive parent of one) are loaded and validated; unreferenced files in a configured directory are ignored.
 
 ## Consequences
 - Positive: small, testable surface; no custom parser; all YAML coupling stays in Infrastructure.

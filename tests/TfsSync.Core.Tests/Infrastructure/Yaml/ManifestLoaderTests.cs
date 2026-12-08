@@ -108,7 +108,7 @@ public sealed class ManifestLoaderTests
     }
 
     [Fact]
-    public void Parse_NoPresetPaths_DefaultsToPresetsSubdirectoryWhenItExists()
+    public void Parse_NoPresetPaths_DoesNotScanImplicitPresetsSubdirectory()
     {
         const string yaml = """
             version: "1"
@@ -117,11 +117,12 @@ public sealed class ManifestLoaderTests
         using TemporaryDirectory directory = new TemporaryDirectory();
         string presetsDirectory = Path.Combine(directory.Path, "presets");
         Directory.CreateDirectory(presetsDirectory);
+        File.WriteAllText(Path.Combine(presetsDirectory, "broken.yaml"), "name: [unclosed");
 
         Result<ManifestDocument> result = Loader.Parse(yaml, Path.Combine(directory.Path, "manifest.yaml"));
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.PresetPaths.ShouldBe([presetsDirectory], ignoreOrder: false);
+        result.Value.PresetPaths.ShouldBeEmpty();
     }
 
     [Fact]

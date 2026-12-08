@@ -60,7 +60,8 @@ is neither a string nor a list, a malformed `inlinePresets` entry, a manifest sp
 `MissingPresetDirectory` — a path listed in `presetsPaths` (or `presetPaths`) does not exist.
 
 **Resolve:** create the directory, fix the relative path (it resolves from the manifest file's
-directory), or remove the entry. The implicit `./presets` directory is optional.
+directory), or remove the entry. Preset directories are never discovered implicitly; only configured
+paths are used.
 
 ### TFSSYNC1003
 
@@ -86,10 +87,13 @@ or invalid encoding).
 
 `MissingPreset` — `presets:` on an item or under `defaults` names a preset that is not present in
 any configured preset directory or in `inlinePresets`. Preset files may contain multiple `---`
-documents, and every document with a `name:` is a candidate preset.
+documents, and every document with a `name:` is a candidate preset. When no `presetsPaths` is
+configured and no inline preset defines the name, the error states that no presets directory is
+configured.
 
-**Resolve:** add a document with the matching `name:` (in its own file or in a multi-document
-preset file), or fix the spelling. Names are case-insensitive.
+**Resolve:** declare `presetsPaths`, add a document with the matching `name:` (in its own file or in
+a multi-document preset file), define it under `inlinePresets`, or fix the spelling. Names are
+case-insensitive.
 
 ### TFSSYNC1007
 

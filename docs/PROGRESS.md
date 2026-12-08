@@ -2,7 +2,7 @@
 
 - **Current Phase**: Phase 6 complete; docs synced to v0.6.0; `dotnet tool` packaging + OSS community files in place; Phase 7 (live E2E) next.
 - **Approved ADRs**: ADR-0001 Cascading YAML Presets; ADR-0002 Markdown-to-TFS-HTML; ADR-0003 Dual-Compatible REST Client; ADR-0004 Cross-OS Packaging & Releases — all Accepted (Autonomous - Pending Review).
-- **Last Verified Command**: `dotnet format` (clean), `build -c Release` (0 warnings), offline `test` suite, and pack/install smoke (`tfssync --version`, `validate`) all pass.
+- **Last Verified Command**: `dotnet format` (clean), `build -c Release` (0 warnings), and the offline `test` suite pass; pack/install smoke (`tfssync --version`, `validate`) verified earlier.
 
 ## Completed
 - Phases 0–2: solution tooling, CPM, strict analyzers/editorconfig, immutable domain, loaders, preset resolver, validator with stable `TFSSYNC1xxx`/`2xxx` codes.
@@ -21,6 +21,7 @@
 - Open source readiness: `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, GitHub issue forms and PR template; `TfsSync.Cli` packs as a `dotnet tool` (`PackageId` `TfsSync`, command `tfssync`) with README/license metadata; CI packs and installs the tool for a smoke run; release packs the `.nupkg`, uploads it to the GitHub Release, and pushes to NuGet.org only when `NUGET_API_KEY` is configured.
 - Description diffing tolerates on-prem TFS HTML normalization (unquoted `class`/`id`, trailing spaces before closing block/cell tags) outside `<pre>`/`<code>`; PATCH HTML stays canonical, and real text/markup/code edits still update.
 - Field patches are deduplicated (fixes `VS403691`): short names such as `Discipline` and reference names such as `Microsoft.VSTS.Common.Discipline` merge case-insensitively with last-source precedence, and `CREATE`/`UPDATE` payloads never repeat a `/fields/...` path.
+- Preset discovery/loading is lazy: no implicit `./presets` scan, only referenced files plus transitive parents are loaded/validated, malformed unreferenced files are ignored, and a missing directory fails with a clear `TFSSYNC1006` message.
 
 ## Decisions & Notes
 - Merge precedence: no item `presets` → `defaults.presets` → `defaults` → `item`; item `presets` → `defaults` → `item.presets` → `item`.
