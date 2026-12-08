@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Preset discovery is lazy: manifests without `presetsPaths` no longer scan an implicit `./presets`
+  folder, and only preset files referenced by `defaults` or work items (plus their transitive
+  parents) are loaded and validated. Unreferenced files, even malformed ones, are ignored. A named
+  preset referenced with no configured directory now fails with a clear `TFSSYNC1006` message.
 - Preset, inline-preset, and item fields that name the same field through a short name
   (`Discipline`) and its reference name (`Microsoft.VSTS.Common.Discipline`), in any casing, now
   merge into one entry with last-source precedence, and outgoing create/update patches never repeat

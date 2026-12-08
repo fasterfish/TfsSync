@@ -26,6 +26,19 @@ internal static class YamlDocumentSupport
     }
 
     /// <summary>
+    /// Creates the lightweight deserializer used to index the preset names declared by a file.
+    /// </summary>
+    /// <returns>A deserializer that reads only <c>name</c> and ignores the rest of the document.</returns>
+    public static IDeserializer CreatePresetNameDeserializer()
+    {
+        return new DeserializerBuilder()
+            .WithNamingConvention(CamelCaseNamingConvention.Instance)
+            .WithDuplicateKeyChecking()
+            .IgnoreUnmatchedProperties()
+            .Build();
+    }
+
+    /// <summary>
     /// Creates the validation issue reported for an unparsable YAML document.
     /// </summary>
     /// <param name="sourcePath">The source path, or <see langword="null"/> for in-memory YAML.</param>

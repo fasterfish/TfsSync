@@ -12,6 +12,7 @@ public sealed class PresetLoader
 {
     private static readonly string[] Extensions = [".yaml", ".yml"];
     private readonly IDeserializer _deserializer;
+    private readonly IDeserializer _presetNameDeserializer;
 
     /// <summary>
     /// Initializes a new preset loader.
@@ -19,6 +20,7 @@ public sealed class PresetLoader
     public PresetLoader()
     {
         _deserializer = YamlDocumentSupport.CreateDeserializer();
+        _presetNameDeserializer = YamlDocumentSupport.CreatePresetNameDeserializer();
     }
 
     /// <summary>
@@ -163,15 +165,47 @@ public sealed class PresetLoader
     /// A successful result with the catalog, or a failed result describing missing directories,
     /// parsing errors, and duplicate preset names.
     /// </returns>
+    /// <remarks>
+    /// This method is eager by design; callers that resolve a manifest should use
+    /// <see cref="LoadForManifest"/> so only referenced preset files are loaded.
+    /// </remarks>
     public Result<PresetCatalog> LoadDirectories(IEnumerable<string> directories)
     {
         ArgumentNullException.ThrowIfNull(directories);
 
-        return LoadCore(directories, []);
+        List<ValidationIssue> issues = [];
+        List<string> resolvedDirectories = ResolveDirectories(directories, issues);
+        List<PresetDocument> presets = [];
+        Dictionary<string, string> names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string directory in resolvedDirectories)
+        {
+            foreach (string file in FindPresetFiles(directory, issues))
+            {
+                Result<IReadOnlyList<PresetDocument>> result = LoadFile(file);
+                if (result.IsFailure)
+                {
+                    issues.AddRange(result.Issues);
+                    continue;
+                }
+
+                foreach (PresetDocument preset in result.Value)
+                {
+                    MergePreset(preset, file, presets, names, issues);
+                }
+            }
+        }
+
+        if (issues.Count > 0)
+        {
+            return Result.Fail<PresetCatalog>(issues);
+        }
+
+        return Result.Ok(new PresetCatalog(presets));
     }
 
     /// <summary>
-    /// Loads the external preset directories declared by <paramref name="manifest"/> and merges the
+    /// Loads the preset directories declared by <paramref name="manifest"/> and merges the
     /// manifest's inline presets into the same catalog.
     /// </summary>
     /// <param name="manifest">The manifest whose preset paths and inline presets are loaded.</param>
@@ -180,29 +214,208 @@ public sealed class PresetLoader
     /// parsing errors, and duplicate preset names across files and inline presets.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="manifest"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// Only preset files that declare a name referenced by <see cref="ManifestDocument.Defaults"/>
+    /// or a work item, plus the transitive presets those declarations reference, are loaded and
+    /// validated. Unreferenced preset files are ignored even when they are malformed.
+    /// </remarks>
     public Result<PresetCatalog> LoadForManifest(ManifestDocument manifest)
     {
         ArgumentNullException.ThrowIfNull(manifest);
 
-        List<(PresetDocument Preset, string Source)> inline = new(manifest.InlinePresets.Count);
-        for (int index = 0; index < manifest.InlinePresets.Count; index++)
-        {
-            inline.Add((
-                manifest.InlinePresets[index],
-                YamlDocumentSupport.CombineLocation(manifest.SourcePath, $"inlinePresets[{index}]")));
-        }
-
-        return LoadCore(manifest.PresetPaths, inline);
-    }
-
-    private Result<PresetCatalog> LoadCore(
-        IEnumerable<string> directories,
-        IReadOnlyList<(PresetDocument Preset, string Source)> inlinePresets)
-    {
         List<ValidationIssue> issues = [];
         List<PresetDocument> presets = [];
         Dictionary<string, string> names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, PresetDocument> inlinePresets = new Dictionary<string, PresetDocument>(StringComparer.OrdinalIgnoreCase);
 
+        for (int index = 0; index < manifest.InlinePresets.Count; index++)
+        {
+            PresetDocument preset = manifest.InlinePresets[index];
+            string source = YamlDocumentSupport.CombineLocation(manifest.SourcePath, $"inlinePresets[{index}]");
+            inlinePresets.TryAdd(preset.Name, preset);
+            MergePreset(preset, source, presets, names, issues);
+        }
+
+        List<string> directories = ResolveDirectories(manifest.PresetPaths, issues);
+        HashSet<string> referenced = CollectReferencedPresetNames(manifest);
+        if (referenced.Count > 0)
+        {
+            ResolveReferencedPresets(referenced, inlinePresets, directories, presets, names, issues);
+        }
+
+        if (issues.Count > 0)
+        {
+            return Result.Fail<PresetCatalog>(issues);
+        }
+
+        return Result.Ok(new PresetCatalog(presets));
+    }
+
+    private void ResolveReferencedPresets(
+        HashSet<string> referenced,
+        Dictionary<string, PresetDocument> inlinePresets,
+        List<string> directories,
+        List<PresetDocument> presets,
+        Dictionary<string, string> names,
+        List<ValidationIssue> issues)
+    {
+        Queue<string> pending = new Queue<string>(referenced);
+        HashSet<string> processed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> loadedFiles = new HashSet<string>(StringComparer.Ordinal);
+        Dictionary<string, List<string>>? index = null;
+
+        while (pending.Count > 0)
+        {
+            string presetName = pending.Dequeue();
+            if (!processed.Add(presetName))
+            {
+                continue;
+            }
+
+            if (inlinePresets.TryGetValue(presetName, out PresetDocument? inlinePreset))
+            {
+                EnqueueAll(pending, inlinePreset.Presets);
+            }
+
+            if (directories.Count == 0)
+            {
+                if (!inlinePresets.ContainsKey(presetName))
+                {
+                    issues.Add(CreateMissingPresetWithoutDirectoryIssue(presetName));
+                }
+
+                continue;
+            }
+
+            index ??= BuildFileIndex(directories);
+            if (!index.TryGetValue(presetName, out List<string>? files))
+            {
+                continue;
+            }
+
+            foreach (string file in files)
+            {
+                if (!loadedFiles.Add(file))
+                {
+                    continue;
+                }
+
+                Result<IReadOnlyList<PresetDocument>> result = LoadFile(file);
+                if (result.IsFailure)
+                {
+                    issues.AddRange(result.Issues);
+                    continue;
+                }
+
+                foreach (PresetDocument preset in result.Value)
+                {
+                    MergePreset(preset, file, presets, names, issues);
+                    EnqueueAll(pending, preset.Presets);
+                }
+            }
+        }
+    }
+
+    private static void EnqueueAll(Queue<string> pending, IEnumerable<string> presetNames)
+    {
+        foreach (string name in presetNames)
+        {
+            pending.Enqueue(name);
+        }
+    }
+
+    private static HashSet<string> CollectReferencedPresetNames(ManifestDocument manifest)
+    {
+        HashSet<string> referenced = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string name in manifest.Defaults.Presets)
+        {
+            referenced.Add(name);
+        }
+
+        foreach (WorkItemNode item in manifest.Items)
+        {
+            foreach (string name in item.Presets)
+            {
+                referenced.Add(name);
+            }
+        }
+
+        return referenced;
+    }
+
+    private Dictionary<string, List<string>> BuildFileIndex(IEnumerable<string> directories)
+    {
+        Dictionary<string, List<string>> index = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (string directory in directories)
+        {
+            foreach (string file in FindPresetFiles(directory, []))
+            {
+                foreach (string name in ReadPresetNames(file))
+                {
+                    if (!index.TryGetValue(name, out List<string>? files))
+                    {
+                        files = [];
+                        index[name] = files;
+                    }
+
+                    if (!files.Contains(file, StringComparer.Ordinal))
+                    {
+                        files.Add(file);
+                    }
+                }
+            }
+        }
+
+        return index;
+    }
+
+    private List<string> ReadPresetNames(string path)
+    {
+        string yaml;
+        try
+        {
+            yaml = File.ReadAllText(path);
+        }
+        catch (IOException)
+        {
+            return [];
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return [];
+        }
+
+        List<string> names = [];
+        try
+        {
+            using StringReader reader = new(yaml);
+            Parser parser = new(reader);
+            parser.Consume<StreamStart>();
+            while (parser.Accept<DocumentStart>(out _))
+            {
+                PresetNameProbe? probe = _presetNameDeserializer.Deserialize<PresetNameProbe>(parser);
+                string? name = YamlDocumentSupport.NormalizeOptionalText(probe?.Name);
+                if (name is not null)
+                {
+                    names.Add(name);
+                }
+            }
+
+            parser.Consume<StreamEnd>();
+        }
+        catch (YamlException)
+        {
+            // A malformed file cannot declare a resolvable preset; skipping it keeps unreferenced
+            // files from failing manifest loading. It is reported only if it becomes loadable.
+            return [];
+        }
+
+        return names;
+    }
+
+    private static List<string> ResolveDirectories(IEnumerable<string> directories, List<ValidationIssue> issues)
+    {
+        List<string> result = [];
         foreach (string directory in directories)
         {
             if (string.IsNullOrWhiteSpace(directory))
@@ -224,34 +437,10 @@ public sealed class PresetLoader
                 continue;
             }
 
-            IEnumerable<string> files = FindPresetFiles(fullPath, issues);
-            foreach (string file in files)
-            {
-                Result<IReadOnlyList<PresetDocument>> result = LoadFile(file);
-                if (result.IsFailure)
-                {
-                    issues.AddRange(result.Issues);
-                    continue;
-                }
-
-                foreach (PresetDocument preset in result.Value)
-                {
-                    MergePreset(preset, file, presets, names, issues);
-                }
-            }
+            result.Add(fullPath);
         }
 
-        foreach ((PresetDocument preset, string source) in inlinePresets)
-        {
-            MergePreset(preset, source, presets, names, issues);
-        }
-
-        if (issues.Count > 0)
-        {
-            return Result.Fail<PresetCatalog>(issues);
-        }
-
-        return Result.Ok(new PresetCatalog(presets));
+        return result;
     }
 
     private static void MergePreset(
@@ -297,6 +486,15 @@ public sealed class PresetLoader
             return [];
         }
     }
+
+    private static ValidationIssue CreateMissingPresetWithoutDirectoryIssue(string presetName) => new()
+    {
+        Severity = ValidationSeverity.Error,
+        Code = ValidationCodes.MissingPreset,
+        Message = $"Preset '{presetName}' cannot be resolved because no presets directory is configured. " +
+            "Declare presetsPaths or define the preset under inlinePresets.",
+        Location = presetName,
+    };
 
     private static ValidationIssue CreateReadIssue(string path, string message) => new()
     {

@@ -46,6 +46,12 @@ internal sealed class PresetYaml : IPresetBodyYaml
     public object? Tags { get; set; }
 }
 
+internal sealed class PresetNameProbe
+{
+    [YamlMember(Alias = "name")]
+    public string? Name { get; set; }
+}
+
 internal sealed class ManifestYaml
 {
     private object? _writeBack;
