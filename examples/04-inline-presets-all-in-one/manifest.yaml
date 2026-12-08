@@ -31,6 +31,11 @@ defaults:
   fields:
     iteration: 'TfsSyncSandbox\Sprint 42'
     System.Tags: [sprint-42]
+  reconcile:
+    fields:
+      System.Tags: replace             # exact tag set on the server
+    links:
+      default: append                  # appended link types unless a type overrides it
 
 items:
   - id: feat-self-contained
@@ -49,6 +54,10 @@ items:
     title: "Expose health and metrics"
     fields:
       priority: 1
+      System.Tags: [metrics]
+    inherit:
+      fields:
+        System.Tags: override          # replace the preset/default tag set locally
     links:
       parent: feat-self-contained
       predecessor: [task-worker]

@@ -26,9 +26,9 @@ public sealed class SyncPlannerTests
 
         result.IsSuccess.ShouldBeTrue();
         SyncPlan plan = result.Value;
-        plan.Items.Select(static item => item.Key).ShouldBe(["epic", "feature", "task"]);
+        plan.Items.Select(static item => item.Reference).ShouldBe(["epic", "feature", "task"]);
         plan.Items.Select(static item => item.Depth).ShouldBe([0, 1, 2]);
-        plan.Items.Select(static item => item.ParentKey).ShouldBe([null, "epic", "feature"]);
+        plan.Items.Select(static item => item.ParentReference).ShouldBe([null, "epic", "feature"]);
         plan.CreateCount.ShouldBe(3);
         plan.UpdateCount.ShouldBe(0);
         plan.LinkCount.ShouldBe(2);
@@ -48,7 +48,7 @@ public sealed class SyncPlannerTests
 
         result.IsSuccess.ShouldBeTrue();
         SyncPlan plan = result.Value;
-        plan.Items.Select(static item => item.Key).ShouldBe(["epic", "feature", "task"]);
+        plan.Items.Select(static item => item.Reference).ShouldBe(["epic", "feature", "task"]);
         plan.Items.Select(static item => item.Depth).ShouldBe([0, 1, 2]);
     }
 
@@ -66,7 +66,7 @@ public sealed class SyncPlannerTests
             Canonicalizer);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.Items.Select(static item => item.Key)
+        result.Value.Items.Select(static item => item.Reference)
             .ShouldBe(["root", "task-b", "task-a", "other"]);
     }
 
@@ -80,7 +80,7 @@ public sealed class SyncPlannerTests
 
         result.IsSuccess.ShouldBeTrue();
         SyncPlanItem planned = result.Value.Items.ShouldHaveSingleItem();
-        planned.ParentKey.ShouldBeNull();
+        planned.ParentReference.ShouldBeNull();
         planned.ParentId.ShouldBe(42);
         planned.Depth.ShouldBe(0);
         planned.RequiresParentLink.ShouldBeTrue();
@@ -102,12 +102,12 @@ public sealed class SyncPlannerTests
         SyncPlan plan = result.Value;
 
         plan.Items[0].Operation.ShouldBe(SyncOperationKind.Update);
-        plan.Items[0].Id.ShouldBe(10);
+        plan.Items[0].TfsId.ShouldBe(10);
         plan.Items[0].Operations.ShouldAllBe(static operation => operation.Kind == PatchOperationKind.Add);
         plan.Items[0].Operations.ShouldContain(static operation => operation.Path == "/fields/System.Title");
 
         plan.Items[1].Operation.ShouldBe(SyncOperationKind.Create);
-        plan.Items[1].ParentKey.ShouldBeNull();
+        plan.Items[1].ParentReference.ShouldBeNull();
         plan.Items[1].ParentId.ShouldBe(10);
         plan.Items[1].RequiresParentLink.ShouldBeTrue();
         plan.Items[1].Operations.ShouldAllBe(static operation => operation.Kind == PatchOperationKind.Add);
@@ -282,7 +282,7 @@ public sealed class SyncPlannerTests
             Canonicalizer);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.Items.Select(static item => item.Key).ShouldBe(["first", "second"]);
+        result.Value.Items.Select(static item => item.Reference).ShouldBe(["first", "second"]);
     }
 
     [Fact]
@@ -344,7 +344,7 @@ public sealed class SyncPlannerTests
             Canonicalizer);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.Items.Select(static item => item.Key).ShouldBe(["task-api", "task-client"]);
+        result.Value.Items.Select(static item => item.Reference).ShouldBe(["task-api", "task-client"]);
         result.Value.Items[1].Links.ShouldContain(link => link.TargetLocalId == "task-api");
     }
 
@@ -374,7 +374,7 @@ public sealed class SyncPlannerTests
             Canonicalizer);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.Items.Select(static item => item.Key).ShouldBe(["left", "right"]);
+        result.Value.Items.Select(static item => item.Reference).ShouldBe(["left", "right"]);
     }
 
     private static ResolvedWorkItem Item(

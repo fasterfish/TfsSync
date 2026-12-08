@@ -320,7 +320,7 @@ public sealed partial class SyncExecutorTests
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
 
-        result.Items.Select(static item => item.Key).ShouldBe(["a", "a-child", "b"]);
+        result.Items.Select(static item => item.Reference).ShouldBe(["a", "a-child", "b"]);
         result.Items.Select(static item => item.Outcome).ShouldBe(
         [
             SyncItemOutcome.Failed,

@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/fasterfish/TfsSync/main/schemas/manifest.schema.json",
-  "title": "TfsSync manifest",
-  "description": "A TfsSync manifest declares cascading presets, connection settings, and the work item hierarchy to create or update.",
+  "title": "TfsSync manifest (v0.8.0)",
+  "description": "A v0.8.0 TfsSync manifest declares cascading presets, connection settings, and the work item hierarchy to create or update. Legacy v0.7 properties such as `key`, top-level `parent`, `tags`, and `descriptionMarkdown` are rejected.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -25,7 +25,7 @@
       "$ref": "#/$defs/pathList"
     },
     "writeBack": {
-      "description": "Inserts created work item ids back into this manifest in place. Defaults to `false`.",
+      "description": "Replaces created local `id` values with their assigned TFS identifiers in place. Defaults to `false`.",
       "type": "boolean",
       "default": false
     },
@@ -58,10 +58,10 @@
       }
     },
     "inlinePresets": {
-      "description": "Preset bodies embedded directly in the manifest instead of preset files.",
+      "description": "Named preset bodies embedded directly in the manifest instead of preset files.",
       "type": "array",
       "items": {
-        "description": "One inline preset with the same shape as a preset file document.",
+        "description": "One inline preset (a template plus `name`).",
         "$ref": "#/$defs/preset"
       }
     },
@@ -70,7 +70,7 @@
       "$ref": "#/$defs/template"
     },
     "items": {
-      "description": "Work items to create or update, in parent-friendly order; parents are always processed before children.",
+      "description": "Work items to create or update, in declaration order; dependencies are always processed first.",
       "type": "array",
       "items": {
         "$ref": "#/$defs/workItem"
@@ -121,6 +121,7 @@
           ]
         },
         {
+          "description": "A collection value; only `System.Tags` / `Tags` accepts a list.",
           "type": "array",
           "items": {
             "type": [
@@ -147,7 +148,7 @@
     "linkTarget": {
       "oneOf": [
         {
-          "description": "Local manifest id (quote numeric-looking values so they stay strings).",
+          "description": "Local manifest id (a non-numeric string).",
           "$ref": "#/$defs/nonEmptyString"
         },
         {
@@ -193,14 +194,35 @@
         }
       ]
     },
+    "parentTarget": {
+      "description": "A scalar hierarchy target: a local id, an existing TFS id, or `null` to detach an inherited parent.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "links": {
-      "description": "Links keyed by built-in alias, `linkAliases` alias, or full TFS relation reference name. `parent` is scalar-only.",
+      "description": "Links keyed by built-in alias, `linkAliases` alias, or full TFS relation reference name. `parent` is scalar-only; other link types accept a scalar or a list, including `{ target, comment }`.",
       "type": "object",
+      "properties": {
+        "parent": {
+          "$ref": "#/$defs/parentTarget"
+        }
+      },
       "additionalProperties": {
         "$ref": "#/$defs/linkTargets"
       }
     },
     "inheritPolicy": {
+      "description": "Local composition policies for collection fields (`System.Tags`) and multi-target link types. `links.default` is the fallback. `parent` is scalar and cannot carry a policy.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -216,6 +238,14 @@
         },
         "links": {
           "type": "object",
+          "propertyNames": {
+            "not": {
+              "enum": [
+                "parent",
+                "System.LinkTypes.Hierarchy-Reverse"
+              ]
+            }
+          },
           "additionalProperties": {
             "type": "string",
             "enum": [
@@ -227,6 +257,7 @@
       }
     },
     "reconcilePolicy": {
+      "description": "Server reconciliation policies for collection fields (`System.Tags`) and multi-target link types. `links.default` is the fallback. `parent` is scalar and cannot carry a policy.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -242,6 +273,14 @@
         },
         "links": {
           "type": "object",
+          "propertyNames": {
+            "not": {
+              "enum": [
+                "parent",
+                "System.LinkTypes.Hierarchy-Reverse"
+              ]
+            }
+          },
           "additionalProperties": {
             "type": "string",
             "enum": [
@@ -261,7 +300,7 @@
           "$ref": "#/$defs/nameOrNames"
         },
         "type": {
-          "description": "Default TFS work item type (for example `Task` or `Feature`).",
+          "description": "TFS work item type (for example `Task` or `Feature`).",
           "$ref": "#/$defs/nonEmptyString"
         },
         "title": {
@@ -281,7 +320,7 @@
           "$ref": "#/$defs/htmlProfile"
         },
         "fields": {
-          "description": "TFS field reference names (or declared field aliases) mapped to scalar values; `System.Tags` also accepts a list or a `;`-delimited string.",
+          "description": "TFS field reference names (or declared field aliases) mapped to scalar values; `System.Tags` / `Tags` also accepts a list or a `;`-delimited string.",
           "$ref": "#/$defs/fieldValues"
         },
         "links": {
@@ -306,6 +345,7 @@
       }
     },
     "preset": {
+      "description": "A named `WorkItemTemplate`; presets have no `id`.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -321,7 +361,7 @@
           "$ref": "#/$defs/nameOrNames"
         },
         "type": {
-          "description": "Default TFS work item type (for example `Task` or `Feature`).",
+          "description": "TFS work item type (for example `Task` or `Feature`).",
           "$ref": "#/$defs/nonEmptyString"
         },
         "title": {
@@ -341,7 +381,7 @@
           "$ref": "#/$defs/htmlProfile"
         },
         "fields": {
-          "description": "TFS field reference names (or declared field aliases) mapped to scalar values; `System.Tags` also accepts a list or a `;`-delimited string.",
+          "description": "TFS field reference names (or declared field aliases) mapped to scalar values; `System.Tags` / `Tags` also accepts a list or a `;`-delimited string.",
           "$ref": "#/$defs/fieldValues"
         },
         "links": {
@@ -366,6 +406,7 @@
       }
     },
     "workItem": {
+      "description": "A `WorkItemTemplate` plus the unified `id`.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -391,7 +432,7 @@
           "$ref": "#/$defs/nameOrNames"
         },
         "type": {
-          "description": "Default TFS work item type (for example `Task` or `Feature`).",
+          "description": "TFS work item type (for example `Task` or `Feature`).",
           "$ref": "#/$defs/nonEmptyString"
         },
         "title": {
@@ -411,7 +452,7 @@
           "$ref": "#/$defs/htmlProfile"
         },
         "fields": {
-          "description": "TFS field reference names (or declared field aliases) mapped to scalar values; `System.Tags` also accepts a list or a `;`-delimited string.",
+          "description": "TFS field reference names (or declared field aliases) mapped to scalar values; `System.Tags` / `Tags` also accepts a list or a `;`-delimited string.",
           "$ref": "#/$defs/fieldValues"
         },
         "links": {

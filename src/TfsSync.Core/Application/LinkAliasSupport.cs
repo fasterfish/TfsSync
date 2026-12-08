@@ -164,8 +164,8 @@ internal static class LinkAliasSupport
             issues.Add(new ValidationIssue
             {
                 Severity = ValidationSeverity.Error,
-                Code = ValidationCodes.ReservedLinkType,
-                Message = $"Link alias '{alias}' uses the reserved link type '{reserved}'; declare parent links with links.parent instead.",
+                Code = ValidationCodes.InvalidSchema,
+                Message = $"Link alias '{alias}' maps to the reserved hierarchy link type '{reserved}'; declare parent links with links.parent instead.",
                 Location = $"{location}.linkAliases.{alias}",
             });
         }

@@ -854,7 +854,7 @@ public sealed class ManifestValidatorTests
     }
 
     [Fact]
-    public void Validate_ReservedDefaultsLinkAlias_ReportsReservedLinkType()
+    public void Validate_ReservedDefaultsLinkAlias_ReportsInvalidSchema()
     {
         ManifestDocument manifest = CreateManifest(new WorkItem { Id = WorkItemId.FromTfsId(1) }) with
         {
@@ -870,7 +870,9 @@ public sealed class ManifestValidatorTests
         ValidationReport report = Validate(manifest);
 
         report.HasErrors.ShouldBeTrue();
-        ValidationIssue issue = report.Issues.Single(candidate => candidate.Code == ValidationCodes.ReservedLinkType);
+        ValidationIssue issue = report.Issues.Single(candidate =>
+            candidate.Code == ValidationCodes.InvalidSchema
+            && candidate.Message.Contains("links.parent", StringComparison.Ordinal));
         issue.Location!.ShouldContain("defaults.linkAliases.parent");
     }
 

@@ -34,11 +34,17 @@ public enum SyncItemOutcome
 /// <summary>
 /// Represents the execution outcome of a single planned work item.
 /// </summary>
-/// <param name="Key">Gets the manifest key of the work item.</param>
+/// <param name="Reference">Gets the stable display reference of the work item.</param>
 /// <param name="Outcome">Gets the outcome of the operation.</param>
 /// <param name="Id">Gets the work item identifier known after execution, when available.</param>
 /// <param name="Message">Gets an optional human-readable detail, such as a failure reason.</param>
-public sealed record SyncRunResult(string Key, SyncItemOutcome Outcome, int? Id, string? Message);
+/// <param name="LocalId">Gets the local manifest id of a created item, when it declared one.</param>
+public sealed record SyncRunResult(
+    string Reference,
+    SyncItemOutcome Outcome,
+    int? Id,
+    string? Message,
+    string? LocalId = null);
 
 /// <summary>
 /// Represents the outcome of executing a <see cref="SyncPlan"/>.

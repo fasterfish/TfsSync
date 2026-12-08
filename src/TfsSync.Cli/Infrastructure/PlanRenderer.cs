@@ -27,39 +27,43 @@ internal static class PlanRenderer
                 ? "[green]CREATE[/]"
                 : "[yellow]UPDATE[/]";
 
-            string title = item.Title ?? $"#{item.Id}";
             StringBuilder label = new StringBuilder()
                 .Append(operation)
                 .Append(" [bold]")
-                .Append(Markup.Escape(item.Key))
-                .Append("[/] ")
-                .Append(Markup.Escape(title));
+                .Append(Markup.Escape(item.Reference))
+                .Append("[/]");
 
-            TreeNode node = item.ParentKey is not null && nodes.TryGetValue(item.ParentKey, out TreeNode? parent)
+            if (!string.IsNullOrWhiteSpace(item.Title))
+            {
+                label.Append(' ').Append(Markup.Escape(item.Title));
+            }
+
+            TreeNode node = item.ParentReference is not null
+                && nodes.TryGetValue(item.ParentReference, out TreeNode? parent)
                 ? parent.AddNode(label.ToString())
                 : tree.AddNode(label.ToString());
 
-            nodes[item.Key] = node;
+            nodes[item.Reference] = node;
 
-            if (item.ParentKey is { } parentKey)
+            if (item.ParentReference is { } parentReference)
             {
-                node.AddNode($"[grey]LINK -> {Markup.Escape(parentKey)}[/]");
+                node.AddNode($"[grey]PARENT -> {Markup.Escape(parentReference)}[/]");
             }
             else if (item.ParentId is { } parentId)
             {
-                node.AddNode($"[grey]LINK -> #{parentId}[/]");
+                node.AddNode($"[grey]PARENT -> #{parentId}[/]");
             }
             else if (item.ClearsParent)
             {
-                node.AddNode("[grey]UNLINK parent[/]");
+                node.AddNode("[grey]PARENT -> (detach)[/]");
             }
 
             foreach (WorkItemLink link in item.Links)
             {
                 ReconcileMode mode = item.Reconcile.GetLink(link.RelationType);
-                string policy = mode == ReconcileMode.Replace ? " (replace)" : string.Empty;
+                string policy = mode == ReconcileMode.Replace ? "(replace)" : "(append)";
                 node.AddNode(
-                    $"[grey]LINK {Markup.Escape(ShortRelationType(link.RelationType))}{policy} -> {FormatTarget(link)}[/]");
+                    $"[grey]LINK {Markup.Escape(ShortRelationType(link.RelationType))} {policy} -> {FormatTarget(link)}[/]");
             }
 
             foreach (string relationType in item.LinkTypes.OrderBy(static type => type, StringComparer.OrdinalIgnoreCase))

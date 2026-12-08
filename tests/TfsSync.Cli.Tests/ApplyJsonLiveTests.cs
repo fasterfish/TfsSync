@@ -48,13 +48,13 @@ public sealed class ApplyJsonLiveTests
         root.GetProperty("failedCount").GetInt32().ShouldBe(0);
 
         JsonElement item = root.GetProperty("items")[0];
-        item.GetProperty("key").GetString().ShouldBe("alpha");
+        item.GetProperty("localId").GetString().ShouldBe("alpha");
         item.GetProperty("outcome").GetString().ShouldBe("created");
         item.GetProperty("id").GetInt32().ShouldBe(501);
 
         string patched = await File.ReadAllTextAsync(manifest, TestContext.Current.CancellationToken);
         patched.ShouldContain("# keep this comment");
-        patched.ShouldContain("  - id: alpha");
+        patched.ShouldContain("  - id: 501");
         patched.ShouldContain("    type: Task");
     }
 
@@ -182,8 +182,8 @@ public sealed class ApplyJsonLiveTests
         alpha.GetProperty("message").GetString().ShouldBe("Task (rev 1); 1 relation link added");
 
         string patched = await File.ReadAllTextAsync(manifest, TestContext.Current.CancellationToken);
-        patched.ShouldContain("  - id: alpha");
-        patched.ShouldContain("  - id: beta");
+        patched.ShouldContain("  - id: 501");
+        patched.ShouldContain("  - id: 502");
     }
 
     [Fact]
@@ -237,7 +237,7 @@ public sealed class ApplyJsonLiveTests
         alpha.GetProperty("id").GetInt32().ShouldBe(501);
 
         string patched = await File.ReadAllTextAsync(manifest, TestContext.Current.CancellationToken);
-        patched.ShouldContain("  - id: alpha");
+        patched.ShouldContain("  - id: 501");
     }
 
     private sealed class LoopbackHttpServer : IAsyncDisposable

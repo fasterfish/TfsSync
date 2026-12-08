@@ -41,7 +41,7 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 - [x] Verify format, Release build (0 warnings), and all offline tests.
 
 ## Phase 5: Sync Engine (`SyncPlanner` / `SyncExecutor`) & `Spectre.Console` CLI
-- [x] Implement `SyncPlanner` (topological flatten, HTML rendering, diff/patch preparation) and `SyncExecutor` (parent-first execution, `key -> TfsId` mapping, `System.LinkTypes.Hierarchy-Reverse`, `--dry-run`, branch failure isolation).
+- [x] Implement `SyncPlanner` (topological flatten, HTML rendering, diff/patch preparation) and `SyncExecutor` (parent-first execution, local id -> TFS id mapping, `System.LinkTypes.Hierarchy-Reverse`, `--dry-run`, branch failure isolation).
 - [x] Implement CLI commands in `TfsSync.Cli`: `inspect`, `validate`, `render-html`, and `apply` (with `--dry-run` planning) with DI (`TypeRegistrar`/`TypeResolver`), env var + flag precedence, deterministic exit codes (`0`, `1`, `2`).
 - [x] Add unit tests for `SyncPlanner`/`SyncExecutor` (3-level tree, update+child, branch failure isolation) and CLI tests in `TfsSync.Cli.Tests` against `examples/*/manifest.yaml`.
 - [x] Verify format, Release build (0 warnings), and all offline tests.
@@ -63,6 +63,6 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 
 ## Phase 8: Manifest v0.8.0 Unification & Collection Policies (ADR-0005) `[ADR-REQUIRED]`
 - [x] Step 1 — Domain/YAML/presets: `WorkItemTemplate`/`Preset`/`WorkItem`, unified `id`, `FieldValue`, dictionary `links` + `LinkTarget.Comment`, `inherit`/`reconcile` models, legacy-property rejection, recursive preset inheritance/cycles, and collection merge policies.
-- [ ] Step 2 — Planner/Diff/Reconcile: local-id graph edges, parent detach, append/replace field and per-link-type reconciliation.
-- [ ] Step 3 — CLI/JSON schema/docs: regenerate `schemas/*.json`, migrate README and `docs/validation-codes.md`, retire 1011/1012/1018, and implement v0.8 `ManifestIdPatcher` write-back.
-- [ ] Verify format, Release build (0 warnings), and all offline tests.
+- [x] Step 2 - Planner/Diff/Reconcile: local-id graph edges, parent detach, append/replace field and per-link-type reconciliation.
+- [x] Step 3 - CLI/JSON schema/docs: regenerate `schemas/*.json`, migrate README and `docs/validation-codes.md`, retire 1011/1012/1018, and implement v0.8 `ManifestIdPatcher` write-back.
+- [x] Verify format, Release build (0 warnings), and all offline tests.

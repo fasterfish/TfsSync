@@ -37,7 +37,7 @@ public sealed record ValidationIssue
     public required string Message { get; init; }
 
     /// <summary>
-    /// Gets the optional location of the issue, such as a YAML path or work item key.
+    /// Gets the optional location of the issue, such as a YAML path or work item id.
     /// </summary>
     public string? Location { get; init; }
 }

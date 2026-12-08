@@ -64,20 +64,21 @@ public sealed class SyncExecutor
             int position = index + 1;
             SyncPlanItem item = plan.Items[index];
 
-            if (item.ParentKey is { } parentKey && blocked.Contains(parentKey))
+            if (item.ParentReference is { } parentKey && blocked.Contains(parentKey))
             {
-                blocked.Add(item.Key);
+                blocked.Add(item.Reference);
                 SyncRunResult skipped = new(
-                    item.Key,
+                    item.Reference,
                     SyncItemOutcome.Skipped,
-                    item.Id,
-                    $"Parent '{parentKey}' did not complete successfully.");
+                    item.TfsId,
+                    $"Parent '{parentKey}' did not complete successfully.",
+                    item.LocalId);
                 results.Add(skipped);
                 LogOutcome(position, plan.Items.Count, skipped);
                 continue;
             }
 
-            string progress = $"[{position}/{plan.Items.Count}] {item.Key}";
+            string progress = $"[{position}/{plan.Items.Count}] {item.Reference}";
             try
             {
                 ItemExecution execution = item.Operation == SyncOperationKind.Create
@@ -87,7 +88,7 @@ public sealed class SyncExecutor
                 results.Add(execution.Result);
                 if (execution.Result.Id is { } id)
                 {
-                    ids[item.Key] = id;
+                    ids[item.Reference] = id;
                 }
 
                 if (execution.DeferredLinks.Count > 0 && execution.Result.Outcome is not (SyncItemOutcome.Failed or SyncItemOutcome.Skipped))
@@ -103,8 +104,8 @@ public sealed class SyncExecutor
             }
             catch (Exception exception) when (IsRecoverable(exception))
             {
-                blocked.Add(item.Key);
-                SyncRunResult failed = new(item.Key, SyncItemOutcome.Failed, item.Id, exception.Message);
+                blocked.Add(item.Reference);
+                SyncRunResult failed = new(item.Reference, SyncItemOutcome.Failed, item.TfsId, exception.Message, item.LocalId);
                 results.Add(failed);
                 LogOutcome(position, plan.Items.Count, failed);
             }
@@ -131,7 +132,7 @@ public sealed class SyncExecutor
             message.Append(" (rev ").Append(created.Rev).Append(')');
         }
 
-        if (item.ParentKey is { } parentKey)
+        if (item.ParentReference is { } parentKey)
         {
             message.Append(", linked to parent '").Append(parentKey).Append('\'');
         }
@@ -241,9 +242,9 @@ public sealed class SyncExecutor
         CancellationToken cancellationToken)
     {
         string project = item.Project
-            ?? throw new InvalidOperationException($"Work item '{item.Key}' has no project.");
+            ?? throw new InvalidOperationException($"Work item '{item.Reference}' has no project.");
         string workItemType = item.WorkItemType
-            ?? throw new InvalidOperationException($"Work item '{item.Key}' has no type.");
+            ?? throw new InvalidOperationException($"Work item '{item.Reference}' has no type.");
 
         if (_logger.IsEnabled)
         {
@@ -253,7 +254,7 @@ public sealed class SyncExecutor
         List<WorkItemPatchOperation> operations = new List<WorkItemPatchOperation>(item.Operations.Count + 1 + item.Links.Count);
         operations.AddRange(item.Operations);
 
-        if (item.ParentKey is { } parentKey)
+        if (item.ParentReference is { } parentKey)
         {
             operations.Add(WorkItemPatchBuilder.BuildParentLink(ids[parentKey], _baseUrl));
         }
@@ -286,10 +287,11 @@ public sealed class SyncExecutor
 
         return new(
             new SyncRunResult(
-                item.Key,
+                item.Reference,
                 SyncItemOutcome.Created,
                 created.Id,
-                CreateMessage(workItemType, created, item, additions.Count)),
+                CreateMessage(workItemType, created, item, additions.Count),
+                item.LocalId),
             deferred);
     }
 
@@ -300,10 +302,10 @@ public sealed class SyncExecutor
         Dictionary<int, bool> verifiedExternalTargets,
         CancellationToken cancellationToken)
     {
-        int id = item.Id!.Value;
+        int id = item.TfsId!.Value;
 
         int? parentId = null;
-        if (item.ParentKey is { } parentKey)
+        if (item.ParentReference is { } parentKey)
         {
             parentId = ids[parentKey];
         }
@@ -312,14 +314,14 @@ public sealed class SyncExecutor
             parentId = externalParentId;
         }
 
-        bool parentManaged = item.ClearsParent || item.ParentKey is not null || item.ParentId is not null;
+        bool parentManaged = item.ClearsParent || item.ParentReference is not null || item.ParentId is not null;
 
         if (item.Operations.Count == 0
             && !item.TagsDeclared
             && !parentManaged
             && item.LinkTypes.Count == 0)
         {
-            return new(new SyncRunResult(item.Key, SyncItemOutcome.Unchanged, item.Id, "No changes"), []);
+            return new(new SyncRunResult(item.Reference, SyncItemOutcome.Unchanged, item.TfsId, "No changes", item.LocalId), []);
         }
 
         if (_logger.IsEnabled)
@@ -431,10 +433,11 @@ public sealed class SyncExecutor
         {
             return new(
                 new SyncRunResult(
-                    item.Key,
+                    item.Reference,
                     SyncItemOutcome.Unchanged,
                     id,
-                    existing.Rev > 0 ? $"Up to date (rev {existing.Rev})" : "No changes"),
+                    existing.Rev > 0 ? $"Up to date (rev {existing.Rev})" : "No changes",
+                    item.LocalId),
                 deferred);
         }
 
@@ -447,19 +450,21 @@ public sealed class SyncExecutor
         {
             return new(
                 new SyncRunResult(
-                    item.Key,
+                    item.Reference,
                     SyncItemOutcome.Unchanged,
                     id,
-                    existing.Rev > 0 ? $"Up to date (rev {existing.Rev}, no-op)" : "No changes"),
+                    existing.Rev > 0 ? $"Up to date (rev {existing.Rev}, no-op)" : "No changes",
+                    item.LocalId),
                 deferred);
         }
 
         return new(
             new SyncRunResult(
-                item.Key,
+                item.Reference,
                 SyncItemOutcome.Updated,
                 id,
-                UpdateMessage(existing, updated, changedFields, needsParentLink, relationAdds, relationRemoves)),
+                UpdateMessage(existing, updated, changedFields, needsParentLink, relationAdds, relationRemoves),
+                item.LocalId),
             deferred);
     }
 
@@ -563,10 +568,11 @@ public sealed class SyncExecutor
                 if (missingTarget is not null)
                 {
                     SyncRunResult missing = new(
-                        batch.Item.Key,
+                        batch.Item.Reference,
                         SyncItemOutcome.Failed,
                         id,
-                        $"Link target '{missingTarget}' did not complete successfully.");
+                        $"Link target '{missingTarget}' did not complete successfully.",
+                        batch.Item.LocalId);
                     results[batch.ResultIndex] = missing;
                     LogOutcome(position, results.Count, missing);
                     continue;
@@ -622,7 +628,7 @@ public sealed class SyncExecutor
                 SyncItemOutcome outcome = current.Outcome == SyncItemOutcome.Unchanged
                     ? SyncItemOutcome.Updated
                     : current.Outcome;
-                SyncRunResult linked = new(batch.Item.Key, outcome, id, message);
+                SyncRunResult linked = new(batch.Item.Reference, outcome, id, message, batch.Item.LocalId);
                 results[batch.ResultIndex] = linked;
                 LogOutcome(position, results.Count, linked);
             }
@@ -632,7 +638,7 @@ public sealed class SyncExecutor
             }
             catch (Exception exception) when (IsRecoverable(exception))
             {
-                SyncRunResult failed = new(batch.Item.Key, SyncItemOutcome.Failed, id, exception.Message);
+                SyncRunResult failed = new(batch.Item.Reference, SyncItemOutcome.Failed, id, exception.Message, batch.Item.LocalId);
                 results[batch.ResultIndex] = failed;
                 LogOutcome(position, results.Count, failed);
             }
@@ -648,7 +654,7 @@ public sealed class SyncExecutor
 
         StringBuilder message = new StringBuilder();
         message.Append('[').Append(position).Append('/').Append(total).Append("] ");
-        message.Append(result.Key).Append(": ");
+        message.Append(result.Reference).Append(": ");
         message.Append(result.Outcome.ToString().ToUpperInvariant());
         if (result.Id is { } id)
         {

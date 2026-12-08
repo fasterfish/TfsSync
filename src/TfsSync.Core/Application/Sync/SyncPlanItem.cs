@@ -22,9 +22,19 @@ public enum SyncOperationKind
 public sealed record SyncPlanItem
 {
     /// <summary>
-    /// Gets the unique manifest key of the work item.
+    /// Gets the stable display reference of the work item.
     /// </summary>
-    public required string Key { get; init; }
+    /// <remarks>
+    /// A created local item uses its manifest id (for example <c>feat-auth</c>), an updated item
+    /// uses <c>#1234</c>, and an anonymous created item uses <c>item[0]</c>.
+    /// </remarks>
+    public required string Reference { get; init; }
+
+    /// <summary>
+    /// Gets the local manifest id of a created item, or <see langword="null"/> for updates and
+    /// anonymous items.
+    /// </summary>
+    public string? LocalId { get; init; }
 
     /// <summary>
     /// Gets the zero-based depth of the item in the manifest tree.
@@ -32,17 +42,17 @@ public sealed record SyncPlanItem
     public required int Depth { get; init; }
 
     /// <summary>
-    /// Gets the manifest key of the parent work item, or <see langword="null"/> for root items
+    /// Gets the local manifest id of the parent work item, or <see langword="null"/> for root items
     /// and items whose parent is an existing external work item.
     /// </summary>
-    public string? ParentKey { get; init; }
+    public string? ParentReference { get; init; }
 
     /// <summary>
-    /// Gets the arbitrary links declared for the item, with link types and target keys resolved.
+    /// Gets the arbitrary links declared for the item, with link types and local targets resolved.
     /// </summary>
     /// <remarks>
-    /// The executor attaches these relations after the parent link because targets declared by key may
-    /// not have identifiers until later items are processed.
+    /// The executor attaches these relations after the parent link because targets declared by local
+    /// id may not have identifiers until later items are processed.
     /// </remarks>
     public IReadOnlyList<WorkItemLink> Links { get; init; } = [];
 
@@ -59,7 +69,7 @@ public sealed record SyncPlanItem
     /// <summary>
     /// Gets the identifier of an existing work item to update, or <see langword="null"/> when the item is created.
     /// </summary>
-    public int? Id { get; init; }
+    public int? TfsId { get; init; }
 
     /// <summary>
     /// Gets the Azure DevOps work item type used when the item is created.
@@ -113,10 +123,10 @@ public sealed record SyncPlanItem
     /// <summary>
     /// Gets the kind of operation that the executor performs for this item.
     /// </summary>
-    public SyncOperationKind Operation => Id is null ? SyncOperationKind.Create : SyncOperationKind.Update;
+    public SyncOperationKind Operation => TfsId is null ? SyncOperationKind.Create : SyncOperationKind.Update;
 
     /// <summary>
     /// Gets a value indicating whether the item must be linked to a parent.
     /// </summary>
-    public bool RequiresParentLink => ParentKey is not null || ParentId is not null;
+    public bool RequiresParentLink => ParentReference is not null || ParentId is not null;
 }

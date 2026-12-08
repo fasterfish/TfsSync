@@ -18,6 +18,12 @@ defaults:
   fields:
     iteration: 'TfsSyncSandbox\Sprint 42'
     System.Tags: [sprint-42]
+  reconcile:
+    fields:
+      System.Tags: append              # add missing tags, never remove existing ones
+    links:
+      predecessor: replace             # exact predecessor set for this link type
+      default: append                  # all other link types append
 
 items:
   - id: feat-yaml-sync
@@ -48,10 +54,15 @@ items:
     fields:
       priority: 1
       System.Tags: [rest-api]
+    inherit:
+      fields:
+        System.Tags: override          # keep only rest-api, dropping the default sprint-42
     links:
       parent: feat-yaml-sync
       predecessor: [task-preset-engine]
-      related: 1234
+      related:
+        target: 1234
+        comment: "Existing tracking work item"
 
   - id: 4242
     presets: [base]
@@ -60,4 +71,4 @@ items:
     fields:
       valueArea: Business
     links:
-      parent: 1234
+      parent: 1234                     # existing TFS id -> set or reparent the hierarchy link

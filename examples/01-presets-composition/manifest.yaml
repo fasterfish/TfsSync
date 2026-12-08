@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=../../schemas/manifest.schema.json
-# Approach 1: Pure preset composition — each preset lives in its own file,
+# Approach 1: Pure preset composition - each preset lives in its own file,
 # and every work item explicitly declares its `presets` without manifest `defaults`.
 #   tfssync validate examples/01-presets-composition/manifest.yaml
 #   tfssync apply examples/01-presets-composition/manifest.yaml --dry-run
@@ -21,19 +21,28 @@ items:
       Compose reusable presets from separate files without duplicating fields.
     fields:
       System.Tags: [architecture]
+    reconcile:
+      fields:
+        System.Tags: replace      # make the server tag set exactly match this item
 
   - id: task-schema
     presets: [backend-task]
     title: "Design database schema"
     links:
-      parent: feat-composition
+      parent: feat-composition  # local id -> CREATE, then link the new parent
 
   - id: task-api
     presets: [backend-task]
     title: "Implement REST endpoint"
     fields:
       priority: 1
+      System.Tags: [api]
+    inherit:
+      fields:
+        System.Tags: override     # drop the preset's backend/dotnet tags locally
     links:
       parent: feat-composition
-      dependsOn: [task-schema, 1234]
-      related: 5678
+      dependsOn: [task-schema, 1234]   # local id and existing TFS id together
+      related:
+        - target: 5678
+          comment: "Tracked by the operations team"

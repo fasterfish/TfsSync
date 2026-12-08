@@ -164,7 +164,7 @@ public sealed class ManifestValidatorLinksTests
         ValidationReport report = Validate(manifest);
 
         report.HasErrors.ShouldBeTrue();
-        report.Issues.ShouldContain(issue => issue.Code == ValidationCodes.ReservedLinkType);
+        report.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
     }
 
     [Fact]
@@ -188,7 +188,7 @@ public sealed class ManifestValidatorLinksTests
         ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
 
         report.HasErrors.ShouldBeTrue();
-        report.Issues.ShouldContain(issue => issue.Code == ValidationCodes.ReservedLinkType);
+        report.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
     }
 
     [Fact]

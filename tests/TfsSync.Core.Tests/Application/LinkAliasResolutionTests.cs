@@ -57,7 +57,7 @@ public sealed class LinkAliasResolutionTests
         Result<Preset> result = new PresetResolver(catalog).Resolve("base");
 
         result.IsFailure.ShouldBeTrue();
-        result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.ReservedLinkType);
+        result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
     }
 
     [Fact]
@@ -78,6 +78,6 @@ public sealed class LinkAliasResolutionTests
         Result<Preset> result = new PresetResolver(catalog).Resolve("base");
 
         result.IsFailure.ShouldBeTrue();
-        result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.ReservedLinkType);
+        result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
     }
 }

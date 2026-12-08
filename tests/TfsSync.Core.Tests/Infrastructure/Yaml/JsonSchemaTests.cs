@@ -52,6 +52,128 @@ public sealed class JsonSchemaTests
         AssertAliasesAreDeclared(typeof(PresetYaml), document.RootElement, document.RootElement);
     }
 
+    [Fact]
+    public void ManifestSchema_WorkItemTemplateSurfaceMatchesV08()
+    {
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(SchemaPath("manifest.schema.json")));
+        JsonElement root = document.RootElement;
+        JsonElement definitions = root.GetProperty("$defs");
+
+        HashSet<string> template = PropertyNames(definitions.GetProperty("template"));
+        template.ShouldBe(
+            [
+                "presets",
+                "type",
+                "title",
+                "description",
+                "descriptionFile",
+                "htmlProfile",
+                "fields",
+                "links",
+                "fieldAliases",
+                "linkAliases",
+                "inherit",
+                "reconcile",
+            ]);
+
+        HashSet<string> workItem = PropertyNames(definitions.GetProperty("workItem"));
+        workItem.SetEquals([.. template, "id"]).ShouldBeTrue();
+        PropertyNames(definitions.GetProperty("preset")).SetEquals([.. template, "name"]).ShouldBeTrue();
+        definitions.GetProperty("preset").GetProperty("properties").TryGetProperty("id", out _)
+            .ShouldBeFalse("Presets are WorkItemTemplates and must not declare an id.");
+    }
+
+    [Fact]
+    public void ManifestSchema_ParentIsScalarAndPoliciesExcludeParent()
+    {
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(SchemaPath("manifest.schema.json")));
+        JsonElement root = document.RootElement;
+        JsonElement links = root.GetProperty("$defs").GetProperty("links");
+
+        JsonElement parent = Resolve(links.GetProperty("properties").GetProperty("parent"), root);
+        HashSet<string> parentKinds = [];
+        foreach (JsonElement option in parent.GetProperty("oneOf").EnumerateArray())
+        {
+            JsonElement resolved = Resolve(option, root);
+            parentKinds.Add(resolved.GetProperty("type").GetString() ?? "object");
+        }
+
+        parentKinds.ShouldBe(["string", "integer", "null"]);
+        parent.ToString().ShouldNotContain("\"array\"");
+
+        foreach (string policy in new[] { "inheritPolicy", "reconcilePolicy" })
+        {
+            JsonElement policyLinks = root.GetProperty("$defs")
+                .GetProperty(policy)
+                .GetProperty("properties")
+                .GetProperty("links");
+            HashSet<string> names = [];
+            foreach (JsonElement name in policyLinks
+                .GetProperty("propertyNames")
+                .GetProperty("not")
+                .GetProperty("enum")
+                .EnumerateArray())
+            {
+                names.Add(name.GetString()!);
+            }
+
+            names.Contains("parent", StringComparer.Ordinal).ShouldBeTrue();
+            names.Contains("System.LinkTypes.Hierarchy-Reverse", StringComparer.Ordinal).ShouldBeTrue();
+        }
+    }
+
+    [Fact]
+    public void ManifestSchema_RejectsLegacyV07Properties()
+    {
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(SchemaPath("manifest.schema.json")));
+        JsonElement root = document.RootElement;
+        JsonElement definitions = root.GetProperty("$defs");
+        string[] legacy =
+        [
+            "key",
+            "parent",
+            "parentId",
+            "tags",
+            "assignedTo",
+            "areaPath",
+            "iterationPath",
+            "state",
+            "relations",
+            "inline",
+            "descriptionMarkdown",
+        ];
+
+        foreach (string property in legacy)
+        {
+            PropertyNames(definitions.GetProperty("workItem")).Contains(property, StringComparer.Ordinal).ShouldBeFalse();
+            PropertyNames(definitions.GetProperty("preset")).Contains(property, StringComparer.Ordinal).ShouldBeFalse();
+            PropertyNames(definitions.GetProperty("template")).Contains(property, StringComparer.Ordinal).ShouldBeFalse();
+            root.GetProperty("properties").TryGetProperty(property, out _).ShouldBeFalse();
+        }
+    }
+
+    [Fact]
+    public void PresetSchema_UsesTheSameV08Shapes()
+    {
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(SchemaPath("preset.schema.json")));
+        JsonElement root = document.RootElement;
+
+        root.GetProperty("properties").TryGetProperty("id", out _)
+            .ShouldBeFalse("Presets are WorkItemTemplates and must not declare an id.");
+        root.GetProperty("properties").TryGetProperty("key", out _).ShouldBeFalse();
+        root.GetProperty("properties").TryGetProperty("tags", out _).ShouldBeFalse();
+        root.GetProperty("properties").TryGetProperty("parent", out _).ShouldBeFalse();
+        root.GetProperty("properties").TryGetProperty("descriptionMarkdown", out _).ShouldBeFalse();
+
+        JsonElement parent = Resolve(
+            root.GetProperty("$defs").GetProperty("links").GetProperty("properties").GetProperty("parent"),
+            root);
+        parent.GetProperty("oneOf").GetArrayLength().ShouldBe(3);
+    }
+
+    private static HashSet<string> PropertyNames(JsonElement schemaObject) =>
+        [.. schemaObject.GetProperty("properties").EnumerateObject().Select(static property => property.Name)];
+
     private static string SchemaPath(string fileName) => Path.Combine(RepositoryPaths.Root, "schemas", fileName);
 
     private static void AssertAliasesAreDeclared(Type yamlType, JsonElement schemaObject, JsonElement schemaRoot, string? excludedAlias = null)

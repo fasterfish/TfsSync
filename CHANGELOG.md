@@ -5,10 +5,39 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.8.0] - 2026-12-08
+
+### Breaking Changes
+
+- Manifest v0.8.0 uses one identifier, `id`; `key` is rejected with `TFSSYNC1001`. An unquoted
+  positive integer updates an existing TFS item, a non-numeric string creates a targetable local
+  item, and an omitted/null id creates an anonymous item.
+- Hierarchy is `links.parent` (scalar `int | string | null`). Top-level `parent` / `parentId` are
+  rejected; `links.parent: null` detaches the hierarchy link.
+- Top-level `tags`, `assignedTo`, `areaPath`, `iterationPath`, and `state` are rejected; declare
+  them in `fields:` (for tags, `System.Tags` or the `Tags` alias, accepting a list or a
+  semicolon-delimited string).
+- `descriptionMarkdown` was renamed to `description`; `descriptionFile` is unchanged.
+- Presets are `WorkItemTemplate`s with `name` and no `id`; per-item `inline:` is replaced by root
+  `inlinePresets` plus `presets:`.
+- `System.Title` / `System.Description` in `fields` conflict with `title` / `description`
+  (`TFSSYNC1017`); `System.Tags` is now a normal collection field.
+- New validation codes `TFSSYNC1024` (quoted numeric id), `TFSSYNC1025` (`links.parent` sequence),
+  and `TFSSYNC1026` (policy on a scalar). `TFSSYNC1011`, `TFSSYNC1012`, and `TFSSYNC1018` are
+  retired.
 
 ### Added
 
+- `inherit` (`extend` default | `override`) controls local composition of `System.Tags` and
+  multi-target link types; it binds to the declaring preset, item, or `defaults` body.
+- `reconcile` (`append` default | `replace`, including `reconcile.links.default`) controls
+  server-side collection synchronization, including exact link-type replacement and tag removal.
+- Dictionary `links` with local-id, external-id, and `{ target, comment }` targets, plus scalar
+  parent set/reparent/detach handling.
+- Local-id write-back replaces created `id` values with assigned TFS ids in place, preserving
+  comments, quoting, key order, and line endings.
+- `--json` dry-run and live output expose `localId` / `id` and `parentLocalId` / `parentId` instead
+  of the legacy `key` fields.
 - `dotnet tool` packaging: `dotnet tool install -g TfsSync` installs the `tfssync` command.
 
 ### Fixed
@@ -60,5 +89,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Write-back is line-preserving (comments, blank lines, quoting, key order, CRLF/LF) and runs
   whenever at least one item was created, even if deferred linking failed.
 
-[Unreleased]: https://github.com/fasterfish/TfsSync/compare/v0.6.0...HEAD
-[0.6.0]: https://github.com/fasterfish/TfsSync/releases/tag/v0.6.0
+[0.8.0]: https://github.com/fasterfish/TfsSync/compare/v0.7.1...v0.8.0
+[0.7.1]: https://github.com/fasterfish/TfsSync/releases/tag/v0.7.1

@@ -336,7 +336,7 @@ public sealed class SyncExecutorReconcileTests
             Item("client", links: [Link(Predecessor, targetLocalId: "api")]),
             Item("api"));
 
-        result.Items.Select(static item => item.Key).ShouldBe(["api", "client"]);
+        result.Items.Select(static item => item.Reference).ShouldBe(["api", "client"]);
         Relations(creates[0]).ShouldBeEmpty();
         Relations(creates[1]).ShouldBe([new RelationCall(Predecessor, 100)]);
     }

@@ -35,12 +35,12 @@ public static class SyncPlanner
         string? projectOverride = string.IsNullOrWhiteSpace(project) ? null : project.Trim();
         List<ValidationIssue> issues = [];
         Dictionary<string, ResolvedWorkItem> byLocalId = new Dictionary<string, ResolvedWorkItem>(StringComparer.OrdinalIgnoreCase);
-        List<(ResolvedWorkItem Item, string Key)> declarationOrder = new List<(ResolvedWorkItem, string)>(items.Count);
+        List<(ResolvedWorkItem Item, string Reference)> declarationOrder = new List<(ResolvedWorkItem, string)>(items.Count);
 
         for (int index = 0; index < items.Count; index++)
         {
             ResolvedWorkItem item = items[index];
-            string key = CreateDisplayKey(item, index);
+            string key = CreateReference(item, index);
 
             if (item.Id.LocalId is { } localId && !byLocalId.TryAdd(localId, item))
             {
@@ -57,10 +57,10 @@ public static class SyncPlanner
             declarationOrder.Add((item, key));
         }
 
-        foreach ((ResolvedWorkItem item, string key) in declarationOrder)
+        foreach ((ResolvedWorkItem item, string reference) in declarationOrder)
         {
-            ValidateParentConfiguration(item, key, byLocalId, issues);
-            ValidateLinkConfiguration(item, key, byLocalId, issues);
+            ValidateParentConfiguration(item, reference, byLocalId, issues);
+            ValidateLinkConfiguration(item, reference, byLocalId, issues);
         }
 
         if (issues.Count > 0)
@@ -79,15 +79,15 @@ public static class SyncPlanner
 
         foreach (int index in OrderByDependencies(declarationOrder))
         {
-            (ResolvedWorkItem item, string key) = declarationOrder[index];
+            (ResolvedWorkItem item, string reference) = declarationOrder[index];
             int depth = GetDepth(item);
-            string? parentKey = item.Parent?.LocalId is { } parentLocalId
+            string? parentReference = item.Parent?.LocalId is { } parentLocalId
                 && byLocalId.TryGetValue(parentLocalId, out ResolvedWorkItem? parent)
                 && !string.Equals(parentLocalId, item.Id.LocalId, StringComparison.OrdinalIgnoreCase)
                     ? parent.Id.LocalId
                     : null;
 
-            AddPlanItem(item, key, depth, parentKey);
+            AddPlanItem(item, reference, depth, parentReference);
         }
 
         return issues.Count == 0
@@ -118,7 +118,7 @@ public static class SyncPlanner
             return depth;
         }
 
-        void AddPlanItem(ResolvedWorkItem item, string key, int depth, string? parentKey)
+        void AddPlanItem(ResolvedWorkItem item, string reference, int depth, string? parentReference)
         {
             string? effectiveProject = projectOverride ?? Normalize(item.Project);
             string? workItemType = Normalize(item.Spec.WorkItemType);
@@ -130,22 +130,22 @@ public static class SyncPlanner
                 if (effectiveProject is null)
                 {
                     issues.Add(CreateIssue(
-                        $"Work item '{key}' must resolve a project before it can be created.",
-                        $"{key}.project"));
+                        $"Work item '{reference}' must resolve a project before it can be created.",
+                        $"{reference}.project"));
                 }
 
                 if (workItemType is null)
                 {
                     issues.Add(CreateIssue(
-                        $"Work item '{key}' must resolve a type before it can be created.",
-                        $"{key}.type"));
+                        $"Work item '{reference}' must resolve a type before it can be created.",
+                        $"{reference}.type"));
                 }
 
                 if (title is null)
                 {
                     issues.Add(CreateIssue(
-                        $"Work item '{key}' must declare a title before it can be created.",
-                        $"{key}.title"));
+                        $"Work item '{reference}' must declare a title before it can be created.",
+                        $"{reference}.title"));
                 }
             }
 
@@ -156,12 +156,13 @@ public static class SyncPlanner
 
             planItems.Add(new SyncPlanItem
             {
-                Key = key,
+                Reference = reference,
+                LocalId = item.Id.LocalId,
                 Depth = depth,
-                ParentKey = parentKey,
+                ParentReference = parentReference,
                 ParentId = item.Parent?.Id,
                 Project = effectiveProject,
-                Id = tfsId,
+                TfsId = tfsId,
                 WorkItemType = workItemType,
                 Title = title,
                 DescriptionHtml = descriptionHtml,
@@ -177,7 +178,7 @@ public static class SyncPlanner
     }
 
     private static List<int> OrderByDependencies(
-        List<(ResolvedWorkItem Item, string Key)> declarationOrder)
+        List<(ResolvedWorkItem Item, string Reference)> declarationOrder)
     {
         int count = declarationOrder.Count;
         Dictionary<string, int> indexByLocalId = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -286,7 +287,7 @@ public static class SyncPlanner
         ];
 
     private static void DetectParentCycles(
-        IReadOnlyList<(ResolvedWorkItem Item, string Key)> declarationOrder,
+        IReadOnlyList<(ResolvedWorkItem Item, string Reference)> declarationOrder,
         Dictionary<string, ResolvedWorkItem> byLocalId,
         List<ValidationIssue> issues)
     {
@@ -429,7 +430,7 @@ public static class SyncPlanner
         }
     }
 
-    private static string CreateDisplayKey(ResolvedWorkItem item, int index) =>
+    private static string CreateReference(ResolvedWorkItem item, int index) =>
         item.Id.LocalId
             ?? (item.Id.TfsId is { } tfsId ? $"#{tfsId}" : $"item[{index}]");
 
@@ -447,12 +448,12 @@ public static class SyncPlanner
             }
             catch (IOException exception)
             {
-                issues.Add(CreateDescriptionIssue(CreateDisplayKey(item, 0), item.Spec.DescriptionFile, exception.Message));
+                issues.Add(CreateDescriptionIssue(CreateReference(item, 0), item.Spec.DescriptionFile, exception.Message));
                 return null;
             }
             catch (UnauthorizedAccessException exception)
             {
-                issues.Add(CreateDescriptionIssue(CreateDisplayKey(item, 0), item.Spec.DescriptionFile, exception.Message));
+                issues.Add(CreateDescriptionIssue(CreateReference(item, 0), item.Spec.DescriptionFile, exception.Message));
                 return null;
             }
         }
