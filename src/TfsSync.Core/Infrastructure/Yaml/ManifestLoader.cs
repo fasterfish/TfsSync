@@ -314,16 +314,10 @@ public sealed class ManifestLoader
 
         if (configured.Count == 0)
         {
-            // The implicit ./presets directory is optional: a manifest that declares no preset
-            // paths loads cleanly when the directory is absent. Only explicitly declared paths
-            // are required, so MissingPresetDirectory points at a real user mistake.
-            if (sourcePath is null)
-            {
-                return [];
-            }
-
-            string implicitDirectory = Path.Combine(baseDirectory, "presets");
-            return Directory.Exists(implicitDirectory) ? [implicitDirectory] : [];
+            // Preset directories are never discovered implicitly: without an explicit
+            // presetsPaths/presetPaths entry, no directory on disk is scanned. A named preset
+            // reference must therefore be satisfied by inlinePresets or a configured directory.
+            return [];
         }
 
         List<string> result = new List<string>(configured.Count);

@@ -207,7 +207,7 @@ Later presets in a chain win, and a preset wins over its parents. Alias maps mer
 
 ## Presets
 
-`presetsPaths` scans each directory's top level for `*.yaml` / `*.yml`. Manifests stay single-document, but a preset file may hold several `---`-separated documents, each becoming a preset named by its `name:` (see [`presets/team.yaml`](examples/03-presets-and-defaults/presets/team.yaml)). `presets:` accepts one name or a list. `inlinePresets` embeds the same preset bodies in the manifest, and `defaults` is a preset-shaped body without `name:`. Inheritance follows [Merge precedence](#merge-precedence); the [examples table](#manifest-overview) has a runnable version of each approach.
+Configure `presetsPaths` to point at preset directories; each directory's top level is indexed for `*.yaml` / `*.yml`, but only files that declare a referenced preset (and its transitive parents) are loaded and validated. Without `presetsPaths`, no directory is scanned, so every named preset must come from `inlinePresets`. Manifests stay single-document, but a preset file may hold several `---`-separated documents, each becoming a preset named by its `name:` (see [`presets/team.yaml`](examples/03-presets-and-defaults/presets/team.yaml)). `presets:` accepts one name or a list. `inlinePresets` embeds the same preset bodies in the manifest, and `defaults` is a preset-shaped body without `name:`. Inheritance follows [Merge precedence](#merge-precedence); the [examples table](#manifest-overview) has a runnable version of each approach.
 
 ## Work item links & `linkAliases`
 

@@ -339,6 +339,10 @@ public sealed class PresetLoaderTests
             [
                 new PresetDocument { Name = "from-inline", Type = "Task" },
             ],
+            Items =
+            [
+                new WorkItemNode { Key = "item", Presets = ["from-file"] },
+            ],
         };
 
         Result<PresetCatalog> result = Loader.LoadForManifest(manifest);
@@ -396,6 +400,10 @@ public sealed class PresetLoaderTests
             [
                 new PresetDocument { Name = "Shared" },
             ],
+            Items =
+            [
+                new WorkItemNode { Key = "item", Presets = ["shared"] },
+            ],
         };
 
         Result<PresetCatalog> result = Loader.LoadForManifest(manifest);
@@ -404,5 +412,111 @@ public sealed class PresetLoaderTests
         result.Issues.ShouldContain(issue =>
             issue.Code == ValidationCodes.DuplicatePreset &&
             issue.Message.Contains("shared", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void LoadForManifest_NoConfiguredDirectory_DoesNotScanImplicitPresetsFolder()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        directory.WriteFile("presets/broken.yaml", "name: [unclosed");
+        directory.WriteFile("presets/base.yaml", "name: base\ntype: Feature\n");
+        const string yaml = """
+            version: "1"
+            items: []
+            """;
+        Result<ManifestDocument> manifest = new ManifestLoader().Parse(
+            yaml,
+            Path.Combine(directory.Path, "manifest.yaml"));
+        manifest.IsSuccess.ShouldBeTrue();
+
+        Result<PresetCatalog> result = Loader.LoadForManifest(manifest.Value);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Count.ShouldBe(0);
+    }
+
+    [Fact]
+    public void LoadForManifest_NoConfiguredDirectoryWithReference_ReportsClearMissingPreset()
+    {
+        ManifestDocument manifest = new()
+        {
+            Version = "1",
+            Items = [new WorkItemNode { Key = "item", Presets = ["base"] }],
+        };
+
+        Result<PresetCatalog> result = Loader.LoadForManifest(manifest);
+
+        result.IsFailure.ShouldBeTrue();
+        ValidationIssue issue = result.Issues.ShouldHaveSingleItem();
+        issue.Code.ShouldBe(ValidationCodes.MissingPreset);
+        issue.Message.ShouldContain("no presets directory is configured");
+        issue.Message.ShouldContain("base");
+    }
+
+    [Fact]
+    public void LoadForManifest_ExplicitDirectory_IgnoresUnreferencedMalformedFile()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        directory.WriteFile("base.yaml", "name: base\ntype: Feature\n");
+        directory.WriteFile("broken.yaml", "name: [unclosed");
+        directory.WriteFile("invalid.yaml", "name: other\nfields:\n  Custom.Nested:\n    nested: value\n");
+        ManifestDocument manifest = new()
+        {
+            Version = "1",
+            PresetPaths = [directory.Path],
+            Items = [new WorkItemNode { Key = "item", Presets = ["base"] }],
+        };
+
+        Result<PresetCatalog> result = Loader.LoadForManifest(manifest);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Count.ShouldBe(1);
+        result.Value.TryGet("base", out PresetDocument? preset).ShouldBeTrue();
+        preset.ShouldNotBeNull();
+        preset.Type.ShouldBe("Feature");
+    }
+
+    [Fact]
+    public void LoadForManifest_ExplicitDirectoryWithoutReferences_SkipsPresetFiles()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        directory.WriteFile("broken.yaml", "name: [unclosed");
+        ManifestDocument manifest = new()
+        {
+            Version = "1",
+            PresetPaths = [directory.Path],
+            Items = [new WorkItemNode { Key = "item", WorkItemType = "Task", Title = "Item" }],
+        };
+
+        Result<PresetCatalog> result = Loader.LoadForManifest(manifest);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Count.ShouldBe(0);
+    }
+
+    [Fact]
+    public void LoadForManifest_LoadsTransitivePresetDependencies()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        directory.WriteFile("child.yaml", "name: child\npresets: [parent]\ntype: Task\n");
+        directory.WriteFile("parent.yaml", "name: parent\ntype: Feature\n");
+        directory.WriteFile("broken.yaml", "name: [unclosed");
+        ManifestDocument manifest = new()
+        {
+            Version = "1",
+            PresetPaths = [directory.Path],
+            Items = [new WorkItemNode { Key = "item", Presets = ["child"] }],
+        };
+
+        Result<PresetCatalog> result = Loader.LoadForManifest(manifest);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Count.ShouldBe(2);
+        result.Value.TryGet("child", out PresetDocument? child).ShouldBeTrue();
+        child.ShouldNotBeNull();
+        child.Presets.ShouldBe(["parent"], ignoreOrder: false);
+        result.Value.TryGet("parent", out PresetDocument? parent).ShouldBeTrue();
+        parent.ShouldNotBeNull();
+        parent.Type.ShouldBe("Feature");
     }
 }
