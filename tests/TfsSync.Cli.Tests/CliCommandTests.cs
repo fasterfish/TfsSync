@@ -185,6 +185,38 @@ public sealed class CliCommandTests
     }
 
     [Fact]
+    public void Apply_DryRun_RendersTagsParentDetachAndReplacePolicies()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        string manifest = directory.WriteFile(
+            "manifest.yaml",
+            """
+            version: "1"
+            tfs:
+              project: P
+            items:
+              - id: 1234
+                fields:
+                  System.Tags: []
+                links:
+                  parent: null
+                  related: []
+                reconcile:
+                  fields:
+                    System.Tags: replace
+                  links:
+                    related: replace
+            """);
+
+        (int exitCode, string output) = CliRunner.Run("apply", manifest, "--dry-run");
+
+        exitCode.ShouldBe(0, output);
+        output.ShouldContain("UNLINK parent");
+        output.ShouldContain("TAGS replace: (none)");
+        output.ShouldContain("LINK Related (replace) -> (none)");
+    }
+
+    [Fact]
     public void Validate_ParentCycle_ReturnsInvalidInputWithCycleCode()
     {
         using TemporaryDirectory directory = new TemporaryDirectory();

@@ -325,6 +325,58 @@ public sealed class SyncPlannerTests
         issue.Message.ShouldContain("a -> b -> a");
     }
 
+    [Fact]
+    public void Create_NonParentLocalLink_OrdersTargetBeforeDependent()
+    {
+        Result<SyncPlan> result = SyncPlanner.Create(
+            [
+                Item("task-client", type: "Task", title: "Client", links:
+                [
+                    new WorkItemLink
+                    {
+                        RelationType = "System.LinkTypes.Dependency-Reverse",
+                        TargetLocalId = "task-api",
+                    },
+                ]),
+                Item("task-api", type: "Task", title: "Api"),
+            ],
+            "P",
+            Canonicalizer);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Items.Select(static item => item.Key).ShouldBe(["task-api", "task-client"]);
+        result.Value.Items[1].Links.ShouldContain(link => link.TargetLocalId == "task-api");
+    }
+
+    [Fact]
+    public void Create_MutualNonParentLinks_OrdersDeterministicallyWithoutFailing()
+    {
+        Result<SyncPlan> result = SyncPlanner.Create(
+            [
+                Item("left", type: "Task", title: "Left", links:
+                [
+                    new WorkItemLink
+                    {
+                        RelationType = "System.LinkTypes.Related",
+                        TargetLocalId = "right",
+                    },
+                ]),
+                Item("right", type: "Task", title: "Right", links:
+                [
+                    new WorkItemLink
+                    {
+                        RelationType = "System.LinkTypes.Related",
+                        TargetLocalId = "left",
+                    },
+                ]),
+            ],
+            "P",
+            Canonicalizer);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Items.Select(static item => item.Key).ShouldBe(["left", "right"]);
+    }
+
     private static ResolvedWorkItem Item(
         string? localId = null,
         int? id = null,
@@ -334,7 +386,8 @@ public sealed class SyncPlannerTests
         string? profile = null,
         string? project = "P",
         string? parentKey = null,
-        int? parentId = null) =>
+        int? parentId = null,
+        IReadOnlyList<WorkItemLink>? links = null) =>
         new()
         {
             Id = BuildId(localId, id),
@@ -347,6 +400,7 @@ public sealed class SyncPlannerTests
                 HtmlProfile = profile,
             },
             Parent = ParentLink(parentKey, parentId),
+            Links = links ?? [],
         };
 
     private static WorkItemId BuildId(string? localId, int? id)

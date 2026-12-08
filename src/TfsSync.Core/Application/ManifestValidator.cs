@@ -137,7 +137,7 @@ public static class ManifestValidator
             "defaults.inherit",
             issues);
 
-        _ = PolicySupport.Normalize(
+        ReconcilePolicy defaultsReconcile = PolicySupport.Normalize(
             manifest.Defaults.Reconcile,
             aliases,
             linkAliases,
@@ -155,7 +155,8 @@ public static class ManifestValidator
             linkAliases,
             new FieldLayer(normalizedFields, defaultsInherit),
             new LinkLayer(normalizedLinks, defaultsInherit),
-            defaultsInherit);
+            defaultsInherit,
+            defaultsReconcile);
     }
 
     private static Dictionary<string, string> CollectLocalIds(
@@ -349,7 +350,7 @@ public static class ManifestValidator
             linkAliases,
             $"{path}.inherit",
             issues);
-        _ = PolicySupport.Normalize(
+        ReconcilePolicy itemReconcile = PolicySupport.Normalize(
             node.Reconcile,
             aliases,
             linkAliases,
@@ -357,6 +358,7 @@ public static class ManifestValidator
             issues);
 
         InheritPolicy effectiveItemInherit = ValueMerger.MergePolicies(itemInherit, defaults.Inherit);
+        ReconcilePolicy effectiveReconcile = ValueMerger.MergePolicies(itemReconcile, defaults.Reconcile);
 
         FrozenDictionary<string, FieldValue> normalizedItemFields =
             FieldAliasSupport.NormalizeFields(node.Fields, aliases);
@@ -423,6 +425,11 @@ public static class ManifestValidator
             Links = resolvedLinks,
             Parent = parent,
             ClearsParent = clearsParent,
+            DeclaresTags = fields.ContainsKey(WorkItemFields.Tags),
+            DeclaredLinkTypes = links.Keys
+                .Where(static key => !string.Equals(key, LinkAliasSupport.ParentKey, StringComparison.OrdinalIgnoreCase))
+                .ToFrozenSet(StringComparer.OrdinalIgnoreCase),
+            Reconcile = effectiveReconcile,
         };
     }
 
@@ -886,7 +893,8 @@ public static class ManifestValidator
         FrozenDictionary<string, string> LinkAliases,
         FieldLayer Fields,
         LinkLayer Links,
-        InheritPolicy Inherit);
+        InheritPolicy Inherit,
+        ReconcilePolicy Reconcile);
 
     private static string ResolveDescriptionFile(ManifestDocument manifest, string descriptionFile)
     {

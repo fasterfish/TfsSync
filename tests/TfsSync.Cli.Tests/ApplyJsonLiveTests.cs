@@ -141,6 +141,8 @@ public sealed class ApplyJsonLiveTests
               - id: beta
                 type: Task
                 title: "Forward target"
+                links:
+                  related: alpha
             """);
 
         int creates = 0;
@@ -204,6 +206,8 @@ public sealed class ApplyJsonLiveTests
               - id: beta
                 type: Task
                 title: "Fails"
+                links:
+                  related: alpha
             """);
 
         int creates = 0;

@@ -254,6 +254,10 @@ public sealed class DomainModelTests
         item.Links.ShouldBeEmpty();
         item.Parent.ShouldBeNull();
         item.ClearsParent.ShouldBeFalse();
+        item.DeclaresTags.ShouldBeFalse();
+        item.DeclaredLinkTypes.ShouldBeEmpty();
+        item.Reconcile.Fields.ShouldBeEmpty();
+        item.Reconcile.Links.ShouldBeEmpty();
     }
 
     [Fact]

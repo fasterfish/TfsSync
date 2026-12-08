@@ -37,7 +37,30 @@ public sealed record ResolvedWorkItem
     /// Gets a value indicating whether the item declared an explicit <c>links.parent: null</c>.
     /// </summary>
     /// <remarks>
-    /// The planner uses this flag to detach a parent; task 2 owns the server-side diff behavior.
+    /// The planner and executor use this flag to detach an existing server parent.
     /// </remarks>
     public bool ClearsParent { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the resolved fields declared <c>System.Tags</c>.
+    /// </summary>
+    /// <remarks>
+    /// An omitted tags field is unmanaged, so server tags are left untouched. An explicitly empty
+    /// declaration is managed and clears tags when the reconciliation policy is <c>replace</c>.
+    /// </remarks>
+    public bool DeclaresTags { get; init; }
+
+    /// <summary>
+    /// Gets the canonical multi-target link types that the manifest declares.
+    /// </summary>
+    /// <remarks>
+    /// Declared types are managed even when every declaration is an explicit empty list. Types that
+    /// are absent from this set and from <see cref="Links"/> are unmanaged.
+    /// </remarks>
+    public IReadOnlySet<string> DeclaredLinkTypes { get; init; } = FrozenSet<string>.Empty;
+
+    /// <summary>
+    /// Gets the effective server reconciliation policy for collections.
+    /// </summary>
+    public ReconcilePolicy Reconcile { get; init; } = new();
 }

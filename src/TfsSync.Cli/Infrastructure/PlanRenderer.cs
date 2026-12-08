@@ -35,29 +35,52 @@ internal static class PlanRenderer
                 .Append("[/] ")
                 .Append(Markup.Escape(title));
 
-            if (item.ParentKey is { } parentKey)
-            {
-                label.Append(" [grey]LINK -> ").Append(Markup.Escape(parentKey)).Append("[/]");
-            }
-            else if (item.ParentId is { } parentId)
-            {
-                label.Append(" [grey]LINK -> #").Append(parentId).Append("[/]");
-            }
-
-            foreach (WorkItemLink link in item.Links)
-            {
-                label.Append(" [grey]LINK ")
-                    .Append(Markup.Escape(ShortRelationType(link.RelationType)))
-                    .Append(" -> ")
-                    .Append(FormatTarget(link))
-                    .Append("[/]");
-            }
-
             TreeNode node = item.ParentKey is not null && nodes.TryGetValue(item.ParentKey, out TreeNode? parent)
                 ? parent.AddNode(label.ToString())
                 : tree.AddNode(label.ToString());
 
             nodes[item.Key] = node;
+
+            if (item.ParentKey is { } parentKey)
+            {
+                node.AddNode($"[grey]LINK -> {Markup.Escape(parentKey)}[/]");
+            }
+            else if (item.ParentId is { } parentId)
+            {
+                node.AddNode($"[grey]LINK -> #{parentId}[/]");
+            }
+            else if (item.ClearsParent)
+            {
+                node.AddNode("[grey]UNLINK parent[/]");
+            }
+
+            foreach (WorkItemLink link in item.Links)
+            {
+                ReconcileMode mode = item.Reconcile.GetLink(link.RelationType);
+                string policy = mode == ReconcileMode.Replace ? " (replace)" : string.Empty;
+                node.AddNode(
+                    $"[grey]LINK {Markup.Escape(ShortRelationType(link.RelationType))}{policy} -> {FormatTarget(link)}[/]");
+            }
+
+            foreach (string relationType in item.LinkTypes.OrderBy(static type => type, StringComparer.OrdinalIgnoreCase))
+            {
+                if (item.Links.Any(link => string.Equals(link.RelationType, relationType, StringComparison.OrdinalIgnoreCase))
+                    || item.Reconcile.GetLink(relationType) != ReconcileMode.Replace)
+                {
+                    continue;
+                }
+
+                node.AddNode(
+                    $"[grey]LINK {Markup.Escape(ShortRelationType(relationType))} (replace) -> (none)[/]");
+            }
+
+            if (item.TagsDeclared)
+            {
+                ReconcileMode mode = item.Reconcile.GetField(WorkItemFields.Tags);
+                string tags = item.Tags.Count == 0 ? "(none)" : string.Join("; ", item.Tags);
+                node.AddNode(
+                    $"[grey]TAGS {(mode == ReconcileMode.Replace ? "replace" : "append")}: {Markup.Escape(tags)}[/]");
+            }
         }
 
         console.Write(tree);

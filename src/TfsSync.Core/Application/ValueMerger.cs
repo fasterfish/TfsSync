@@ -137,6 +137,47 @@ internal static class ValueMerger
         };
     }
 
+    /// <summary>
+    /// Merges two reconciliation policies, letting <paramref name="primary"/> win over
+    /// <paramref name="fallback"/>.
+    /// </summary>
+    /// <param name="primary">The policy declared by the more specific node.</param>
+    /// <param name="fallback">The policy declared by the less specific node.</param>
+    /// <returns>The effective reconciliation policy.</returns>
+    public static ReconcilePolicy MergePolicies(ReconcilePolicy primary, ReconcilePolicy fallback)
+    {
+        ArgumentNullException.ThrowIfNull(primary);
+        ArgumentNullException.ThrowIfNull(fallback);
+
+        if (fallback.Fields.Count == 0 && fallback.Links.Count == 0)
+        {
+            return primary;
+        }
+
+        if (primary.Fields.Count == 0 && primary.Links.Count == 0)
+        {
+            return fallback;
+        }
+
+        Dictionary<string, ReconcileMode> fields = new Dictionary<string, ReconcileMode>(fallback.Fields, StringComparer.OrdinalIgnoreCase);
+        foreach (KeyValuePair<string, ReconcileMode> pair in primary.Fields)
+        {
+            fields[pair.Key] = pair.Value;
+        }
+
+        Dictionary<string, ReconcileMode> links = new Dictionary<string, ReconcileMode>(fallback.Links, StringComparer.OrdinalIgnoreCase);
+        foreach (KeyValuePair<string, ReconcileMode> pair in primary.Links)
+        {
+            links[pair.Key] = pair.Value;
+        }
+
+        return new ReconcilePolicy
+        {
+            Fields = fields.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase),
+            Links = links.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase),
+        };
+    }
+
     private static FieldValue CombineField(
         string field,
         FieldValue inherited,

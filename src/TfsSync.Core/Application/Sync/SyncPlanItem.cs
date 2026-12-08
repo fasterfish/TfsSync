@@ -80,10 +80,35 @@ public sealed record SyncPlanItem
     /// Gets the field and description patch operations that create or update the item.
     /// </summary>
     /// <remarks>
-    /// Parent hierarchy relations are added by the executor because they depend on the identifier
-    /// assigned to the parent at execution time.
+    /// Parent hierarchy relations and <c>System.Tags</c> are reconciled by the executor because they
+    /// depend on the current server state. The operations contain neither.
     /// </remarks>
     public required IReadOnlyList<WorkItemPatchOperation> Operations { get; init; }
+
+    /// <summary>
+    /// Gets the canonical multi-target link types that the manifest manages.
+    /// </summary>
+    public IReadOnlySet<string> LinkTypes { get; init; } = FrozenSet<string>.Empty;
+
+    /// <summary>
+    /// Gets a value indicating whether <c>System.Tags</c> is managed by the manifest.
+    /// </summary>
+    public bool TagsDeclared { get; init; }
+
+    /// <summary>
+    /// Gets the resolved desired tags.
+    /// </summary>
+    public IReadOnlyList<string> Tags { get; init; } = [];
+
+    /// <summary>
+    /// Gets a value indicating whether an explicit <c>links.parent: null</c> detaches the server parent.
+    /// </summary>
+    public bool ClearsParent { get; init; }
+
+    /// <summary>
+    /// Gets the effective server reconciliation policy for collections.
+    /// </summary>
+    public ReconcilePolicy Reconcile { get; init; } = new();
 
     /// <summary>
     /// Gets the kind of operation that the executor performs for this item.
