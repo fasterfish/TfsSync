@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../../schemas/preset.schema.json
 # Base preset composing `aliases` with shared HTML profile, fields, and tags.
 name: base
 presets: [aliases]
@@ -5,5 +6,4 @@ htmlProfile: inline-styled
 fields:
   area: TfsSyncSandbox
   iteration: TfsSyncSandbox
-tags:
-  - tfssync
+  System.Tags: [tfssync]

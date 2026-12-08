@@ -28,21 +28,21 @@ internal static class ApplyJsonWriter
             [
                 .. plan.Items.Select(static item => new ApplyDryRunItemJson
                 {
-                    Key = item.Key,
+                    LocalId = item.LocalId,
+                    Id = item.TfsId,
                     Operation = item.Operation == SyncOperationKind.Create ? "create" : "update",
                     Depth = item.Depth,
-                    ParentKey = item.ParentKey,
+                    ParentLocalId = item.ParentReference,
                     ParentId = item.ParentId,
                     Project = item.Project,
                     WorkItemType = item.WorkItemType,
                     Title = item.Title,
-                    Id = item.Id,
                     Links =
                     [
                         .. item.Links.Select(static link => new ApplyDryRunLinkJson
                         {
                             Rel = link.RelationType,
-                            TargetKey = link.TargetKey,
+                            TargetLocalId = link.TargetLocalId,
                             TargetId = link.TargetId,
                         })
                     ],
@@ -77,9 +77,10 @@ internal static class ApplyJsonWriter
             [
                 .. result.Items.Select(static item => new ApplyLiveItemJson
                 {
-                    Key = item.Key,
-                    Outcome = FormatOutcome(item.Outcome),
+                    LocalId = item.LocalId,
                     Id = item.Id,
+                    Outcome = FormatOutcome(item.Outcome),
+
                     Message = item.Message,
                 })
             ],

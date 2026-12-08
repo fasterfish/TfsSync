@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=../../schemas/manifest.schema.json
-# Approach 2: All-in-one without presets — everything lives in one manifest using `defaults`
+# Approach 2: All-in-one without presets - everything lives in one manifest using `defaults`
 # and on-premises TFS connection settings in `tfs`.
 #   tfssync validate examples/02-defaults-all-in-one/manifest.yaml
 #   tfssync apply examples/02-defaults-all-in-one/manifest.yaml --dry-run
@@ -25,22 +25,25 @@ defaults:
     area: MyProject\Backend
     iteration: 'MyProject\Sprint 42'
     priority: 2
-  tags:
-    - sprint-42
-    - onprem
+    System.Tags: "sprint-42; onprem"   # semicolon-delimited string is normalized to a set
+  reconcile:
+    fields:
+      System.Tags: replace             # server tags must match exactly, removing stale ones
 
 items:
-  - key: task-connectivity
+  - id: task-connectivity
     title: "Verify on-premises TFS connectivity"
-    descriptionMarkdown: |
+    description: |
       Run `tfssync apply examples/02-defaults-all-in-one/manifest.yaml --dry-run`
       before sending any requests to the server.
 
-  - key: task-smoke-deploy
+  - id: task-smoke-deploy
     title: "Run smoke verification in staging"
     fields:
       priority: 1
-    tags:
-      - release
+      System.Tags: [release]
+    inherit:
+      fields:
+        System.Tags: override          # replace the inherited default tags locally
     links:
       blockedBy: [task-connectivity]

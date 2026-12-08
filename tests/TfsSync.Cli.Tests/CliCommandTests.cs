@@ -122,7 +122,7 @@ public sealed class CliCommandTests
             tfs:
               project: P
             items:
-              - key: root
+              - id: root
                 title: "Missing type"
             """);
 
@@ -155,8 +155,8 @@ public sealed class CliCommandTests
             "--dry-run");
 
         exitCode.ShouldBe(0);
-        output.ShouldContain("LINK Dependency-Reverse -> task-preset-engine");
-        output.ShouldContain("LINK Related -> #1234");
+        output.ShouldContain("LINK Dependency-Reverse (replace) -> task-preset-engine");
+        output.ShouldContain("LINK Related (append) -> #1234");
         output.ShouldContain("5 link(s)");
     }
 
@@ -171,16 +171,49 @@ public sealed class CliCommandTests
             tfs:
               project: P
             items:
-              - key: child
+              - id: child
                 type: Task
                 title: "Child"
-                parentId: 1234
+                links:
+                  parent: 1234
             """);
 
         (int exitCode, string output) = CliRunner.Run("apply", manifest, "--dry-run");
 
         exitCode.ShouldBe(0);
-        output.ShouldContain("LINK -> #1234");
+        output.ShouldContain("PARENT -> #1234");
+    }
+
+    [Fact]
+    public void Apply_DryRun_RendersTagsParentDetachAndReplacePolicies()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        string manifest = directory.WriteFile(
+            "manifest.yaml",
+            """
+            version: "1"
+            tfs:
+              project: P
+            items:
+              - id: 1234
+                fields:
+                  System.Tags: []
+                links:
+                  parent: null
+                  related: []
+                reconcile:
+                  fields:
+                    System.Tags: replace
+                  links:
+                    related: replace
+            """);
+
+        (int exitCode, string output) = CliRunner.Run("apply", manifest, "--dry-run");
+
+        exitCode.ShouldBe(0, output);
+        output.ShouldContain("PARENT -> (detach)");
+        output.ShouldContain("TAGS replace: (none)");
+        output.ShouldContain("LINK Related (replace) -> (none)");
     }
 
     [Fact]
@@ -194,12 +227,16 @@ public sealed class CliCommandTests
             tfs:
               project: P
             items:
-              - key: a
-                id: 1
-                parent: b
-              - key: b
-                id: 2
-                parent: a
+              - id: a
+                type: Task
+                title: "A"
+                links:
+                  parent: b
+              - id: b
+                type: Task
+                title: "B"
+                links:
+                  parent: a
             """);
 
         (int exitCode, string output) = CliRunner.Run("validate", manifest);
@@ -218,7 +255,7 @@ public sealed class CliCommandTests
             """
             version: "1"
             items:
-              - key: root
+              - id: root
                 title: "Missing type"
             """);
 
@@ -353,8 +390,7 @@ public sealed class CliCommandTests
               project: P
               url: "https://dev.azure.com/org/project"
             items:
-              - key: root
-                id: 1
+              - id: 1
             """);
 
         (int exitCode, string output) = CliRunner.Run("apply", manifest, "--dry-run");
@@ -374,7 +410,7 @@ public sealed class CliCommandTests
             tfs:
               project: P
             items:
-              - key: root
+              - id: root
                 type: Task
                 title: "Offline"
             """);
@@ -417,33 +453,34 @@ public sealed class CliCommandTests
 
         JsonElement items = root.GetProperty("items");
         items.GetArrayLength().ShouldBe(4);
-        items[0].GetProperty("key").GetString().ShouldBe("feat-yaml-sync");
+        items[0].GetProperty("localId").GetString().ShouldBe("feat-yaml-sync");
+        items[0].GetProperty("id").ValueKind.ShouldBe(JsonValueKind.Null);
         items[0].GetProperty("operation").GetString().ShouldBe("create");
         items[0].GetProperty("parentId").ValueKind.ShouldBe(JsonValueKind.Null);
         items[0].GetProperty("links").GetArrayLength().ShouldBe(0);
 
         JsonElement presetEngine = items.EnumerateArray()
-            .Single(item => item.GetProperty("key").GetString() == "task-preset-engine");
+            .Single(item => item.GetProperty("localId").GetString() == "task-preset-engine");
         presetEngine.GetProperty("links").GetArrayLength().ShouldBe(0);
 
         JsonElement tfsClientLinks = items.EnumerateArray()
-            .Single(item => item.GetProperty("key").GetString() == "task-tfs-client")
+            .Single(item => item.GetProperty("localId").GetString() == "task-tfs-client")
             .GetProperty("links");
         tfsClientLinks.GetArrayLength().ShouldBe(2);
 
         JsonElement predecessorLink = tfsClientLinks[0];
         predecessorLink.GetProperty("rel").GetString().ShouldBe("System.LinkTypes.Dependency-Reverse");
-        predecessorLink.GetProperty("targetKey").GetString().ShouldBe("task-preset-engine");
+        predecessorLink.GetProperty("targetLocalId").GetString().ShouldBe("task-preset-engine");
         predecessorLink.GetProperty("targetId").ValueKind.ShouldBe(JsonValueKind.Null);
 
         JsonElement relatedLink = tfsClientLinks[1];
         relatedLink.GetProperty("rel").GetString().ShouldBe("System.LinkTypes.Related");
         relatedLink.GetProperty("targetId").GetInt32().ShouldBe(1234);
-        relatedLink.GetProperty("targetKey").ValueKind.ShouldBe(JsonValueKind.Null);
+        relatedLink.GetProperty("targetLocalId").ValueKind.ShouldBe(JsonValueKind.Null);
 
         JsonElement existing = items.EnumerateArray()
-            .Single(item => item.GetProperty("key").GetString() == "task-existing-follow-up");
-        existing.GetProperty("operation").GetString().ShouldBe("update");
+            .Single(item => item.GetProperty("operation").GetString() == "update");
+        existing.GetProperty("localId").ValueKind.ShouldBe(JsonValueKind.Null);
         existing.GetProperty("parentId").GetInt32().ShouldBe(1234);
         existing.GetProperty("id").GetInt32().ShouldBe(4242);
     }
@@ -457,7 +494,7 @@ public sealed class CliCommandTests
             """
             version: "1"
             items:
-              - key: root
+              - id: root
                 type: Task
                 title: "Root"
             """);
@@ -540,7 +577,7 @@ public sealed class CliCommandTests
               presets: [base]
               type: Task
             items:
-              - key: from-defaults
+              - id: from-defaults
                 title: "Uses defaults.presets and defaults.type"
             """);
 
@@ -582,10 +619,9 @@ public sealed class CliCommandTests
               presets: [base]
               fields:
                 iteration: 'P\Sprint 1'
-              tags:
-                - sprint-1
+                System.Tags: [sprint-1]
             items:
-              - key: inline-task
+              - id: inline-task
                 title: "Uses inline presets and defaults"
             """);
 

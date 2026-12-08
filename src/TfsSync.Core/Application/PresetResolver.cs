@@ -5,6 +5,9 @@ namespace TfsSync.Core.Application;
 /// </summary>
 public sealed class PresetResolver
 {
+    private static readonly FrozenDictionary<string, FieldValue> EmptyFields = FrozenDictionary<string, FieldValue>.Empty;
+    private static readonly FrozenDictionary<string, LinkValue> EmptyLinks = FrozenDictionary<string, LinkValue>.Empty;
+
     private readonly PresetCatalog _catalog;
 
     /// <summary>
@@ -26,7 +29,7 @@ public sealed class PresetResolver
     /// A successful result containing the merged preset, or a failed result describing missing
     /// presets and inheritance cycles.
     /// </returns>
-    public Result<PresetDocument> Resolve(string presetName)
+    public Result<Preset> Resolve(string presetName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(presetName);
 
@@ -45,13 +48,13 @@ public sealed class PresetResolver
     /// Shared ancestors are emitted once, before their dependents, so diamond-shaped inheritance
     /// never reapplies an ancestor over a sibling override. Later presets override earlier presets.
     /// </remarks>
-    public Result<PresetDocument> Resolve(IReadOnlyList<string> presetNames)
+    public Result<Preset> Resolve(IReadOnlyList<string> presetNames)
     {
         ArgumentNullException.ThrowIfNull(presetNames);
 
         if (presetNames.Count == 0)
         {
-            return Result.Fail<PresetDocument>(
+            return Result.Fail<Preset>(
             [
                 new ValidationIssue
                 {
@@ -72,22 +75,22 @@ public sealed class PresetResolver
         {
             if (!CollectOrder(presetName, order, emitted, stack, issues))
             {
-                return Result.Fail<PresetDocument>(issues);
+                return Result.Fail<Preset>(issues);
             }
         }
 
         if (issues.Count > 0)
         {
-            return Result.Fail<PresetDocument>(issues);
+            return Result.Fail<Preset>(issues);
         }
 
-        PresetDocument? merged = null;
+        Preset? merged = null;
         foreach (string name in order)
         {
-            if (!_catalog.TryGet(name, out PresetDocument? declaration))
+            if (!_catalog.TryGet(name, out Preset? declaration))
             {
                 issues.Add(CreateMissingPresetIssue(name));
-                return Result.Fail<PresetDocument>(issues);
+                return Result.Fail<Preset>(issues);
             }
 
             merged = MergeDeclaration(merged, declaration, issues);
@@ -96,12 +99,12 @@ public sealed class PresetResolver
         if (merged is null)
         {
             issues.Add(CreateMissingPresetIssue(presetNames[0]));
-            return Result.Fail<PresetDocument>(issues);
+            return Result.Fail<Preset>(issues);
         }
 
         if (issues.Count > 0)
         {
-            return Result.Fail<PresetDocument>(issues);
+            return Result.Fail<Preset>(issues);
         }
 
         return Result.Ok(merged);
@@ -133,7 +136,7 @@ public sealed class PresetResolver
             return true;
         }
 
-        if (!_catalog.TryGet(presetName, out PresetDocument? preset))
+        if (!_catalog.TryGet(presetName, out Preset? preset))
         {
             issues.Add(CreateMissingPresetIssue(presetName));
             return false;
@@ -160,41 +163,130 @@ public sealed class PresetResolver
         return true;
     }
 
-    private static PresetDocument MergeDeclaration(
-        PresetDocument? parent,
-        PresetDocument declaration,
+    private static Preset MergeDeclaration(
+        Preset? parent,
+        Preset declaration,
         List<ValidationIssue> issues)
     {
-        FrozenDictionary<string, string> aliases = parent is null
-            ? FieldAliasSupport.Merge([declaration.FieldAliases])
-            : FieldAliasSupport.Merge([parent.FieldAliases, declaration.FieldAliases]);
+        FrozenDictionary<string, string> aliases = FieldAliasSupport.MergeWithBuiltIns(
+            parent is null
+                ? [declaration.FieldAliases]
+                : [parent.FieldAliases, declaration.FieldAliases]);
 
-        FrozenDictionary<string, string> linkAliases = parent is null
-            ? LinkAliasSupport.Merge([declaration.LinkAliases])
-            : LinkAliasSupport.Merge([parent.LinkAliases, declaration.LinkAliases]);
+        FrozenDictionary<string, string> linkAliases = LinkAliasSupport.MergeWithBuiltIns(
+            parent is null
+                ? [declaration.LinkAliases]
+                : [parent.LinkAliases, declaration.LinkAliases]);
 
         FieldAliasSupport.ReportReservedAliases(declaration.Name, declaration.FieldAliases, issues);
         FieldAliasSupport.ReportReservedFields($"{declaration.Name}.fields", declaration.Fields, issues);
         FieldAliasSupport.ReportCollisions(declaration.Name, declaration.Fields, aliases, issues);
         LinkAliasSupport.ReportReservedAliases(declaration.Name, declaration.LinkAliases, issues);
 
-        IReadOnlyDictionary<string, string> parentFields = parent?.Fields ?? FrozenDictionary<string, string>.Empty;
+        InheritPolicy inherit = PolicySupport.Normalize(
+            declaration.Inherit,
+            aliases,
+            linkAliases,
+            $"{declaration.Name}.inherit",
+            issues);
 
-        return new PresetDocument
+        ReconcilePolicy reconcile = PolicySupport.Normalize(
+            declaration.Reconcile,
+            aliases,
+            linkAliases,
+            $"{declaration.Name}.reconcile",
+            issues);
+
+        IReadOnlyDictionary<string, FieldValue> parentFields = parent?.Fields ?? EmptyFields;
+        IReadOnlyDictionary<string, LinkValue> parentLinks = parent?.Links ?? EmptyLinks;
+
+        FrozenDictionary<string, FieldValue> normalizedParentFields =
+            FieldAliasSupport.NormalizeFields(parentFields, aliases);
+        FrozenDictionary<string, FieldValue> normalizedDeclarationFields =
+            FieldAliasSupport.NormalizeFields(declaration.Fields, aliases);
+        FrozenDictionary<string, LinkValue> normalizedDeclarationLinks =
+            NormalizeLinks(declaration.Links, linkAliases, declaration.Name, issues);
+
+        return new Preset
         {
             Name = declaration.Name,
             Presets = [],
             Type = declaration.Type ?? parent?.Type,
+            Title = declaration.Title ?? parent?.Title,
+            Description = declaration.Description ?? parent?.Description,
+            DescriptionFile = declaration.DescriptionFile ?? parent?.DescriptionFile,
             HtmlProfile = declaration.HtmlProfile ?? parent?.HtmlProfile,
             FieldAliases = aliases,
             LinkAliases = linkAliases,
             Fields = ValueMerger.MergeFields(
             [
-                FieldAliasSupport.NormalizeFields(parentFields, aliases),
-                FieldAliasSupport.NormalizeFields(declaration.Fields, aliases),
+                new FieldLayer(normalizedParentFields, new InheritPolicy()),
+                new FieldLayer(normalizedDeclarationFields, inherit),
             ]),
-            Tags = ValueMerger.MergeTags([parent?.Tags ?? [], declaration.Tags]),
+            Links = ValueMerger.MergeLinks(
+            [
+                new LinkLayer(parentLinks, new InheritPolicy()),
+                new LinkLayer(normalizedDeclarationLinks, inherit),
+            ]),
+            Inherit = inherit,
+            Reconcile = reconcile,
         };
+    }
+
+    private static FrozenDictionary<string, LinkValue> NormalizeLinks(
+        IReadOnlyDictionary<string, LinkValue> links,
+        IReadOnlyDictionary<string, string> aliases,
+        string location,
+        List<ValidationIssue> issues)
+    {
+        LinkAliasSupport.ReportCollisions(location, links.Keys, aliases, issues);
+
+        Dictionary<string, LinkValue> normalized = new Dictionary<string, LinkValue>(StringComparer.OrdinalIgnoreCase);
+        foreach (KeyValuePair<string, LinkValue> pair in links)
+        {
+            string? canonical = LinkAliasSupport.ResolveCanonical(pair.Key, aliases);
+            if (canonical is null)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.UnknownLinkType,
+                    Message = $"Link type '{pair.Key}' is not a built-in alias, a declared linkAliases entry, or a reference name containing '.'.",
+                    Location = $"{location}.links.{pair.Key}",
+                });
+                continue;
+            }
+
+            if (string.Equals(canonical, LinkAliasSupport.ParentKey, StringComparison.OrdinalIgnoreCase)
+                && pair.Value.Kind == LinkValueKind.Sequence)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.ParentLinkSequence,
+                    Message = "links.parent accepts a single work item id, local id, or null; a sequence is not allowed.",
+                    Location = $"{location}.links.{pair.Key}",
+                });
+                continue;
+            }
+
+            if (!string.Equals(canonical, LinkAliasSupport.ParentKey, StringComparison.OrdinalIgnoreCase)
+                && pair.Value.IsNull)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.InvalidSchema,
+                    Message = $"Link '{pair.Key}' must declare targets; only links.parent accepts null.",
+                    Location = $"{location}.links.{pair.Key}",
+                });
+                continue;
+            }
+
+            normalized[canonical] = pair.Value;
+        }
+
+        return normalized.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
     }
 
     private static ValidationIssue CreateMissingPresetIssue(string presetName) => new()

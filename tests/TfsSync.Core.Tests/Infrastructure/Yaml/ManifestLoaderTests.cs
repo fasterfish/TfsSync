@@ -22,21 +22,22 @@ public sealed class ManifestLoaderTests
             defaults:
               htmlProfile: plain
             items:
-              - key: root
-                id: 42
+              - id: feat-auth
                 presets: [base]
                 type: Feature
                 title: Root
-                descriptionMarkdown: |
+                description: |
                   # Heading
                 fields:
                   System.AreaPath: MyProject\Area
                   Custom.Priority: 1
-                tags: [alpha, beta]
-              - key: child
-                parent: root
+                  System.Tags: [alpha, beta]
+              - title: Child
                 descriptionFile: child.md
-                tags: solo
+                fields:
+                  System.Tags: "solo; duo"
+                links:
+                  parent: feat-auth
             """;
 
         Result<ManifestDocument> result = Loader.Parse(yaml, SourcePath);
@@ -51,43 +52,127 @@ public sealed class ManifestLoaderTests
         manifest.Defaults.HtmlProfile.ShouldBe("plain");
         manifest.Items.Count.ShouldBe(2);
 
-        WorkItemNode root = manifest.Items[0];
-        root.Key.ShouldBe("root");
-        root.Id.ShouldBe(42);
+        WorkItem root = manifest.Items[0];
+        root.Id.LocalId.ShouldBe("feat-auth");
+        root.Id.TfsId.ShouldBeNull();
         root.Presets.ShouldBe(["base"], ignoreOrder: false);
-        root.WorkItemType.ShouldBe("Feature");
+        root.Type.ShouldBe("Feature");
         root.Title.ShouldBe("Root");
-        root.DescriptionMarkdown.ShouldNotBeNull();
-        root.Fields["System.AreaPath"].ShouldBe(@"MyProject\Area");
-        root.Fields["Custom.Priority"].ShouldBe("1");
-        root.Tags.ShouldBe(["alpha", "beta"], ignoreOrder: false);
-        root.ParentKey.ShouldBeNull();
-        root.ParentId.ShouldBeNull();
+        root.Description.ShouldNotBeNull();
+        root.Fields["System.AreaPath"].Scalar.ShouldBe(@"MyProject\Area");
+        root.Fields["Custom.Priority"].Scalar.ShouldBe("1");
+        root.Fields["System.Tags"].IsList.ShouldBeTrue();
+        root.Fields["System.Tags"].Values.ShouldBe(["alpha", "beta"], ignoreOrder: false);
+        root.Links.ShouldBeEmpty();
 
-        WorkItemNode child = manifest.Items[1];
-        child.Key.ShouldBe("child");
-        child.ParentKey.ShouldBe("root");
-        child.ParentId.ShouldBeNull();
+        WorkItem child = manifest.Items[1];
+        child.Id.ShouldBe(WorkItemId.None);
+        child.Type.ShouldBeNull();
         child.DescriptionFile.ShouldBe("child.md");
-        child.WorkItemType.ShouldBeNull();
+        child.Fields["System.Tags"].Values.ShouldBe(["solo", "duo"], ignoreOrder: false);
+        LinkValue parent = child.Links["parent"];
+        parent.Kind.ShouldBe(LinkValueKind.Scalar);
+        parent.Target.ShouldNotBeNull();
+        parent.Target.Id.ShouldBeNull();
+        parent.Target.LocalId.ShouldBe("feat-auth");
     }
 
     [Fact]
-    public void Parse_ParentId_MapsExternalParentIdentifier()
+    public void Parse_IdForms_DistinguishTfsLocalAnonymousAndQuotedNumeric()
     {
         const string yaml = """
             version: "1"
             items:
-              - key: child
-                parentId: 1234
+              - id: 42
+              - id: feat-auth
+              - title: Anonymous
+              - id: "12345"
+              - id:
+              - id: null
+              - id: -5
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsSuccess.ShouldBeTrue();
+        IReadOnlyList<WorkItem> items = result.Value.Items;
+        items.Count.ShouldBe(7);
+
+        items[0].Id.TfsId.ShouldBe(42);
+        items[0].Id.LocalId.ShouldBeNull();
+
+        items[1].Id.LocalId.ShouldBe("feat-auth");
+        items[1].Id.TfsId.ShouldBeNull();
+
+        items[2].Id.ShouldBe(WorkItemId.None);
+
+        items[3].Id.TfsId.ShouldBeNull();
+        items[3].Id.LocalId.ShouldBe("12345");
+
+        items[4].Id.ShouldBe(WorkItemId.None);
+        items[5].Id.ShouldBe(WorkItemId.None);
+
+        items[6].Id.TfsId.ShouldBe(-5);
+        items[6].Id.LocalId.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Parse_NonScalarId_ReportsSchemaError()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - id: [1, 2]
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue =>
+            issue.Code == ValidationCodes.InvalidSchema &&
+            issue.Location!.Contains("items[0].id", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Parse_LinksParentUnquotedInteger_MapsExternalParentIdentifier()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - id: child
+                links:
+                  parent: 1234
             """;
 
         Result<ManifestDocument> result = Loader.Parse(yaml, SourcePath);
 
         result.IsSuccess.ShouldBeTrue();
-        WorkItemNode child = result.Value.Items.ShouldHaveSingleItem();
-        child.ParentKey.ShouldBeNull();
-        child.ParentId.ShouldBe(1234);
+        WorkItem child = result.Value.Items.ShouldHaveSingleItem();
+        LinkValue parent = child.Links["parent"];
+        parent.Kind.ShouldBe(LinkValueKind.Scalar);
+        parent.Target.ShouldNotBeNull();
+        parent.Target.Id.ShouldBe(1234);
+        parent.Target.LocalId.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Parse_LinksParentNull_ClearsInheritedParent()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - id: child
+                links:
+                  parent: null
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml, SourcePath);
+
+        result.IsSuccess.ShouldBeTrue();
+        LinkValue parent = result.Value.Items.ShouldHaveSingleItem().Links["parent"];
+        parent.IsNull.ShouldBeTrue();
+        parent.Target.ShouldBeNull();
+        parent.ToTargets().ShouldBeEmpty();
     }
 
     [Fact]
@@ -195,8 +280,8 @@ public sealed class ManifestLoaderTests
         const string yaml = """
             version: "1"
             items:
-              - key: root
-                key: duplicate
+              - title: root
+                title: duplicate
             """;
 
         Result<ManifestDocument> result = Loader.Parse(yaml);
@@ -261,7 +346,7 @@ public sealed class ManifestLoaderTests
         ManifestDocument manifest = result.Value;
         manifest.SourcePath.ShouldBe(RepositoryPaths.ExampleManifest);
         manifest.Items.ShouldNotBeEmpty();
-        manifest.Items.ShouldAllBe(static item => item.Key.Length > 0);
+        manifest.Items.ShouldAllBe(static item => item.Id.IsPresent);
         manifest.PresetPaths.ShouldAllBe(static path => Path.IsPathRooted(path));
 
         Result<PresetCatalog> catalog = new PresetLoader().LoadForManifest(manifest);
@@ -278,7 +363,7 @@ public sealed class ManifestLoaderTests
                 type: Task
                 fields:
                   priority: 2
-                tags: [alpha]
+                  System.Tags: [alpha]
               - name: leaf
                 presets: [base]
                 htmlProfile: plain
@@ -288,12 +373,12 @@ public sealed class ManifestLoaderTests
         Result<ManifestDocument> result = Loader.Parse(yaml);
 
         result.IsSuccess.ShouldBeTrue();
-        IReadOnlyList<PresetDocument> presets = result.Value.InlinePresets;
+        IReadOnlyList<Preset> presets = result.Value.InlinePresets;
         presets.Count.ShouldBe(2);
         presets[0].Name.ShouldBe("base");
         presets[0].Type.ShouldBe("Task");
-        presets[0].Fields["priority"].ShouldBe("2");
-        presets[0].Tags.ShouldBe(["alpha"], ignoreOrder: false);
+        presets[0].Fields["priority"].Scalar.ShouldBe("2");
+        presets[0].Fields["System.Tags"].Values.ShouldBe(["alpha"], ignoreOrder: false);
         presets[1].Presets.ShouldBe(["base"], ignoreOrder: false);
         presets[1].HtmlProfile.ShouldBe("plain");
     }
@@ -317,6 +402,25 @@ public sealed class ManifestLoaderTests
     }
 
     [Fact]
+    public void Parse_InlinePresetWithRemovedProperty_ReportsSchemaErrorAtThatIndex()
+    {
+        const string yaml = """
+            version: "1"
+            inlinePresets:
+              - name: base
+                tags: [alpha]
+            items: []
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue =>
+            issue.Code == ValidationCodes.InvalidSchema &&
+            issue.Location!.Contains("inlinePresets[0].tags", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Parse_InlinePresetWithInvalidBody_ReportsSchemaErrorAtThatIndex()
     {
         const string yaml = """
@@ -335,6 +439,133 @@ public sealed class ManifestLoaderTests
         result.Issues.ShouldContain(issue =>
             issue.Code == ValidationCodes.InvalidSchema &&
             issue.Location!.Contains("inlinePresets[0].fields", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Parse_RemovedLegacyWorkItemProperties_AreRejectedWithReplacementHints()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - key: legacy
+                parent: root
+                parentId: 42
+                inline: [base]
+                tags: [alpha]
+                assignedTo: user@example.com
+                areaPath: MyProject\Area
+                iterationPath: MyProject\Sprint
+                state: Active
+                descriptionMarkdown: "# Legacy"
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldAllBe(issue => issue.Code == ValidationCodes.InvalidSchema);
+        result.Issues.ShouldContain(issue => issue.Message.Contains("'key' was removed", StringComparison.Ordinal));
+        result.Issues.ShouldContain(issue => issue.Message.Contains("'parent' was removed", StringComparison.Ordinal));
+        result.Issues.ShouldContain(issue => issue.Message.Contains("'parentId' was removed", StringComparison.Ordinal));
+        result.Issues.ShouldContain(issue => issue.Message.Contains("'inline' was removed", StringComparison.Ordinal));
+        result.Issues.ShouldContain(issue => issue.Message.Contains("'tags' was removed", StringComparison.Ordinal));
+        result.Issues.ShouldContain(issue => issue.Message.Contains("'assignedTo' was removed", StringComparison.Ordinal));
+        result.Issues.ShouldContain(issue => issue.Message.Contains("'areaPath' was removed", StringComparison.Ordinal));
+        result.Issues.ShouldContain(issue => issue.Message.Contains("'iterationPath' was removed", StringComparison.Ordinal));
+        result.Issues.ShouldContain(issue => issue.Message.Contains("'state' was removed", StringComparison.Ordinal));
+        result.Issues.ShouldContain(issue =>
+            issue.Message.Contains("'descriptionMarkdown' was removed", StringComparison.Ordinal) &&
+            issue.Message.Contains("rename it to 'description'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Parse_DescriptionMarkdown_ReportsRenameHint()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - id: item
+                descriptionMarkdown: "# Legacy"
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue =>
+            issue.Code == ValidationCodes.InvalidSchema &&
+            issue.Message.Contains("rename it to 'description'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Parse_Description_IsMappedVerbatim()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - id: item
+                description: "# Heading"
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Items.ShouldHaveSingleItem().Description.ShouldBe("# Heading");
+    }
+
+    [Fact]
+    public void Parse_TagsSemicolonString_NormalizesToDeduplicatedList()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - id: item
+                fields:
+                  System.Tags: "alpha; beta; Alpha"
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsSuccess.ShouldBeTrue();
+        FieldValue tags = result.Value.Items.ShouldHaveSingleItem().Fields["System.Tags"];
+        tags.IsList.ShouldBeTrue();
+        tags.Values.ShouldBe(["alpha", "beta"], ignoreOrder: false);
+    }
+
+    [Fact]
+    public void Parse_TagsAliasWithoutSeparator_NormalizesToOneElementList()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - id: item
+                fields:
+                  Tags: automation
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsSuccess.ShouldBeTrue();
+        FieldValue tags = result.Value.Items.ShouldHaveSingleItem().Fields["Tags"];
+        tags.IsList.ShouldBeTrue();
+        tags.Values.ShouldBe(["automation"], ignoreOrder: false);
+    }
+
+    [Fact]
+    public void Parse_NonTagFieldSequence_ReportsSchemaError()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - id: item
+                fields:
+                  Custom.List: [alpha, beta]
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue =>
+            issue.Code == ValidationCodes.InvalidSchema &&
+            issue.Location!.Contains("items[0].fields.Custom.List", StringComparison.Ordinal));
     }
 
     [Fact]

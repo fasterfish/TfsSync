@@ -17,40 +17,47 @@ inlinePresets:
       priority: Microsoft.VSTS.Common.Priority
     fields:
       area: TfsSyncSandbox
-    tags:
-      - tfssync
+      System.Tags: [tfssync]
 
   - name: backend-task
     presets: [base]
     type: Task
     fields:
       priority: 2
-    tags:
-      - backend
+      System.Tags: [backend]
 
 defaults:
   presets: [backend-task]
   fields:
     iteration: 'TfsSyncSandbox\Sprint 42'
-  tags:
-    - sprint-42
+    System.Tags: [sprint-42]
+  reconcile:
+    fields:
+      System.Tags: replace             # exact tag set on the server
+    links:
+      default: append                  # appended link types unless a type overrides it
 
 items:
-  - key: feat-self-contained
+  - id: feat-self-contained
     presets: [base]
     type: Feature
     title: "Self-contained sprint manifest"
-    descriptionMarkdown: |
+    description: |
       Uses `inlinePresets` together with `defaults` in a single YAML file.
 
-  - key: task-worker
-    parent: feat-self-contained
+  - id: task-worker
     title: "Add background worker"
+    links:
+      parent: feat-self-contained
 
-  - key: task-metrics
-    parent: feat-self-contained
+  - id: task-metrics
     title: "Expose health and metrics"
     fields:
       priority: 1
+      System.Tags: [metrics]
+    inherit:
+      fields:
+        System.Tags: override          # replace the preset/default tag set locally
     links:
+      parent: feat-self-contained
       predecessor: [task-worker]

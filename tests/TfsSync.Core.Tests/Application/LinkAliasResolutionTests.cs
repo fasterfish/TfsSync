@@ -10,7 +10,7 @@ public sealed class LinkAliasResolutionTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
+            new Preset
             {
                 Name = "base",
                 LinkAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -19,7 +19,7 @@ public sealed class LinkAliasResolutionTests
                     ["reviewedBy"] = "Custom.Review",
                 },
             },
-            new PresetDocument
+            new Preset
             {
                 Name = "leaf",
                 Presets = ["base"],
@@ -30,13 +30,34 @@ public sealed class LinkAliasResolutionTests
             },
         ]);
 
-        Result<PresetDocument> result = new PresetResolver(catalog).Resolve("leaf");
+        Result<Preset> result = new PresetResolver(catalog).Resolve("leaf");
 
         result.IsSuccess.ShouldBeTrue();
-        PresetDocument preset = result.Value;
-        preset.LinkAliases.Count.ShouldBe(2);
+        Preset preset = result.Value;
         preset.LinkAliases["blocks"].ShouldBe("Custom.Leaf.Blocks");
         preset.LinkAliases["REVIEWEDBY"].ShouldBe("Custom.Review");
+        preset.LinkAliases["related"].ShouldBe("System.LinkTypes.Related");
+    }
+
+    [Fact]
+    public void Resolve_ParentLinkAliasName_ReportsReservedLinkType()
+    {
+        PresetCatalog catalog = new PresetCatalog(
+        [
+            new Preset
+            {
+                Name = "base",
+                LinkAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["parent"] = "Custom.ParentLink",
+                },
+            },
+        ]);
+
+        Result<Preset> result = new PresetResolver(catalog).Resolve("base");
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
     }
 
     [Fact]
@@ -44,7 +65,7 @@ public sealed class LinkAliasResolutionTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
+            new Preset
             {
                 Name = "base",
                 LinkAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -54,9 +75,9 @@ public sealed class LinkAliasResolutionTests
             },
         ]);
 
-        Result<PresetDocument> result = new PresetResolver(catalog).Resolve("base");
+        Result<Preset> result = new PresetResolver(catalog).Resolve("base");
 
         result.IsFailure.ShouldBeTrue();
-        result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.ReservedLinkType);
+        result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
     }
 }

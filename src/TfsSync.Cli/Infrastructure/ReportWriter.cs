@@ -58,15 +58,15 @@ internal static class ReportWriter
 
         Table table = new Table()
             .Border(TableBorder.Rounded)
-            .AddColumn("Key")
-            .AddColumn("Outcome")
             .AddColumn("Id")
+            .AddColumn("Outcome")
+            .AddColumn("TFS id")
             .AddColumn("Details");
 
         foreach (SyncRunResult item in result.Items)
         {
             table.AddRow(
-                Markup.Escape(item.Key),
+                Markup.Escape(item.Reference),
                 FormatOutcome(item.Outcome),
                 item.Id?.ToString(CultureInfo.InvariantCulture) ?? "-",
                 Markup.Escape(item.Message ?? string.Empty));

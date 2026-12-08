@@ -27,7 +27,7 @@ public sealed record ManifestDocument
     /// <summary>
     /// Gets the manifest-wide defaults.
     /// </summary>
-    public ManifestDefaults Defaults { get; init; } = new();
+    public WorkItemTemplate Defaults { get; init; } = new();
 
     /// <summary>
     /// Gets the connection and project settings declared under <c>tfs</c>.
@@ -43,10 +43,10 @@ public sealed record ManifestDocument
     /// <summary>
     /// Gets the presets declared inline in the manifest, available to items and defaults by name.
     /// </summary>
-    public IReadOnlyList<PresetDocument> InlinePresets { get; init; } = [];
+    public IReadOnlyList<Preset> InlinePresets { get; init; } = [];
 
     /// <summary>
     /// Gets the flat list of work items declared by the manifest.
     /// </summary>
-    public IReadOnlyList<WorkItemNode> Items { get; init; } = [];
+    public IReadOnlyList<WorkItem> Items { get; init; } = [];
 }

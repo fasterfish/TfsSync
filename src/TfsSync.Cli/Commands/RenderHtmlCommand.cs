@@ -111,9 +111,12 @@ internal sealed class RenderHtmlCommand : Command<RenderHtmlSettings>
             return ExitCodes.InvalidInput;
         }
 
-        foreach (ResolvedWorkItem item in validated.Report.Items)
+        for (int index = 0; index < validated.Report.Items.Count; index++)
         {
-            string? markdown = item.Spec.DescriptionMarkdown;
+            ResolvedWorkItem item = validated.Report.Items[index];
+            string key = item.Id.LocalId
+                ?? (item.Id.TfsId is { } tfsId ? $"#{tfsId}" : $"item[{index}]");
+            string? markdown = item.Spec.Description;
             if (markdown is null && !string.IsNullOrWhiteSpace(item.Spec.DescriptionFile))
             {
                 try
@@ -123,13 +126,13 @@ internal sealed class RenderHtmlCommand : Command<RenderHtmlSettings>
                 catch (IOException exception)
                 {
                     console.MarkupLine(
-                        $"[red]{Markup.Escape(item.Key)}: {Markup.Escape(exception.Message)}[/]");
+                        $"[red]{Markup.Escape(key)}: {Markup.Escape(exception.Message)}[/]");
                     return ExitCodes.InvalidInput;
                 }
                 catch (UnauthorizedAccessException exception)
                 {
                     console.MarkupLine(
-                        $"[red]{Markup.Escape(item.Key)}: {Markup.Escape(exception.Message)}[/]");
+                        $"[red]{Markup.Escape(key)}: {Markup.Escape(exception.Message)}[/]");
                     return ExitCodes.InvalidInput;
                 }
             }
@@ -138,7 +141,7 @@ internal sealed class RenderHtmlCommand : Command<RenderHtmlSettings>
                 ?? HtmlStyleProfileParser.ParseOrDefault(item.Spec.HtmlProfile);
 
             console.WriteLine();
-            console.MarkupLine($"[bold]{Markup.Escape(item.Key)}[/]");
+            console.MarkupLine($"[bold]{Markup.Escape(key)}[/]");
             WriteHtml(console, markdown is null ? string.Empty : _canonicalizer.Canonicalize(markdown, profile));
         }
 

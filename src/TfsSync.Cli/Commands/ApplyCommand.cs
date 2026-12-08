@@ -242,7 +242,7 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
             if (plan.Items[index].Operation == SyncOperationKind.Create
                 && result.Items[index].Id is { } id)
             {
-                createdIds[result.Items[index].Key] = id;
+                createdIds[result.Items[index].Reference] = id;
             }
         }
 

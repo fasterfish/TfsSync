@@ -5,7 +5,10 @@ namespace TfsSync.Core.Application;
 /// </summary>
 internal static class LinkAliasSupport
 {
-    private const string ParentAlias = "parent";
+    /// <summary>
+    /// The canonical key used for the scalar hierarchy link inside a <c>links</c> dictionary.
+    /// </summary>
+    public const string ParentKey = "parent";
 
     private static readonly FrozenDictionary<string, string> BuiltIns =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -50,14 +53,14 @@ internal static class LinkAliasSupport
         Merge([BuiltIns, .. layers]);
 
     /// <summary>
-    /// Gets a value indicating whether <paramref name="value"/> identifies the parent link.
+    /// Gets a value indicating whether <paramref name="value"/> identifies the scalar parent link.
     /// </summary>
     /// <param name="value">The link alias or reference name to inspect.</param>
     /// <returns><see langword="true"/> for <c>parent</c> and the hierarchy-reverse reference name.</returns>
     public static bool IsReserved(string value)
     {
         string trimmed = value.Trim();
-        return string.Equals(trimmed, ParentAlias, StringComparison.OrdinalIgnoreCase)
+        return string.Equals(trimmed, ParentKey, StringComparison.OrdinalIgnoreCase)
             || string.Equals(trimmed, WorkItemFields.ParentRelation, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -79,6 +82,53 @@ internal static class LinkAliasSupport
         }
 
         return trimmed.Contains('.') ? trimmed : null;
+    }
+
+    /// <summary>
+    /// Resolves a link type declaration to the canonical key used while merging.
+    /// </summary>
+    /// <param name="linkType">The alias or reference name declared in a <c>links</c> block.</param>
+    /// <param name="aliases">The effective alias map for the item.</param>
+    /// <returns>
+    /// <see cref="ParentKey"/> for the reserved hierarchy link, the mapped relation reference name,
+    /// the trimmed declaration when it already contains a dot, or <see langword="null"/>.
+    /// </returns>
+    public static string? ResolveCanonical(string linkType, IReadOnlyDictionary<string, string> aliases)
+    {
+        if (IsReserved(linkType))
+        {
+            return ParentKey;
+        }
+
+        return Resolve(linkType, aliases);
+    }
+
+    /// <summary>
+    /// Rewrites policy link keys so aliases resolve to canonical link types.
+    /// </summary>
+    /// <typeparam name="TMode">The policy value type.</typeparam>
+    /// <param name="policies">The raw policy entries.</param>
+    /// <param name="aliases">The effective alias map for the declaring template.</param>
+    /// <returns>The policy entries keyed by canonical link type.</returns>
+    public static FrozenDictionary<string, TMode> NormalizePolicyLinks<TMode>(
+        IReadOnlyDictionary<string, TMode> policies,
+        IReadOnlyDictionary<string, string> aliases)
+    {
+        Dictionary<string, TMode> normalized = new Dictionary<string, TMode>(StringComparer.OrdinalIgnoreCase);
+        foreach (KeyValuePair<string, TMode> pair in policies)
+        {
+            string key = pair.Key.Trim();
+            if (string.Equals(key, InheritPolicy.DefaultLinkKey, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(key, ReconcilePolicy.DefaultLinkKey, StringComparison.OrdinalIgnoreCase))
+            {
+                normalized[InheritPolicy.DefaultLinkKey] = pair.Value;
+                continue;
+            }
+
+            normalized[ResolveCanonical(key, aliases) ?? key] = pair.Value;
+        }
+
+        return normalized.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -114,8 +164,8 @@ internal static class LinkAliasSupport
             issues.Add(new ValidationIssue
             {
                 Severity = ValidationSeverity.Error,
-                Code = ValidationCodes.ReservedLinkType,
-                Message = $"Link alias '{alias}' uses the reserved link type '{reserved}'; declare parent links with parent or parentId instead.",
+                Code = ValidationCodes.InvalidSchema,
+                Message = $"Link alias '{alias}' maps to the reserved hierarchy link type '{reserved}'; declare parent links with links.parent instead.",
                 Location = $"{location}.linkAliases.{alias}",
             });
         }

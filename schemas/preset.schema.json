@@ -1,11 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/fasterfish/TfsSync/main/schemas/preset.schema.json",
-  "title": "TfsSync preset",
-  "description": "A reusable preset file or a single document inside a multi-document preset file. Presets contribute type, HTML profile, fields, aliases, and tags to the items that reference them.",
+  "title": "TfsSync preset (v0.8.0)",
+  "description": "A reusable preset file or a single document inside a multi-document preset file. A preset is a `WorkItemTemplate` plus `name` and has no `id`.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["name"],
+  "required": [
+    "name"
+  ],
   "properties": {
     "name": {
       "description": "Unique preset name that items reference from `presets`. Multi-document preset files name each document here.",
@@ -16,16 +18,31 @@
       "$ref": "#/$defs/nameOrNames"
     },
     "type": {
-      "description": "Default TFS work item type (for example `Task` or `Feature`) contributed by this preset.",
+      "description": "TFS work item type (for example `Task` or `Feature`) contributed by this preset.",
       "$ref": "#/$defs/nonEmptyString"
+    },
+    "title": {
+      "description": "Work item title contributed by this preset.",
+      "type": "string"
+    },
+    "description": {
+      "description": "Inline Markdown rendered to canonical TFS HTML; mutually exclusive with `descriptionFile`.",
+      "type": "string"
+    },
+    "descriptionFile": {
+      "description": "Preset-relative Markdown file rendered to canonical TFS HTML; mutually exclusive with `description`.",
+      "type": "string"
     },
     "htmlProfile": {
       "description": "HTML rendering profile applied to `System.Description` unless an item overrides it.",
       "$ref": "#/$defs/htmlProfile"
     },
     "fields": {
-      "description": "TFS field reference names (or declared field aliases) mapped to scalar values.",
+      "description": "TFS field reference names (or declared field aliases) mapped to scalar values; `System.Tags` / `Tags` also accepts a list or a `;`-delimited string.",
       "$ref": "#/$defs/fieldValues"
+    },
+    "links": {
+      "$ref": "#/$defs/links"
     },
     "fieldAliases": {
       "description": "Readable field aliases mapped to exact TFS field reference names.",
@@ -35,9 +52,13 @@
       "description": "Readable link aliases mapped to TFS relation reference names.",
       "$ref": "#/$defs/aliasMap"
     },
-    "tags": {
-      "description": "Tags combined into `System.Tags`. Accepts one tag or a non-empty list of tags.",
-      "$ref": "#/$defs/nameOrNames"
+    "inherit": {
+      "description": "Local composition policies for `System.Tags` and multi-target link types.",
+      "$ref": "#/$defs/inheritPolicy"
+    },
+    "reconcile": {
+      "description": "Server reconciliation policies for `System.Tags` and multi-target link types.",
+      "$ref": "#/$defs/reconcilePolicy"
     }
   },
   "$defs": {
@@ -62,18 +83,190 @@
     },
     "htmlProfile": {
       "type": "string",
-      "enum": ["plain", "default", "inline-styled"]
+      "enum": [
+        "plain",
+        "default",
+        "inline-styled"
+      ]
+    },
+    "fieldValue": {
+      "oneOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        {
+          "description": "A collection value; only `System.Tags` / `Tags` accepts a list.",
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        }
+      ]
     },
     "fieldValues": {
       "type": "object",
       "additionalProperties": {
-        "type": ["string", "number", "boolean"]
+        "$ref": "#/$defs/fieldValue"
       }
     },
     "aliasMap": {
       "type": "object",
       "additionalProperties": {
         "$ref": "#/$defs/nonEmptyString"
+      }
+    },
+    "linkTarget": {
+      "oneOf": [
+        {
+          "description": "Local manifest id (a non-numeric string).",
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        {
+          "description": "Existing TFS work item id (an unquoted integer).",
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "target"
+          ],
+          "properties": {
+            "target": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/nonEmptyString"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ]
+            },
+            "comment": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "linkTargets": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/linkTarget"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/linkTarget"
+          }
+        }
+      ]
+    },
+    "parentTarget": {
+      "description": "A scalar hierarchy target: a local id, an existing TFS id, or `null` to detach an inherited parent.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "links": {
+      "description": "Links keyed by built-in alias, `linkAliases` alias, or full TFS relation reference name. `parent` is scalar-only; other link types accept a scalar or a list, including `{ target, comment }`.",
+      "type": "object",
+      "properties": {
+        "parent": {
+          "$ref": "#/$defs/parentTarget"
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/linkTargets"
+      }
+    },
+    "inheritPolicy": {
+      "description": "Local composition policies for collection fields (`System.Tags`) and multi-target link types. `links.default` is the fallback. `parent` is scalar and cannot carry a policy.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "extend",
+              "override"
+            ]
+          }
+        },
+        "links": {
+          "type": "object",
+          "propertyNames": {
+            "not": {
+              "enum": [
+                "parent",
+                "System.LinkTypes.Hierarchy-Reverse"
+              ]
+            }
+          },
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "extend",
+              "override"
+            ]
+          }
+        }
+      }
+    },
+    "reconcilePolicy": {
+      "description": "Server reconciliation policies for collection fields (`System.Tags`) and multi-target link types. `links.default` is the fallback. `parent` is scalar and cannot carry a policy.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "append",
+              "replace"
+            ]
+          }
+        },
+        "links": {
+          "type": "object",
+          "propertyNames": {
+            "not": {
+              "enum": [
+                "parent",
+                "System.LinkTypes.Hierarchy-Reverse"
+              ]
+            }
+          },
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "append",
+              "replace"
+            ]
+          }
+        }
       }
     }
   }

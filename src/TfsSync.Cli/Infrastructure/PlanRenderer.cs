@@ -27,37 +27,64 @@ internal static class PlanRenderer
                 ? "[green]CREATE[/]"
                 : "[yellow]UPDATE[/]";
 
-            string title = item.Title ?? $"#{item.Id}";
             StringBuilder label = new StringBuilder()
                 .Append(operation)
                 .Append(" [bold]")
-                .Append(Markup.Escape(item.Key))
-                .Append("[/] ")
-                .Append(Markup.Escape(title));
+                .Append(Markup.Escape(item.Reference))
+                .Append("[/]");
 
-            if (item.ParentKey is { } parentKey)
+            if (!string.IsNullOrWhiteSpace(item.Title))
             {
-                label.Append(" [grey]LINK -> ").Append(Markup.Escape(parentKey)).Append("[/]");
+                label.Append(' ').Append(Markup.Escape(item.Title));
+            }
+
+            TreeNode node = item.ParentReference is not null
+                && nodes.TryGetValue(item.ParentReference, out TreeNode? parent)
+                ? parent.AddNode(label.ToString())
+                : tree.AddNode(label.ToString());
+
+            nodes[item.Reference] = node;
+
+            if (item.ParentReference is { } parentReference)
+            {
+                node.AddNode($"[grey]PARENT -> {Markup.Escape(parentReference)}[/]");
             }
             else if (item.ParentId is { } parentId)
             {
-                label.Append(" [grey]LINK -> #").Append(parentId).Append("[/]");
+                node.AddNode($"[grey]PARENT -> #{parentId}[/]");
+            }
+            else if (item.ClearsParent)
+            {
+                node.AddNode("[grey]PARENT -> (detach)[/]");
             }
 
             foreach (WorkItemLink link in item.Links)
             {
-                label.Append(" [grey]LINK ")
-                    .Append(Markup.Escape(ShortRelationType(link.RelationType)))
-                    .Append(" -> ")
-                    .Append(FormatTarget(link))
-                    .Append("[/]");
+                ReconcileMode mode = item.Reconcile.GetLink(link.RelationType);
+                string policy = mode == ReconcileMode.Replace ? "(replace)" : "(append)";
+                node.AddNode(
+                    $"[grey]LINK {Markup.Escape(ShortRelationType(link.RelationType))} {policy} -> {FormatTarget(link)}[/]");
             }
 
-            TreeNode node = item.ParentKey is not null && nodes.TryGetValue(item.ParentKey, out TreeNode? parent)
-                ? parent.AddNode(label.ToString())
-                : tree.AddNode(label.ToString());
+            foreach (string relationType in item.LinkTypes.OrderBy(static type => type, StringComparer.OrdinalIgnoreCase))
+            {
+                if (item.Links.Any(link => string.Equals(link.RelationType, relationType, StringComparison.OrdinalIgnoreCase))
+                    || item.Reconcile.GetLink(relationType) != ReconcileMode.Replace)
+                {
+                    continue;
+                }
 
-            nodes[item.Key] = node;
+                node.AddNode(
+                    $"[grey]LINK {Markup.Escape(ShortRelationType(relationType))} (replace) -> (none)[/]");
+            }
+
+            if (item.TagsDeclared)
+            {
+                ReconcileMode mode = item.Reconcile.GetField(WorkItemFields.Tags);
+                string tags = item.Tags.Count == 0 ? "(none)" : string.Join("; ", item.Tags);
+                node.AddNode(
+                    $"[grey]TAGS {(mode == ReconcileMode.Replace ? "replace" : "append")}: {Markup.Escape(tags)}[/]");
+            }
         }
 
         console.Write(tree);
@@ -68,7 +95,7 @@ internal static class PlanRenderer
 
     private static string FormatTarget(WorkItemLink link)
     {
-        if (link.TargetKey is { } targetKey)
+        if (link.TargetLocalId is { } targetKey)
         {
             return Markup.Escape(targetKey);
         }

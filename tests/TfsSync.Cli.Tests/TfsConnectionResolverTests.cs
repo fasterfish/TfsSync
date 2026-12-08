@@ -191,7 +191,7 @@ public sealed class TfsConnectionResolverTests
     }
 
     [Fact]
-    public void Resolve_ManifestDefaults_FillMissingFlagsAndEnvironment()
+    public void Resolve_WorkItemTemplate_FillMissingFlagsAndEnvironment()
     {
         TfsConnectionResolution result = TfsConnectionResolver.Resolve(
             url: null,
@@ -210,7 +210,7 @@ public sealed class TfsConnectionResolverTests
     }
 
     [Fact]
-    public void Resolve_FlagsWinOverManifestDefaults()
+    public void Resolve_FlagsWinOverWorkItemTemplate()
     {
         TfsConnectionResolution result = TfsConnectionResolver.Resolve(
             "https://dev.azure.com/org/",
@@ -228,7 +228,7 @@ public sealed class TfsConnectionResolverTests
     }
 
     [Fact]
-    public void Resolve_EnvironmentWinsOverManifestDefaults()
+    public void Resolve_EnvironmentWinsOverWorkItemTemplate()
     {
         Func<string, string?> environment = CreateEnvironment(
             (TfsConnectionResolver.UrlVariable, "https://env.local/tfs/DefaultCollection/"),
@@ -268,7 +268,7 @@ public sealed class TfsConnectionResolverTests
     }
 
     [Fact]
-    public void IsUrlConfigured_ChecksFlagEnvironmentAndManifestDefaults()
+    public void IsUrlConfigured_ChecksFlagEnvironmentAndWorkItemTemplate()
     {
         Func<string, string?> empty = CreateEnvironment();
         TfsConnectionResolver.IsUrlConfigured(null, empty).ShouldBeFalse();

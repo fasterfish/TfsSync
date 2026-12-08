@@ -7,7 +7,7 @@ using TfsSync.Core.Application.Html;
 namespace TfsSync.Core.Application.Sync;
 
 /// <summary>
-/// Executes a <see cref="SyncPlan"/> parent-first, isolating failures to the affected branch.
+/// Executes a <see cref="SyncPlan"/> dependency-first, isolating failures to the affected branch.
 /// </summary>
 public sealed class SyncExecutor
 {
@@ -64,20 +64,21 @@ public sealed class SyncExecutor
             int position = index + 1;
             SyncPlanItem item = plan.Items[index];
 
-            if (item.ParentKey is { } parentKey && blocked.Contains(parentKey))
+            if (item.ParentReference is { } parentKey && blocked.Contains(parentKey))
             {
-                blocked.Add(item.Key);
+                blocked.Add(item.Reference);
                 SyncRunResult skipped = new(
-                    item.Key,
+                    item.Reference,
                     SyncItemOutcome.Skipped,
-                    item.Id,
-                    $"Parent '{parentKey}' did not complete successfully.");
+                    item.TfsId,
+                    $"Parent '{parentKey}' did not complete successfully.",
+                    item.LocalId);
                 results.Add(skipped);
                 LogOutcome(position, plan.Items.Count, skipped);
                 continue;
             }
 
-            string progress = $"[{position}/{plan.Items.Count}] {item.Key}";
+            string progress = $"[{position}/{plan.Items.Count}] {item.Reference}";
             try
             {
                 ItemExecution execution = item.Operation == SyncOperationKind.Create
@@ -87,7 +88,7 @@ public sealed class SyncExecutor
                 results.Add(execution.Result);
                 if (execution.Result.Id is { } id)
                 {
-                    ids[item.Key] = id;
+                    ids[item.Reference] = id;
                 }
 
                 if (execution.DeferredLinks.Count > 0 && execution.Result.Outcome is not (SyncItemOutcome.Failed or SyncItemOutcome.Skipped))
@@ -103,8 +104,8 @@ public sealed class SyncExecutor
             }
             catch (Exception exception) when (IsRecoverable(exception))
             {
-                blocked.Add(item.Key);
-                SyncRunResult failed = new(item.Key, SyncItemOutcome.Failed, item.Id, exception.Message);
+                blocked.Add(item.Reference);
+                SyncRunResult failed = new(item.Reference, SyncItemOutcome.Failed, item.TfsId, exception.Message, item.LocalId);
                 results.Add(failed);
                 LogOutcome(position, plan.Items.Count, failed);
             }
@@ -131,7 +132,7 @@ public sealed class SyncExecutor
             message.Append(" (rev ").Append(created.Rev).Append(')');
         }
 
-        if (item.ParentKey is { } parentKey)
+        if (item.ParentReference is { } parentKey)
         {
             message.Append(", linked to parent '").Append(parentKey).Append('\'');
         }
@@ -142,7 +143,7 @@ public sealed class SyncExecutor
 
         if (relationLinks > 0)
         {
-            message.Append(", ").Append(RelationLinkDetail(relationLinks));
+            message.Append(", ").Append(RelationLinkDetail(relationLinks, removed: 0));
         }
 
         return message.ToString();
@@ -153,7 +154,8 @@ public sealed class SyncExecutor
         TfsWorkItem updated,
         List<string> changedFields,
         bool linked,
-        int relationLinks)
+        int relationLinks,
+        int removedRelations)
     {
         StringBuilder body = new StringBuilder();
         int listed = Math.Min(changedFields.Count, MaxListedFields);
@@ -182,14 +184,15 @@ public sealed class SyncExecutor
             body.Append("parent link added");
         }
 
-        if (relationLinks > 0)
+        string relationDetail = RelationLinkDetail(relationLinks, removedRelations);
+        if (relationDetail.Length > 0)
         {
             if (body.Length > 0)
             {
                 body.Append(", ");
             }
 
-            body.Append(RelationLinkDetail(relationLinks));
+            body.Append(relationDetail);
         }
 
         if (body.Length == 0)
@@ -202,8 +205,26 @@ public sealed class SyncExecutor
             : body.ToString();
     }
 
-    private static string RelationLinkDetail(int count) =>
-        count == 1 ? "1 relation link added" : $"{count} relation links added";
+    private static string RelationLinkDetail(int added, int removed)
+    {
+        StringBuilder detail = new StringBuilder();
+        if (added > 0)
+        {
+            detail.Append(added == 1 ? "1 relation link added" : $"{added} relation links added");
+        }
+
+        if (removed > 0)
+        {
+            if (detail.Length > 0)
+            {
+                detail.Append(", ");
+            }
+
+            detail.Append(removed == 1 ? "1 relation link removed" : $"{removed} relation links removed");
+        }
+
+        return detail.ToString();
+    }
 
     private static string ShortFieldName(string fieldName)
     {
@@ -221,9 +242,9 @@ public sealed class SyncExecutor
         CancellationToken cancellationToken)
     {
         string project = item.Project
-            ?? throw new InvalidOperationException($"Work item '{item.Key}' has no project.");
+            ?? throw new InvalidOperationException($"Work item '{item.Reference}' has no project.");
         string workItemType = item.WorkItemType
-            ?? throw new InvalidOperationException($"Work item '{item.Key}' has no type.");
+            ?? throw new InvalidOperationException($"Work item '{item.Reference}' has no type.");
 
         if (_logger.IsEnabled)
         {
@@ -233,7 +254,7 @@ public sealed class SyncExecutor
         List<WorkItemPatchOperation> operations = new List<WorkItemPatchOperation>(item.Operations.Count + 1 + item.Links.Count);
         operations.AddRange(item.Operations);
 
-        if (item.ParentKey is { } parentKey)
+        if (item.ParentReference is { } parentKey)
         {
             operations.Add(WorkItemPatchBuilder.BuildParentLink(ids[parentKey], _baseUrl));
         }
@@ -242,20 +263,23 @@ public sealed class SyncExecutor
             operations.Add(WorkItemPatchBuilder.BuildParentLink(externalParentId, _baseUrl));
         }
 
-        int inlineLinkCount = 0;
-        List<WorkItemLink> deferred = [];
-        if (item.Links.Count > 0)
+        List<(string RelationType, int TargetId)> additions = [];
+        List<DeferredLinkGroup> deferred = [];
+        foreach (WorkItemLink link in item.Links)
         {
-            (List<WorkItemPatchOperation> inline, List<WorkItemLink> pending) = await PrepareLinksAsync(
-                item,
-                existing: null,
-                ids,
-                verifiedExternalTargets,
-                cancellationToken).ConfigureAwait(false);
-            operations.AddRange(inline);
-            inlineLinkCount = inline.Count;
-            deferred = pending;
+            int? targetId = await ResolveTargetAsync(link, ids, verifiedExternalTargets, cancellationToken)
+                .ConfigureAwait(false);
+            if (targetId is { } resolved)
+            {
+                additions.Add((link.RelationType, resolved));
+            }
+            else
+            {
+                AddDeferred(deferred, item.Reconcile.GetLink(link.RelationType), link);
+            }
         }
+
+        operations.AddRange(WorkItemDiffer.BuildRelationOperations([], additions, _baseUrl));
 
         TfsWorkItem created = await _client
             .CreateWorkItemAsync(project, workItemType, operations, cancellationToken)
@@ -263,10 +287,11 @@ public sealed class SyncExecutor
 
         return new(
             new SyncRunResult(
-                item.Key,
+                item.Reference,
                 SyncItemOutcome.Created,
                 created.Id,
-                CreateMessage(workItemType, created, item, inlineLinkCount)),
+                CreateMessage(workItemType, created, item, additions.Count),
+                item.LocalId),
             deferred);
     }
 
@@ -277,10 +302,10 @@ public sealed class SyncExecutor
         Dictionary<int, bool> verifiedExternalTargets,
         CancellationToken cancellationToken)
     {
-        int id = item.Id!.Value;
+        int id = item.TfsId!.Value;
 
         int? parentId = null;
-        if (item.ParentKey is { } parentKey)
+        if (item.ParentReference is { } parentKey)
         {
             parentId = ids[parentKey];
         }
@@ -289,9 +314,14 @@ public sealed class SyncExecutor
             parentId = externalParentId;
         }
 
-        if (item.Operations.Count == 0 && parentId is null && item.Links.Count == 0)
+        bool parentManaged = item.ClearsParent || item.ParentReference is not null || item.ParentId is not null;
+
+        if (item.Operations.Count == 0
+            && !item.TagsDeclared
+            && !parentManaged
+            && item.LinkTypes.Count == 0)
         {
-            return new(new SyncRunResult(item.Key, SyncItemOutcome.Unchanged, item.Id, "No changes"), []);
+            return new(new SyncRunResult(item.Reference, SyncItemOutcome.Unchanged, item.TfsId, "No changes", item.LocalId), []);
         }
 
         if (_logger.IsEnabled)
@@ -303,8 +333,9 @@ public sealed class SyncExecutor
             .GetWorkItemAsync(id, cancellationToken)
             .ConfigureAwait(false);
 
-        List<WorkItemPatchOperation> operations = new List<WorkItemPatchOperation>(item.Operations.Count + 1 + item.Links.Count);
-        List<string> changedFields = new List<string>(item.Operations.Count);
+        List<WorkItemPatchOperation> operations = new List<WorkItemPatchOperation>(
+            item.Operations.Count + 1 + item.Links.Count + item.LinkTypes.Count);
+        List<string> changedFields = new List<string>(item.Operations.Count + 1);
         foreach (WorkItemPatchOperation operation in item.Operations)
         {
             if (IsRedundantFieldOperation(operation, existing.Fields))
@@ -319,44 +350,94 @@ public sealed class SyncExecutor
             }
         }
 
-        bool needsParentLink = false;
-        if (parentId is { } targetParentId && !HasRelation(existing, WorkItemFields.ParentRelation, targetParentId))
+        if (item.TagsDeclared
+            && WorkItemDiffer.BuildTagsOperation(
+                item.Tags,
+                declared: true,
+                item.Reconcile.GetField(WorkItemFields.Tags),
+                existing.Fields) is { } tagsOperation)
         {
-            operations.Add(WorkItemPatchBuilder.BuildParentLink(targetParentId, _baseUrl));
-            needsParentLink = true;
+            operations.Add(tagsOperation);
+            changedFields.Add(WorkItemFields.Tags);
         }
 
-        int inlineLinkCount = 0;
-        List<WorkItemLink> deferred = [];
-        if (item.Links.Count > 0)
+        List<int> removeIndexes = [];
+        List<(string RelationType, int TargetId)> additions = [];
+        List<DeferredLinkGroup> deferred = [];
+        bool needsParentLink = false;
+
+        if (parentManaged)
         {
-            (List<WorkItemPatchOperation> inline, List<WorkItemLink> pending) = await PrepareLinksAsync(
-                item,
-                existing,
-                ids,
-                verifiedExternalTargets,
-                cancellationToken).ConfigureAwait(false);
-            operations.AddRange(inline);
-            inlineLinkCount = inline.Count;
-            deferred = pending;
+            WorkItemDiffer.RelationDiff parentDiff = WorkItemDiffer.DiffParent(parentId, existing);
+            removeIndexes.AddRange(parentDiff.RemoveIndexes);
+            if (parentDiff.AddTargets.Count > 0)
+            {
+                additions.Add((WorkItemFields.ParentRelation, parentDiff.AddTargets[0]));
+                needsParentLink = true;
+            }
         }
+
+        foreach (string relationType in item.LinkTypes.OrderBy(static type => type, StringComparer.OrdinalIgnoreCase))
+        {
+            ReconcileMode mode = item.Reconcile.GetLink(relationType);
+            List<WorkItemLink> links = [.. item.Links.Where(link =>
+                string.Equals(link.RelationType, relationType, StringComparison.OrdinalIgnoreCase))];
+
+            List<int> desiredTargets = [];
+            bool unresolved = false;
+            foreach (WorkItemLink link in links)
+            {
+                int? targetId = await ResolveTargetAsync(link, ids, verifiedExternalTargets, cancellationToken)
+                    .ConfigureAwait(false);
+                if (targetId is { } resolved)
+                {
+                    desiredTargets.Add(resolved);
+                }
+                else
+                {
+                    unresolved = true;
+                }
+            }
+
+            if (unresolved)
+            {
+                deferred.Add(new DeferredLinkGroup(relationType, mode, links));
+                continue;
+            }
+
+            WorkItemDiffer.RelationDiff diff = WorkItemDiffer.DiffLinkType(relationType, mode, desiredTargets, existing);
+            removeIndexes.AddRange(diff.RemoveIndexes);
+            foreach (int targetId in diff.AddTargets)
+            {
+                additions.Add((relationType, targetId));
+            }
+        }
+
+        int relationAdds = additions.Count - (needsParentLink ? 1 : 0);
+        int relationRemoves = removeIndexes.Distinct().Count();
+        operations.AddRange(WorkItemDiffer.BuildRelationOperations(removeIndexes, additions, _baseUrl));
 
         if (_logger.IsEnabled)
         {
+            string relationDetail = relationAdds == 0 && relationRemoves == 0
+                ? string.Empty
+                : $", {relationAdds} link(s) added, {relationRemoves} link(s) removed";
             _logger.Log(
                 "sync",
                 $"{progress}: diff -> {changedFields.Count} field(s) changed "
-                + $"[{string.Join(", ", changedFields)}], parent link needed: {needsParentLink.ToString().ToLowerInvariant()}");
+                + $"[{string.Join(", ", changedFields)}], parent link needed: {needsParentLink.ToString().ToLowerInvariant()}"
+                + relationDetail);
         }
 
         if (operations.Count == 0)
         {
             return new(
                 new SyncRunResult(
-                    item.Key,
+                    item.Reference,
                     SyncItemOutcome.Unchanged,
                     id,
-                    existing.Rev > 0 ? $"Up to date (rev {existing.Rev})" : "No changes"),
+                    existing.Rev > 0 ? $"Up to date (rev {existing.Rev})" : "No changes",
+                    item.LocalId),
                 deferred);
         }
 
@@ -369,59 +450,40 @@ public sealed class SyncExecutor
         {
             return new(
                 new SyncRunResult(
-                    item.Key,
+                    item.Reference,
                     SyncItemOutcome.Unchanged,
                     id,
-                    existing.Rev > 0 ? $"Up to date (rev {existing.Rev}, no-op)" : "No changes"),
+                    existing.Rev > 0 ? $"Up to date (rev {existing.Rev}, no-op)" : "No changes",
+                    item.LocalId),
                 deferred);
         }
 
         return new(
             new SyncRunResult(
-                item.Key,
+                item.Reference,
                 SyncItemOutcome.Updated,
                 id,
-                UpdateMessage(existing, updated, changedFields, needsParentLink, inlineLinkCount)),
+                UpdateMessage(existing, updated, changedFields, needsParentLink, relationAdds, relationRemoves),
+                item.LocalId),
             deferred);
     }
 
-    private async Task<(List<WorkItemPatchOperation> Inline, List<WorkItemLink> Deferred)> PrepareLinksAsync(
-        SyncPlanItem item,
-        TfsWorkItem? existing,
+    private async Task<int?> ResolveTargetAsync(
+        WorkItemLink link,
         Dictionary<string, int> ids,
         Dictionary<int, bool> verifiedExternalTargets,
         CancellationToken cancellationToken)
     {
-        List<WorkItemPatchOperation> inline = [];
-        List<WorkItemLink> deferred = [];
-
-        foreach (WorkItemLink link in item.Links)
+        if (link.TargetId is { } externalTargetId)
         {
-            int? targetId = null;
-            if (link.TargetId is { } externalTargetId)
-            {
-                await EnsureLinkTargetExistsAsync(externalTargetId, ids, verifiedExternalTargets, cancellationToken)
-                    .ConfigureAwait(false);
-                targetId = externalTargetId;
-            }
-            else if (link.TargetKey is { } targetKey && ids.TryGetValue(targetKey, out int knownTargetId))
-            {
-                targetId = knownTargetId;
-            }
-
-            if (targetId is not { } resolvedTargetId)
-            {
-                deferred.Add(link);
-                continue;
-            }
-
-            if (existing is null || !HasRelation(existing, link.RelationType, resolvedTargetId))
-            {
-                inline.Add(WorkItemPatchBuilder.BuildRelationLink(link.RelationType, resolvedTargetId, _baseUrl));
-            }
+            await EnsureLinkTargetExistsAsync(externalTargetId, ids, verifiedExternalTargets, cancellationToken)
+                .ConfigureAwait(false);
+            return externalTargetId;
         }
 
-        return (inline, deferred);
+        return link.TargetLocalId is { } targetKey && ids.TryGetValue(targetKey, out int knownTargetId)
+            ? knownTargetId
+            : null;
     }
 
     private async Task EnsureLinkTargetExistsAsync(
@@ -479,23 +541,38 @@ public sealed class SyncExecutor
             int position = batch.ResultIndex + 1;
             try
             {
+                List<(string RelationType, List<int> Targets, ReconcileMode Mode)> groups = [];
                 string? missingTarget = null;
-                foreach (WorkItemLink link in batch.Links)
+                foreach (DeferredLinkGroup group in batch.Groups)
                 {
-                    if (link.TargetKey is not { } candidateKey || !ids.ContainsKey(candidateKey))
+                    List<int> targets = [];
+                    foreach (WorkItemLink link in group.Links)
                     {
-                        missingTarget = link.TargetKey ?? "(unknown)";
+                        if (link.TargetLocalId is not { } candidateKey || !ids.TryGetValue(candidateKey, out int targetId))
+                        {
+                            missingTarget = link.TargetLocalId ?? "(unknown)";
+                            break;
+                        }
+
+                        targets.Add(targetId);
+                    }
+
+                    if (missingTarget is not null)
+                    {
                         break;
                     }
+
+                    groups.Add((group.RelationType, targets, group.Mode));
                 }
 
                 if (missingTarget is not null)
                 {
                     SyncRunResult missing = new(
-                        batch.Item.Key,
+                        batch.Item.Reference,
                         SyncItemOutcome.Failed,
                         id,
-                        $"Link target '{missingTarget}' did not complete successfully.");
+                        $"Link target '{missingTarget}' did not complete successfully.",
+                        batch.Item.LocalId);
                     results[batch.ResultIndex] = missing;
                     LogOutcome(position, results.Count, missing);
                     continue;
@@ -505,16 +582,24 @@ public sealed class SyncExecutor
                     .GetWorkItemAsync(id, cancellationToken)
                     .ConfigureAwait(false);
 
-                List<WorkItemPatchOperation> operations = [];
-                foreach (WorkItemLink link in batch.Links)
+                List<int> removeIndexes = [];
+                List<(string RelationType, int TargetId)> additions = [];
+                foreach ((string relationType, List<int> targets, ReconcileMode mode) in groups)
                 {
-                    int targetId = ids[link.TargetKey!];
-                    if (!HasRelation(existing, link.RelationType, targetId))
+                    WorkItemDiffer.RelationDiff diff = WorkItemDiffer.DiffLinkType(
+                        relationType,
+                        mode,
+                        targets,
+                        existing);
+                    removeIndexes.AddRange(diff.RemoveIndexes);
+                    foreach (int targetId in diff.AddTargets)
                     {
-                        operations.Add(WorkItemPatchBuilder.BuildRelationLink(link.RelationType, targetId, _baseUrl));
+                        additions.Add((relationType, targetId));
                     }
                 }
 
+                IReadOnlyList<WorkItemPatchOperation> operations =
+                    WorkItemDiffer.BuildRelationOperations(removeIndexes, additions, _baseUrl);
                 if (operations.Count == 0)
                 {
                     continue;
@@ -524,7 +609,8 @@ public sealed class SyncExecutor
                     .UpdateWorkItemAsync(id, operations, cancellationToken)
                     .ConfigureAwait(false);
 
-                string detail = RelationLinkDetail(operations.Count);
+                int relationRemoves = removeIndexes.Distinct().Count();
+                string detail = RelationLinkDetail(additions.Count, relationRemoves);
                 string message;
                 if (current.Outcome == SyncItemOutcome.Unchanged)
                 {
@@ -542,7 +628,7 @@ public sealed class SyncExecutor
                 SyncItemOutcome outcome = current.Outcome == SyncItemOutcome.Unchanged
                     ? SyncItemOutcome.Updated
                     : current.Outcome;
-                SyncRunResult linked = new(batch.Item.Key, outcome, id, message);
+                SyncRunResult linked = new(batch.Item.Reference, outcome, id, message, batch.Item.LocalId);
                 results[batch.ResultIndex] = linked;
                 LogOutcome(position, results.Count, linked);
             }
@@ -552,7 +638,7 @@ public sealed class SyncExecutor
             }
             catch (Exception exception) when (IsRecoverable(exception))
             {
-                SyncRunResult failed = new(batch.Item.Key, SyncItemOutcome.Failed, id, exception.Message);
+                SyncRunResult failed = new(batch.Item.Reference, SyncItemOutcome.Failed, id, exception.Message, batch.Item.LocalId);
                 results[batch.ResultIndex] = failed;
                 LogOutcome(position, results.Count, failed);
             }
@@ -568,7 +654,7 @@ public sealed class SyncExecutor
 
         StringBuilder message = new StringBuilder();
         message.Append('[').Append(position).Append('/').Append(total).Append("] ");
-        message.Append(result.Key).Append(": ");
+        message.Append(result.Reference).Append(": ");
         message.Append(result.Outcome.ToString().ToUpperInvariant());
         if (result.Id is { } id)
         {
@@ -600,11 +686,6 @@ public sealed class SyncExecutor
             return false;
         }
 
-        if (string.Equals(fieldName, WorkItemFields.Tags, StringComparison.OrdinalIgnoreCase))
-        {
-            return ParseTags(currentValue).SetEquals(ParseTags(desiredValue));
-        }
-
         if (string.Equals(fieldName, WorkItemFields.Description, StringComparison.OrdinalIgnoreCase))
         {
             return DescriptionHtmlComparer.AreEquivalent(currentValue, desiredValue);
@@ -626,39 +707,25 @@ public sealed class SyncExecutor
         return string.Equals(currentValue, desiredValue, StringComparison.Ordinal);
     }
 
-    private static HashSet<string> ParseTags(string value) =>
-        new(
-            value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
-            StringComparer.OrdinalIgnoreCase);
-
-    private static bool HasRelation(TfsWorkItem workItem, string relationType, int targetId)
+    private static void AddDeferred(
+        List<DeferredLinkGroup> deferred,
+        ReconcileMode mode,
+        WorkItemLink link)
     {
-        foreach (TfsWorkItemRelation relation in workItem.Relations)
+        int index = deferred.FindIndex(group =>
+            string.Equals(group.RelationType, link.RelationType, StringComparison.OrdinalIgnoreCase));
+        if (index < 0)
         {
-            if (!string.Equals(relation.Rel, relationType, StringComparison.OrdinalIgnoreCase)
-                || relation.Url is null)
-            {
-                continue;
-            }
-
-            string path = relation.Url.AbsolutePath.TrimEnd('/');
-            int separator = path.LastIndexOf('/');
-            if (separator >= 0
-                && int.TryParse(
-                    path.AsSpan(separator + 1),
-                    NumberStyles.None,
-                    CultureInfo.InvariantCulture,
-                    out int relatedId)
-                && relatedId == targetId)
-            {
-                return true;
-            }
+            deferred.Add(new DeferredLinkGroup(link.RelationType, mode, [link]));
+            return;
         }
 
-        return false;
+        deferred[index].Links.Add(link);
     }
 
-    private sealed record ItemExecution(SyncRunResult Result, List<WorkItemLink> DeferredLinks);
+    private sealed record ItemExecution(SyncRunResult Result, List<DeferredLinkGroup> DeferredLinks);
 
-    private sealed record DeferredLinkBatch(SyncPlanItem Item, int ResultIndex, List<WorkItemLink> Links);
+    private sealed record DeferredLinkBatch(SyncPlanItem Item, int ResultIndex, List<DeferredLinkGroup> Groups);
+
+    private sealed record DeferredLinkGroup(string RelationType, ReconcileMode Mode, List<WorkItemLink> Links);
 }

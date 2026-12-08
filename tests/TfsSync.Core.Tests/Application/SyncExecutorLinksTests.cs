@@ -37,7 +37,7 @@ public sealed class SyncExecutorLinksTests
 
         SyncPlan plan = CreatePlan(
             Item("a"),
-            Item("b", links: [Link(Related, targetKey: "a")]));
+            Item("b", links: [Link(Related, targetLocalId: "a")]));
 
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
@@ -158,23 +158,21 @@ public sealed class SyncExecutorLinksTests
             });
 
         SyncPlan plan = CreatePlan(
-            Item("a", links: [Link(Related, targetKey: "b")]),
+            Item("a", links: [Link(Related, targetLocalId: "b")]),
             Item("b"));
 
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
 
         Relations(creates[0].Operations).ShouldBeEmpty();
-        Relations(creates[1].Operations).ShouldBeEmpty();
-        UpdateCall update = updates.ShouldHaveSingleItem();
-        update.Id.ShouldBe(100);
-        Relations(update.Operations).ShouldBe([new RelationCall(Related, 101)]);
+        Relations(creates[1].Operations).ShouldBe([new RelationCall(Related, 100)]);
+        updates.ShouldBeEmpty();
         result.Items.Select(static item => item.Outcome).ShouldBe(
         [
             SyncItemOutcome.Created,
             SyncItemOutcome.Created,
         ]);
-        result.Items[0].Message.ShouldBe("Task; 1 relation link added");
+        result.Items[1].Message.ShouldBe("Task, 1 relation link added");
     }
 
     [Fact]
@@ -212,8 +210,8 @@ public sealed class SyncExecutorLinksTests
             }));
 
         SyncPlan plan = CreatePlan(
-            Item("a", links: [Link(Related, targetKey: "b")]),
-            Item("b", links: [Link(Related, targetKey: "a")]));
+            Item("a", links: [Link(Related, targetLocalId: "b")]),
+            Item("b", links: [Link(Related, targetLocalId: "a")]));
 
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
@@ -267,7 +265,7 @@ public sealed class SyncExecutorLinksTests
                 return Task.FromResult(new TfsWorkItem { Id = 10, Rev = 2 });
             });
 
-        SyncPlan plan = CreatePlan(Item("root", id: 10, title: "New", links: [Link(Related, targetId: 42)]));
+        SyncPlan plan = CreatePlan(Item(id: 10, title: "New", links: [Link(Related, targetId: 42)]));
 
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
@@ -279,12 +277,13 @@ public sealed class SyncExecutorLinksTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_UnchangedItemWithDeferredLink_BecomesUpdated()
+    public async Task ExecuteAsync_CreatedItemWithDeferredLink_StaysCreated()
     {
         ITfsClient client = Substitute.For<ITfsClient>();
         List<UpdateCall> updates = [];
-        client.GetWorkItemAsync(10, Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(new TfsWorkItem { Id = 10, Rev = 1 }));
+        int nextId = 100;
+        client.GetWorkItemAsync(100, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem { Id = 100, Rev = 1 }));
         client.UpdateWorkItemAsync(
                 Arg.Any<int>(),
                 Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
@@ -294,27 +293,26 @@ public sealed class SyncExecutorLinksTests
                 updates.Add(new UpdateCall(
                     call.ArgAt<int>(0),
                     call.ArgAt<IReadOnlyList<WorkItemPatchOperation>>(1)));
-                return Task.FromResult(new TfsWorkItem { Id = 10, Rev = 2 });
+                return Task.FromResult(new TfsWorkItem { Id = call.ArgAt<int>(0), Rev = 2 });
             });
         client.CreateWorkItemAsync(
                 Arg.Any<string>(),
                 Arg.Any<string>(),
                 Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
                 Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(new TfsWorkItem { Id = 101 }));
+            .Returns(_ => Task.FromResult(new TfsWorkItem { Id = nextId++ }));
 
         SyncPlan plan = CreatePlan(
-            Item("a", id: 10, links: [Link(Related, targetKey: "b")]),
-            Item("b"));
+            Item("a", links: [Link(Related, targetLocalId: "b")]),
+            Item("b", links: [Link(Related, targetLocalId: "a")]));
 
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
 
-        SyncRunResult first = result.Items[0];
-        first.Outcome.ShouldBe(SyncItemOutcome.Updated);
-        first.Message.ShouldBe("rev 1 -> 2: 1 relation link added");
+        result.Items.ShouldAllBe(static item => item.Outcome == SyncItemOutcome.Created);
+        result.Items[0].Message.ShouldBe("Task; 1 relation link added");
         Relations(updates.ShouldHaveSingleItem().Operations).ShouldBe([new RelationCall(Related, 101)]);
-        await client.Received(2).GetWorkItemAsync(10, Arg.Any<CancellationToken>());
+        await client.Received(1).GetWorkItemAsync(100, Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -331,12 +329,12 @@ public sealed class SyncExecutorLinksTests
             {
                 calls++;
                 return calls == 1
-                    ? Task.FromResult(new TfsWorkItem { Id = 100 })
-                    : throw new TfsApiException("boom", HttpStatusCode.BadRequest, responseBody: null);
+                    ? throw new TfsApiException("boom", HttpStatusCode.BadRequest, responseBody: null)
+                    : Task.FromResult(new TfsWorkItem { Id = 200 });
             });
 
         SyncPlan plan = CreatePlan(
-            Item("a", links: [Link(Related, targetKey: "b")]),
+            Item("a", links: [Link(Related, targetLocalId: "b")]),
             Item("b"));
 
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
@@ -347,7 +345,7 @@ public sealed class SyncExecutorLinksTests
             SyncItemOutcome.Failed,
             SyncItemOutcome.Failed,
         ]);
-        result.Items[0].Message.ShouldBe("Link target 'b' did not complete successfully.");
+        result.Items[1].Message.ShouldBe("Link target 'b' did not complete successfully.");
         await client.DidNotReceive().UpdateWorkItemAsync(
             Arg.Any<int>(),
             Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
@@ -381,30 +379,39 @@ public sealed class SyncExecutorLinksTests
     }
 
     private static ResolvedWorkItem Item(
-        string key,
+        string? localId = null,
         int? id = null,
         string? title = null,
         string? parentKey = null,
         IReadOnlyList<WorkItemLink>? links = null) =>
         new()
         {
-            Key = key,
+            Id = BuildId(localId, id),
             Project = "P",
-            Id = id,
             Spec = new WorkItemSpec
             {
                 WorkItemType = "Task",
-                Title = title ?? (id is null ? key : null),
+                Title = title ?? localId,
             },
-            ParentKey = parentKey,
+            Parent = parentKey is null ? null : new LinkTarget { LocalId = parentKey },
             Links = links ?? [],
         };
 
-    private static WorkItemLink Link(string relationType, string? targetKey = null, int? targetId = null) =>
+    private static WorkItemId BuildId(string? localId, int? id)
+    {
+        if (id is { } tfsId)
+        {
+            return WorkItemId.FromTfsId(tfsId);
+        }
+
+        return localId is { } local ? WorkItemId.FromLocalId(local) : WorkItemId.None;
+    }
+
+    private static WorkItemLink Link(string relationType, string? targetLocalId = null, int? targetId = null) =>
         new()
         {
             RelationType = relationType,
-            TargetKey = targetKey,
+            TargetLocalId = targetLocalId,
             TargetId = targetId,
         };
 

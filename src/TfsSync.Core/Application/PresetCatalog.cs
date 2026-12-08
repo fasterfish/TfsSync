@@ -7,20 +7,20 @@ namespace TfsSync.Core.Application;
 /// </summary>
 public sealed class PresetCatalog
 {
-    private readonly FrozenDictionary<string, PresetDocument> _presets;
+    private readonly FrozenDictionary<string, Preset> _presets;
 
     /// <summary>
     /// Initializes a new catalog from <paramref name="presets"/>.
     /// </summary>
-    /// <param name="presets">The presets to index by <see cref="PresetDocument.Name"/>.</param>
+    /// <param name="presets">The presets to index by <see cref="Preset.Name"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="presets"/> or one of its items is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">Two presets share the same name.</exception>
-    public PresetCatalog(IEnumerable<PresetDocument> presets)
+    public PresetCatalog(IEnumerable<Preset> presets)
     {
         ArgumentNullException.ThrowIfNull(presets);
 
-        Dictionary<string, PresetDocument> index = new Dictionary<string, PresetDocument>(StringComparer.OrdinalIgnoreCase);
-        foreach (PresetDocument preset in presets)
+        Dictionary<string, Preset> index = new Dictionary<string, Preset>(StringComparer.OrdinalIgnoreCase);
+        foreach (Preset preset in presets)
         {
             if (preset is null)
             {
@@ -47,7 +47,7 @@ public sealed class PresetCatalog
     /// <param name="name">The preset name; matching is case-insensitive.</param>
     /// <param name="preset">The matching preset when found.</param>
     /// <returns><see langword="true"/> when the preset exists; otherwise <see langword="false"/>.</returns>
-    public bool TryGet(string name, [NotNullWhen(true)] out PresetDocument? preset)
+    public bool TryGet(string name, [NotNullWhen(true)] out Preset? preset)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         return _presets.TryGetValue(name, out preset);

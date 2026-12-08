@@ -115,16 +115,18 @@ jobs:
     name: publish-binary (${{ matrix.rid }})
     needs: verify
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
+        # PublishAot is not enabled, so RID-targeted publishes are pure cross-compiles.
+        # Building osx-arm64 on Linux avoids macOS runner queueing stalls entirely.
         include:
           - os: windows-latest
             rid: win-x64
           - os: ubuntu-latest
             rid: linux-x64
-          - os: macos-latest
+          - os: ubuntu-latest
             rid: osx-arm64
 
     steps:
@@ -162,11 +164,14 @@ jobs:
           -p:Version=$VERSION
           -o out/${{ matrix.rid }}
 
+      # Cross-compiled binaries are never executed on the build runner: osx-arm64 is
+      # produced on ubuntu-latest, so a smoke run is only possible on the native OS.
       - name: Pack archive (Linux/macOS)
         if: runner.os != 'Windows'
         shell: bash
         run: |
           mkdir -p dist
+          chmod +x "out/${{ matrix.rid }}/tfssync"
           tar -czf "dist/tfssync-v${VERSION}-${{ matrix.rid }}.tar.gz" -C "out/${{ matrix.rid }}" .
 
       - name: Pack archive (Windows)

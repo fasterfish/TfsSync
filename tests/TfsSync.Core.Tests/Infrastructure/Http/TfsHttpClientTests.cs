@@ -65,6 +65,8 @@ public sealed class TfsHttpClientTests
         item.Fields["System.Title"].ShouldBe("Hello");
         item.Fields["Microsoft.VSTS.Common.Priority"].ShouldBe("2");
         item.Relations.ShouldHaveSingleItem().Rel.ShouldBe(WorkItemFields.ParentRelation);
+        item.Relations[0].Index.ShouldBe(0);
+        item.Relations[0].TargetId.ShouldBe(7);
         item.Relations[0].Url!.AbsoluteUri.ShouldBe("https://dev.azure.com/org/_apis/wit/workItems/7");
         item.Relations[0].Attributes["isLocked"].ShouldBe("false");
 
@@ -72,6 +74,34 @@ public sealed class TfsHttpClientTests
         request.Method.ShouldBe(HttpMethod.Get);
         request.RequestUri!.AbsoluteUri.ShouldBe(
             "https://tfs.local/tfs/DefaultCollection/_apis/wit/workitems/42?$expand=relations&api-version=6.0");
+    }
+
+    [Fact]
+    public async Task GetWorkItemAsync_WithMultipleRelations_PreservesIndexTypeAndTargetId()
+    {
+        const string json = """
+        {
+          "id": 42,
+          "rev": 1,
+          "fields": {},
+          "relations": [
+            { "rel": "System.LinkTypes.Related", "url": "https://dev.azure.com/org/_apis/wit/workItems/7" },
+            { "rel": "System.LinkTypes.Dependency-Reverse", "url": "https://dev.azure.com/org/_apis/wit/workItems/9" }
+          ]
+        }
+        """;
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, json);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+
+        TfsWorkItem item = await client.GetWorkItemAsync(42, TestContext.Current.CancellationToken);
+
+        item.Relations.Count.ShouldBe(2);
+        item.Relations[0].Index.ShouldBe(0);
+        item.Relations[0].Rel.ShouldBe("System.LinkTypes.Related");
+        item.Relations[0].TargetId.ShouldBe(7);
+        item.Relations[1].Index.ShouldBe(1);
+        item.Relations[1].Rel.ShouldBe("System.LinkTypes.Dependency-Reverse");
+        item.Relations[1].TargetId.ShouldBe(9);
     }
 
     [Fact]

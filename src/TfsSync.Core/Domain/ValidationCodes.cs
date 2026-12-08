@@ -17,7 +17,7 @@ public static class ValidationCodes
     /// <summary>A referenced description file does not exist.</summary>
     public const string MissingDescriptionFile = "TFSSYNC1003";
 
-    /// <summary>A work item declares both <c>descriptionMarkdown</c> and <c>descriptionFile</c>.</summary>
+    /// <summary>A work item declares both <c>description</c> and <c>descriptionFile</c>.</summary>
     public const string DescriptionConflict = "TFSSYNC1004";
 
     /// <summary>A description file exists but cannot be read.</summary>
@@ -32,19 +32,21 @@ public static class ValidationCodes
     /// <summary>Two preset files declare the same preset name.</summary>
     public const string DuplicatePreset = "TFSSYNC1008";
 
-    /// <summary>Two work items declare the same key.</summary>
+    /// <summary>Two work items declare the same local <c>id</c>.</summary>
     public const string DuplicateWorkItemKey = "TFSSYNC1009";
 
     /// <summary>A required value is missing or invalid.</summary>
     public const string MissingRequiredValue = "TFSSYNC1010";
 
     /// <summary>A work item declares both <c>parent</c> and <c>parentId</c>.</summary>
+    /// <remarks>Retired in v0.8; legacy parent properties are rejected with <see cref="InvalidSchema"/>.</remarks>
     public const string ParentConflict = "TFSSYNC1011";
 
     /// <summary>A work item declares a <c>parentId</c> that is not a positive integer.</summary>
+    /// <remarks>Retired in v0.8; legacy parent properties are rejected with <see cref="InvalidSchema"/>.</remarks>
     public const string InvalidParentId = "TFSSYNC1012";
 
-    /// <summary>A work item references a <c>parent</c> key that is not declared in <c>items</c>.</summary>
+    /// <summary>A work item references a <c>links.parent</c> local id that is not declared in <c>items</c>.</summary>
     public const string UnknownParent = "TFSSYNC1013";
 
     /// <summary>The parent references of a manifest contain a self-reference or a cycle.</summary>
@@ -56,26 +58,36 @@ public static class ValidationCodes
     /// <summary>A fields block declares both a field alias and its target reference name.</summary>
     public const string FieldAliasCollision = "TFSSYNC1016";
 
-    /// <summary>A fields block declares a reserved top-level field such as <c>System.Title</c>.</summary>
+    /// <summary>A fields block declares <c>System.Title</c> or <c>System.Description</c>, which conflict with <c>title</c> / <c>description</c>.</summary>
     public const string ReservedField = "TFSSYNC1017";
 
     /// <summary>A <c>links</c> block or <c>linkAliases</c> map uses the reserved <c>parent</c> link type.</summary>
+    /// <remarks>Retired in v0.8; <c>links.parent</c> is supported and alias conflicts are reported with <see cref="InvalidSchema"/>.</remarks>
     public const string ReservedLinkType = "TFSSYNC1018";
 
     /// <summary>A <c>links</c> target declares a numeric work item identifier that is not positive.</summary>
     public const string InvalidLinkTargetId = "TFSSYNC1019";
 
-    /// <summary>A <c>links</c> target references a manifest item key that is not declared in <c>items</c>.</summary>
+    /// <summary>A <c>links</c> target references a local id that is not declared in <c>items</c>.</summary>
     public const string UnknownLinkTarget = "TFSSYNC1020";
 
-    /// <summary>A work item links to itself by key or external identifier.</summary>
+    /// <summary>A work item links to itself by local id or external identifier.</summary>
     public const string SelfLink = "TFSSYNC1021";
 
-    /// <summary>A link type key is not a built-in alias, a declared alias, or a reference name containing <c>.</c>.</summary>
+    /// <summary>A link type is not a built-in alias, a declared alias, or a reference name containing <c>.</c>.</summary>
     public const string UnknownLinkType = "TFSSYNC1022";
 
     /// <summary>A <c>links</c> block declares both an alias and its target reference name.</summary>
     public const string LinkAliasCollision = "TFSSYNC1023";
+
+    /// <summary>An <c>id</c> is a quoted numeric string, so it is ambiguous between a TFS id and a local id.</summary>
+    public const string AmbiguousNumericId = "TFSSYNC1024";
+
+    /// <summary>The scalar <c>links.parent</c> link declares a sequence of targets.</summary>
+    public const string ParentLinkSequence = "TFSSYNC1025";
+
+    /// <summary>An <c>inherit</c> or <c>reconcile</c> policy targets a scalar field or the scalar <c>parent</c> link.</summary>
+    public const string PolicyOnScalar = "TFSSYNC1026";
 
     /// <summary>The manifest declares an unsupported schema version.</summary>
     public const string UnsupportedVersion = "TFSSYNC2000";

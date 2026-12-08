@@ -10,12 +10,18 @@ public sealed class SchemaRefinementTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument { Name = "base", Type = "Task", HtmlProfile = "inline-styled" },
+            new Preset { Name = "base", Type = "Task", HtmlProfile = "inline-styled" },
         ]);
         ManifestDocument manifest = CreateManifest(
-            new WorkItemNode { Key = "root", Presets = ["base"], Title = "Root", HtmlProfile = "plain" }) with
+            new WorkItem
+            {
+                Id = WorkItemId.FromLocalId("root"),
+                Presets = ["base"],
+                Title = "Root",
+                HtmlProfile = "plain",
+            }) with
         {
-            Defaults = new ManifestDefaults { HtmlProfile = "default" },
+            Defaults = new WorkItemTemplate { HtmlProfile = "default" },
         };
 
         ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
@@ -25,17 +31,46 @@ public sealed class SchemaRefinementTests
     }
 
     [Fact]
+    public void Validate_ItemFieldsSystemTags_AreAllowedAndNormalized()
+    {
+        ManifestDocument manifest = CreateManifest(
+            new WorkItem
+            {
+                Id = WorkItemId.FromTfsId(1),
+                Fields = Fields(("System.Tags", FieldValue.FromList(["alpha", "Alpha", " beta "]))),
+            });
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeFalse();
+        report.Items[0].Spec.Tags.ShouldBe(["alpha", "beta"], ignoreOrder: false);
+        report.Items[0].Spec.Fields.ContainsKey("System.Tags").ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Validate_ItemFieldsShortTagsAlias_IsAllowed()
+    {
+        ManifestDocument manifest = CreateManifest(
+            new WorkItem
+            {
+                Id = WorkItemId.FromTfsId(1),
+                Fields = Fields(("Tags", FieldValue.FromList(["alpha"]))),
+            });
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeFalse();
+        report.Items[0].Spec.Tags.ShouldBe(["alpha"], ignoreOrder: false);
+    }
+
+    [Fact]
     public void Validate_ReservedFieldInItemFields_ReportsReservedField()
     {
         ManifestDocument manifest = CreateManifest(
-            new WorkItemNode
+            new WorkItem
             {
-                Key = "root",
-                Id = 1,
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["System.Tags"] = "alpha; beta",
-                },
+                Id = WorkItemId.FromTfsId(1),
+                Fields = Fields(("System.Title", FieldValue.FromScalar("Reserved"))),
             });
 
         ValidationReport report = Validate(manifest);
@@ -43,7 +78,7 @@ public sealed class SchemaRefinementTests
         report.HasErrors.ShouldBeTrue();
         ValidationIssue issue = report.Issues.Single(candidate => candidate.Code == ValidationCodes.ReservedField);
         issue.Location!.ShouldContain("fields");
-        issue.Message.ShouldContain("System.Tags");
+        issue.Message.ShouldContain("System.Title");
     }
 
     [Fact]
@@ -51,18 +86,15 @@ public sealed class SchemaRefinementTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
+            new Preset
             {
                 Name = "base",
                 Type = "Task",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["system.title"] = "Preset title",
-                },
+                Fields = Fields(("system.title", FieldValue.FromScalar("Preset title"))),
             },
         ]);
         ManifestDocument manifest = CreateManifest(
-            new WorkItemNode { Key = "root", Presets = ["base"], Title = "Root" });
+            new WorkItem { Id = WorkItemId.FromLocalId("root"), Presets = ["base"], Title = "Root" });
 
         ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
 
@@ -70,10 +102,22 @@ public sealed class SchemaRefinementTests
         report.Issues.ShouldContain(issue => issue.Code == ValidationCodes.ReservedField);
     }
 
+    private static Dictionary<string, FieldValue> Fields(
+        params (string Key, FieldValue Value)[] fields)
+    {
+        Dictionary<string, FieldValue> result = new(StringComparer.OrdinalIgnoreCase);
+        foreach ((string key, FieldValue value) in fields)
+        {
+            result[key] = value;
+        }
+
+        return result;
+    }
+
     private static ValidationReport Validate(ManifestDocument manifest) =>
         ManifestValidator.Validate(manifest, new PresetResolver(new PresetCatalog([])));
 
-    private static ManifestDocument CreateManifest(params WorkItemNode[] items) =>
+    private static ManifestDocument CreateManifest(params WorkItem[] items) =>
         new()
         {
             Version = "1",

@@ -66,13 +66,18 @@ Exit codes: `0` success, `1` runtime failure (TFS/HTTP error, failed branch, can
 $ dotnet run --project src/TfsSync.Cli -- apply examples/03-presets-and-defaults/manifest.yaml --dry-run
 Sync plan
 ├── CREATE feat-yaml-sync YAML-based Work Item Sync
-│   ├── CREATE task-preset-engine Implement cascading YAML preset resolver LINK 
-│   │   -> feat-yaml-sync
-│   └── CREATE task-tfs-client Implement Server/Cloud compatible REST client 
-│       LINK -> feat-yaml-sync LINK Dependency-Reverse -> task-preset-engine 
-│       LINK Related -> #1234
-└── UPDATE task-existing-follow-up Follow up on an existing work item LINK -> 
-    #1234
+│   ├── TAGS append: sprint-42; tfssync; automation
+│   ├── CREATE task-preset-engine Implement cascading YAML preset resolver
+│   │   ├── PARENT -> feat-yaml-sync
+│   │   └── TAGS append: tfssync; backend; dotnet; sprint-42
+│   └── CREATE task-tfs-client Implement Server/Cloud compatible REST client
+│       ├── PARENT -> feat-yaml-sync
+│       ├── LINK Dependency-Reverse (replace) -> task-preset-engine
+│       ├── LINK Related (append) -> #1234
+│       └── TAGS append: rest-api
+└── UPDATE #4242 Follow up on an existing work item
+    ├── PARENT -> #1234
+    └── TAGS append: sprint-42; tfssync
 3 create(s), 1 update(s), 5 link(s).
 Dry run — no TFS requests were sent.
 ```
@@ -90,12 +95,13 @@ The `[cli]` lines go to `stderr`; stdout is the same plan table and summary show
 
 `tfssync` keeps no local state. It reads YAML, sends REST requests, and exits.
 
-- **No `id` → `CREATE`**: creates a new item unless `id` is present; root `writeBack: true` or `--write-back` inserts created ids back into the manifest.
-- **`id` → `UPDATE`**: fetches the item and diffs fields, tag sets, numeric values, parent relations, and links client-side, dropping redundant operations and reporting `UNCHANGED` without a `PATCH` when nothing differs. Other changes use a JSON Patch with upsert (`add`) semantics; omitted fields and an omitted description stay untouched. **Tags caveat**: `System.Tags` is one string, so `tags` on an update replaces the item's existing tags.
-- **Parents / links**: `parent: key` links another manifest item, `parentId: 1234` links an existing item, and hierarchy is added only when missing. `links:` adds relations such as `related`, `predecessor`, or `testedBy` (see [Work item links](#work-item-links--linkaliases)); hierarchy must use `parent` / `parentId`.
-- **No deletions**: items removed from YAML are never deleted in TFS.
-- **Write-back**: rewrites only the manifest text around matching `key:` lines, preserving comments, blank lines, quoting, key order, and `\r\n` / `\n`. `--no-write-back` disables it for one run; write-back occurs whenever at least one item was created, even if sibling branches fail.
-- **`apply --dry-run`**: validates connection settings without HTTP when a URL is configured; an invalid URL (including `https://dev.azure.com/{org}/{project}`), unsupported auth mode, or `pat` without `TFS_PAT` exits `2`. With no URL the plan is rendered purely offline.
+- **Unified `id`**: `id: 4242` (unquoted positive integer) updates an existing TFS item; `id: feat-auth` (non-numeric string) creates an item and makes it targetable by local links; an omitted or `null` id creates an anonymous item. A quoted numeric id such as `"4242"` is ambiguous and fails with `TFSSYNC1024`.
+- **`UPDATE`**: fetches the item and diffs fields, tag sets, numeric values, the parent relation, and links client-side, dropping redundant operations and reporting `UNCHANGED` without a `PATCH` when nothing differs. Omitted fields and an omitted description stay untouched.
+- **Hierarchy**: `links.parent` is a scalar local id, an unquoted TFS id, or `null`. A value sets or reparents the hierarchy link; `null` detaches the current parent. Parents are always created before children, and forward local references use a dependency-first plan.
+- **Other links**: `links.related`, `links.predecessor`, and full relation names accept a scalar or list of local ids, integer ids, or `{ target, comment }`. They append by default; declare `reconcile.links.<type>: replace` to make one link type exact.
+- **No deletions**: items removed from YAML are never deleted in TFS. A `reconcile: replace` collection policy removes stale tags or links from a managed field/type only.
+- **Write-back**: root `writeBack: true` or `--write-back` replaces created local `id` values with their assigned integers in place, preserving comments, blank lines, quoting, key order, and `\r\n` / `\n`. It runs whenever at least one item was created, even if sibling branches fail. `--no-write-back` disables it for one run.
+- **`apply --dry-run`**: validates connection settings without HTTP when a URL is configured; an invalid URL (including `https://dev.azure.com/{org}/{project}`), unsupported auth mode, or `pat` without `TFS_PAT` exits `2`. With no URL the plan is rendered purely offline. Items display local ids for `CREATE` and `#1234` for `UPDATE`, with `PARENT` and per-type `LINK` policy lines.
 
 ## Manifest overview
 
@@ -110,62 +116,65 @@ Runnable examples:
 | 03 — Presets + defaults | [examples/03-presets-and-defaults/manifest.yaml](examples/03-presets-and-defaults/manifest.yaml) | External multi-document presets combined with `defaults` overrides and per-item `presets`. |
 | 04 — Inline presets | [examples/04-inline-presets-all-in-one/manifest.yaml](examples/04-inline-presets-all-in-one/manifest.yaml) | `inlinePresets` plus `defaults`, fully self-contained in one manifest. |
 
-Each example validates and plans offline with the same commands as the [Quick start](#quick-start). The normalized manifest shape:
+Each example validates and plans offline with the same commands as the [Quick start](#quick-start). The v0.8 manifest shape:
 
 ```yaml
 version: "1"                        # other values emit TFSSYNC2000
-writeBack: false
+writeBack: true
 tfs: {url: "https://tfs.local/tfs/DefaultCollection/", auth: ntlm, apiVersion: "6.0", project: TfsSyncSandbox}
-defaults:                           # preset body without `name:`
+defaults:                           # a WorkItemTemplate without `name` or `id`
   type: Task
   htmlProfile: inline-styled
   fieldAliases: {area: System.AreaPath, priority: Microsoft.VSTS.Common.Priority}
   linkAliases: {blocks: System.LinkTypes.Dependency-Forward}
-  fields: {area: TfsSyncSandbox}
-  tags: [sprint-42]
+  fields: {area: TfsSyncSandbox, System.Tags: "sprint-42; onprem"}
+  reconcile: {fields: {System.Tags: replace}}
 items:
-  - key: feat-yaml-sync             # required, unique, case-insensitive
+  - id: feat-yaml-sync              # local string -> CREATE and targetable
     type: Feature
     title: "YAML-based Work Item Sync"
-    descriptionMarkdown: |          # or descriptionFile: ./docs/api.md
+    description: |                  # or descriptionFile: ./docs/api.md
       ## Goal
       Automate work item decomposition for TFS / Azure DevOps via YAML presets.
-  - key: task-preset-engine
-    parent: feat-yaml-sync
+    fields:
+      System.Tags: [architecture]
+  - id: task-preset-engine
     title: "Implement cascading YAML preset resolver"
     links:
+      parent: feat-yaml-sync        # scalar local id
       blocks: 4321                  # unquoted integer -> existing TFS work item id
-  - key: task-existing-follow-up
-    id: 4242
-    parentId: 1234                  # never with `parent`
+  - id: 4242                        # unquoted integer -> UPDATE
     title: "Follow up on an existing work item"
+    links:
+      parent: 1234
     fields:
       System.ValueArea: Business
 ```
 
-`presets` accepts a list (`presets: [base, aliases]`) or a single string (`presets: base`); `inlinePresets` is covered in [Presets](#presets).
+`presets` accepts a list (`presets: [base, aliases]`) or a single string (`presets: base`); `inlinePresets` is covered in [Presets](#presets). Legacy v0.7 properties (`key`, top-level `parent` / `parentId`, `tags`, `assignedTo`, `areaPath`, `iterationPath`, `state`, `relations`, `descriptionMarkdown`, per-item `inline`) are rejected with `TFSSYNC1001`.
 
 ## Work item fields
 
 Only a handful of item properties are regulated; everything else is declared through `fields:`.
 
+Only pipeline-relevant properties stay at the top level; everything else is a field.
+
 | Property | TFS mapping | Notes |
 | --- | --- | --- |
-| `key` | — | Required, unique, case-insensitive; never sent to TFS. |
-| `id` | Work item id | Updates that item instead of creating. |
+| `id` | Work item id | Unquoted positive integer updates; a non-numeric string creates and is targetable; omitted/null creates anonymously. |
 | `type` | Work item type | Required on create unless presets or `defaults.type` supply it. |
 | `title` | `System.Title` | Required on create. |
-| `descriptionMarkdown` / `descriptionFile` | `System.Description` | Inline Markdown or a manifest-relative file; mutually exclusive. |
+| `description` / `descriptionFile` | `System.Description` | Inline Markdown or a manifest-relative file; mutually exclusive. |
 | `htmlProfile` | Shapes `System.Description` | `plain`, `default`, or `inline-styled`. |
-| `tags` | `System.Tags` | List; on update it replaces existing tags. |
-| `parent` / `parentId` | `System.LinkTypes.Hierarchy-Reverse` | Manifest key or existing id; never both. |
 | `presets` | — | Merge-time only; inherited from `defaults` when omitted. |
-| `links` | Relation reference names | See [Work item links](#work-item-links--linkaliases). |
-| `fields` | Any writable TFS field | Reference name → scalar value. |
+| `links` | Relation reference names | `parent` is scalar; other types take a scalar/list. See [Work item links](#work-item-links--linkaliases). |
+| `fields` | Any writable TFS field | Reference name or alias → scalar; `System.Tags` also accepts a list or `;`-delimited string. |
+| `inherit` | — | Local composition: `extend` (default) or `override` for collection fields/link types. |
+| `reconcile` | — | Server reconciliation: `append` (default) or `replace` for collection fields/link types. |
 
 ### Arbitrary & custom fields (`fields:`)
 
-Any other writable TFS field — standard (`System.AreaPath`, `System.IterationPath`, `System.AssignedTo`, `System.State`, `Microsoft.VSTS.Scheduling.OriginalEstimate`, …) or organization-specific (`Custom.*`, `MyOrg.*`) — goes directly into `fields:` under its exact TFS reference name with a scalar value (string, number, or boolean):
+Any writable TFS field — standard (`System.AreaPath`, `System.IterationPath`, `System.AssignedTo`, `System.State`, `Microsoft.VSTS.Scheduling.OriginalEstimate`, …) or organization-specific (`Custom.*`, `MyOrg.*`) — goes directly into `fields:` under its exact TFS reference name with a scalar value (string, number, or boolean):
 
 ```yaml
 defaults:
@@ -173,11 +182,11 @@ defaults:
     priority: Microsoft.VSTS.Common.Priority
 
 items:
-  - key: task-api
+  - id: task-api
     type: Task
     title: "Implement the REST client"
-    tags: [backend]
     fields:
+      System.Tags: [backend]
       priority: 1                                          # alias -> Microsoft.VSTS.Common.Priority
       System.AreaPath: 'MyProject\Server'
       System.IterationPath: 'MyProject\Sprint 42'
@@ -188,7 +197,9 @@ items:
       Custom.IsBreaking: true                              # boolean
 ```
 
-**Reserved fields.** `System.Title`, `System.Description`, and `System.Tags` are reserved: express them with `title`, `descriptionMarkdown` / `descriptionFile`, and `tags`. Declaring any of them in `fields:` fails validation with `TFSSYNC1017`.
+`System.Tags` (or the shorter `Tags` alias) accepts a YAML list or a semicolon-delimited string and is normalized to a case-insensitive set. Its `inherit` policy controls local composition; its `reconcile` policy controls server synchronization.
+
+**Reserved fields.** `System.Title` and `System.Description` conflict with the top-level `title` and `description` / `descriptionFile` properties and fail with `TFSSYNC1017` when both spellings are declared. `System.Tags` is not reserved; declare it in `fields:`.
 
 > **Discover names:** run `tfssync inspect <existing-id>` on any existing work item to print the exact TFS field reference names and relation type names for your server and process template.
 
@@ -201,31 +212,50 @@ items:
 1. **Item omits `presets`**: `defaults.presets` (and parents) → `defaults` → `item`.
 2. **Item declares `presets`**: `defaults` → `item.presets` (and parents) → `item`.
 
-Later presets in a chain win, and a preset wins over its parents. Alias maps merge case-insensitively (`defaults` over preset aliases; built-in link aliases are lowest), `fields` compare case-insensitively after alias expansion, and `tags` combine with first-seen casing.
+Later presets in a chain win, and a preset wins over its parents. Alias maps merge case-insensitively (`defaults` over preset aliases; built-in link aliases are lowest), `fields` compare case-insensitively after alias expansion, and collection values combine according to the declaring node's `inherit` policy (`extend` unions case-insensitively; `override` replaces and `[]` clears).
 
 `defaults.type` follows the same layers: an item omitting `presets` resolves `item.type` → `defaults.type` → `defaults.presets` type; an item declaring `presets` resolves `item.type` → `item.presets` type → `defaults.type`.
 
 ## Presets
 
-Configure `presetsPaths` to point at preset directories; each directory's top level is indexed for `*.yaml` / `*.yml`, but only files that declare a referenced preset (and its transitive parents) are loaded and validated. Without `presetsPaths`, no directory is scanned, so every named preset must come from `inlinePresets`. Manifests stay single-document, but a preset file may hold several `---`-separated documents, each becoming a preset named by its `name:` (see [`presets/team.yaml`](examples/03-presets-and-defaults/presets/team.yaml)). `presets:` accepts one name or a list. `inlinePresets` embeds the same preset bodies in the manifest, and `defaults` is a preset-shaped body without `name:`. Inheritance follows [Merge precedence](#merge-precedence); the [examples table](#manifest-overview) has a runnable version of each approach.
+Configure `presetsPaths` to point at preset directories; each directory's top level is indexed for `*.yaml` / `*.yml`, but only files that declare a referenced preset (and its transitive parents) are loaded and validated. Without `presetsPaths`, no directory is scanned, so every named preset must come from `inlinePresets`. Manifests stay single-document, but a preset file may hold several `---`-separated documents, each becoming a preset named by its `name:` (see [`presets/team.yaml`](examples/03-presets-and-defaults/presets/team.yaml)). `presets:` accepts one name or a list and is recursive; `a -> b -> a` fails with `TFSSYNC1007`. `inlinePresets` embeds the same preset bodies in the manifest, and `defaults` is a preset-shaped body without `name:`. Presets have no `id`, and per-item `inline:` was removed; use `inlinePresets` and `presets:` instead. Inheritance follows [Merge precedence](#merge-precedence); the [examples table](#manifest-overview) has a runnable version of each approach.
 
 ## Work item links & `linkAliases`
 
-`links:` values take a scalar or list. Keys may be built-in aliases (`predecessor`, `successor`, `related`, `child`, `duplicate`, `duplicateOf`, `testedBy`, `tests`), your own `linkAliases` in `defaults`/presets, or any full dotted TFS relation reference name (`Custom.Link.Reviewed` needs no alias). `linkAliases` follow the same precedence as `fieldAliases`; discover exact names with `tfssync inspect <existing-id>`.
+`links` is a dictionary keyed by built-in alias (`parent`, `predecessor`, `successor`, `related`, `child`, `duplicate`, `duplicateOf`, `testedBy`, `tests`), your own `linkAliases` in `defaults`/presets, or any full dotted TFS relation reference name (`Custom.Link.Reviewed` needs no alias). `linkAliases` follow the same precedence as `fieldAliases`; discover exact names with `tfssync inspect <existing-id>`.
 
 ```yaml
 items:
-  - key: task-api
+  - id: task-api
     links:
-      related: task-db            # manifest item key
-      testedBy: [task-tests]      # list form
-      System.LinkTypes.Dependency-Reverse: 4321   # external TFS id
-      Custom.Link.Reviewed: 1234  # full dotted name
+      parent: feat-api             # scalar local id; also int or null
+      related: task-db             # local id
+      testedBy: [task-tests, 4321] # list; unquoted integer is a TFS id
+      predecessor:
+        target: task-db
+        comment: "Depends on the schema"
+      Custom.Link.Reviewed: 1234   # full dotted name
 ```
 
-**`int` vs `key`:** an unquoted integer (`4321`) is an **external TFS id**; a string such as `task-db`, and even a quoted `"1234"`, is a **manifest key**. `validate` and `apply --dry-run` stay offline and only check that numeric ids are positive. A live `apply` verifies each external id exists in TFS (cached per run) before linking.
+**`int` vs local id:** an unquoted integer (`4321`) is an **external TFS id**; a non-numeric string such as `task-db` is a **local id**. `validate` and `apply --dry-run` stay offline and only check that numeric ids are positive and local ids exist. A live `apply` verifies each external id exists in TFS (cached per run) before linking.
 
-`parent` / `System.LinkTypes.Hierarchy-Reverse` is reserved: use `parent` or `parentId`, never `links`. Links are only added, never removed.
+`links.parent` is scalar: a value sets or reparents the hierarchy link, and `null` detaches it. Other link types are only added by default; declare `reconcile.links.<type>: replace` to remove stale targets of that type.
+
+## Collection policies: `inherit` & `reconcile`
+
+Both mirror the `fields` / `links` shape and apply only to collections: `System.Tags` and multi-target link types. `links.default` is the fallback for every link type. Declaring a policy for a scalar field or `links.parent` fails with `TFSSYNC1026`.
+
+**`inherit`** (default `extend`) governs local composition. It binds to the declaring node: a child item or derived preset inherits values, not the policy, unless the policy is repeated or declared in `defaults`. `override` replaces inherited values; an explicit `[]` clears them.
+
+**`reconcile`** (default `append`) governs server synchronization of a managed collection:
+
+| Value after preset resolution | `append` (default) | `replace` |
+| --- | --- | --- |
+| value/field absent | unmanaged: no server change | unmanaged: no server change |
+| `[]` | no-op (`UNCHANGED`) | remove every current value of that field/link type |
+| `[a, b]` | add missing values only; `UNCHANGED` when desired ⊆ current | exact 1:1 within that field/link type; `UNCHANGED` when equal |
+
+`reconcile: replace` is destructive for links and tags; use it only when the manifest owns the complete collection. Omitted collections stay unmanaged.
 
 ## HTML profiles
 
