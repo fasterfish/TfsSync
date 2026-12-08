@@ -54,11 +54,16 @@ public static class WorkItemPatchBuilder
     /// <param name="relationType">The TFS relation reference name, for example <c>System.LinkTypes.Related</c>.</param>
     /// <param name="targetId">The numeric identifier of the target work item.</param>
     /// <param name="baseUrl">The collection base URL.</param>
+    /// <param name="comment">An optional TFS relation comment.</param>
     /// <returns>An <c>add</c> operation targeting <c>/relations/-</c>.</returns>
     /// <exception cref="ArgumentException"><paramref name="relationType"/> is empty or whitespace.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="baseUrl"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="targetId"/> is zero or negative.</exception>
-    public static WorkItemPatchOperation BuildRelationLink(string relationType, int targetId, Uri baseUrl)
+    public static WorkItemPatchOperation BuildRelationLink(
+        string relationType,
+        int targetId,
+        Uri baseUrl,
+        string? comment = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(relationType);
         ArgumentNullException.ThrowIfNull(baseUrl);
@@ -72,6 +77,7 @@ public static class WorkItemPatchBuilder
         {
             Rel = relationType.Trim(),
             Url = new Uri(normalizedBase, $"_apis/wit/workItems/{targetId}"),
+            Comment = string.IsNullOrWhiteSpace(comment) ? null : comment,
         });
     }
 

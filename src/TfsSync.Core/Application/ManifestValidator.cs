@@ -144,6 +144,11 @@ public static class ManifestValidator
             "defaults.reconcile",
             issues);
 
+        if (preset is not null)
+        {
+            defaultsReconcile = ValueMerger.MergePolicies(defaultsReconcile, preset.Reconcile);
+        }
+
         FrozenDictionary<string, FieldValue> normalizedFields =
             FieldAliasSupport.NormalizeFields(manifest.Defaults.Fields, aliases);
         FrozenDictionary<string, LinkValue> normalizedLinks =
@@ -358,7 +363,11 @@ public static class ManifestValidator
             issues);
 
         InheritPolicy effectiveItemInherit = ValueMerger.MergePolicies(itemInherit, defaults.Inherit);
-        ReconcilePolicy effectiveReconcile = ValueMerger.MergePolicies(itemReconcile, defaults.Reconcile);
+        ReconcilePolicy effectiveReconcile = usesItemPresets
+            ? ValueMerger.MergePolicies(
+                itemReconcile,
+                ValueMerger.MergePolicies(preset?.Reconcile ?? new ReconcilePolicy(), defaults.Reconcile))
+            : ValueMerger.MergePolicies(itemReconcile, defaults.Reconcile);
 
         FrozenDictionary<string, FieldValue> normalizedItemFields =
             FieldAliasSupport.NormalizeFields(node.Fields, aliases);

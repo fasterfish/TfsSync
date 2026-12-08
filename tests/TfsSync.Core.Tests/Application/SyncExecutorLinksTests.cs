@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Net;
 using TfsSync.Core.Application.Api;
 using TfsSync.Core.Application.Html;
@@ -352,6 +353,147 @@ public sealed class SyncExecutorLinksTests
             Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task ExecuteAsync_CreateWithMixedResolvedAndForwardLink_DefersEntireRelationType()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        List<CreateCall> creates = [];
+        List<UpdateCall> updates = [];
+        int nextId = 100;
+        client.CreateWorkItemAsync(
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                creates.Add(new CreateCall(
+                    call.ArgAt<string>(0),
+                    call.ArgAt<string>(1),
+                    call.ArgAt<IReadOnlyList<WorkItemPatchOperation>>(2)));
+                return Task.FromResult(new TfsWorkItem { Id = nextId++ });
+            });
+        client.GetWorkItemAsync(1234, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem { Id = 1234 }));
+        client.GetWorkItemAsync(100, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem { Id = 100, Rev = 1 }));
+        client.UpdateWorkItemAsync(
+                Arg.Any<int>(),
+                Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                updates.Add(new UpdateCall(
+                    call.ArgAt<int>(0),
+                    call.ArgAt<IReadOnlyList<WorkItemPatchOperation>>(1)));
+                return Task.FromResult(new TfsWorkItem { Id = call.ArgAt<int>(0), Rev = 2 });
+            });
+
+        SyncPlan plan = CreatePlan(
+            Item("a", links: [Link(Related, targetId: 1234), Link(Related, targetLocalId: "b")]),
+            Item("b", links: [Link(Related, targetLocalId: "a")]));
+
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
+
+        Relations(creates[0].Operations).ShouldBeEmpty();
+        Relations(updates.ShouldHaveSingleItem().Operations).ShouldBe(
+            [new RelationCall(Related, 1234), new RelationCall(Related, 101)]);
+        result.Items[0].Outcome.ShouldBe(SyncItemOutcome.Created);
+        result.Items[0].Message.ShouldBe("Task; 2 relation links added");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_UpdateWithMixedResolvedAndForwardLink_DefersEntireRelationType()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        List<CreateCall> creates = [];
+        List<UpdateCall> updates = [];
+        int nextId = 100;
+        client.CreateWorkItemAsync(
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                creates.Add(new CreateCall(
+                    call.ArgAt<string>(0),
+                    call.ArgAt<string>(1),
+                    call.ArgAt<IReadOnlyList<WorkItemPatchOperation>>(2)));
+                return Task.FromResult(new TfsWorkItem { Id = nextId++ });
+            });
+        client.GetWorkItemAsync(1234, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem { Id = 1234 }));
+        client.GetWorkItemAsync(10, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem { Id = 10, Rev = 1 }));
+        client.GetWorkItemAsync(100, Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(new TfsWorkItem { Id = 100, Rev = 1 }));
+        client.UpdateWorkItemAsync(
+                Arg.Any<int>(),
+                Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                updates.Add(new UpdateCall(
+                    call.ArgAt<int>(0),
+                    call.ArgAt<IReadOnlyList<WorkItemPatchOperation>>(1)));
+                return Task.FromResult(new TfsWorkItem { Id = call.ArgAt<int>(0), Rev = 2 });
+            });
+
+        SyncPlan plan = CreatePlan(
+            Item(
+                id: 10,
+                links:
+                [
+                    Link(Related, targetId: 1234, comment: "external"),
+                    Link(Related, targetLocalId: "b", comment: "forward"),
+                ],
+                linkTypes: [Related]),
+            Item("b", links: [Link(Related, targetLocalId: "c")], linkTypes: [Related]),
+            Item("c", links: [Link(Related, targetLocalId: "b")], linkTypes: [Related]));
+
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
+
+        UpdateCall update = updates[0];
+        update.Id.ShouldBe(10);
+        Relations(update.Operations).ShouldBe(
+            [new RelationCall(Related, 1234), new RelationCall(Related, 100)]);
+        RelationComments(update.Operations).ShouldBe(["external", "forward"]);
+        result.Items[0].Outcome.ShouldBe(SyncItemOutcome.Updated);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_LinkComment_PropagatesToRelation()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        List<CreateCall> creates = [];
+        int nextId = 100;
+        client.CreateWorkItemAsync(
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                creates.Add(new CreateCall(
+                    call.ArgAt<string>(0),
+                    call.ArgAt<string>(1),
+                    call.ArgAt<IReadOnlyList<WorkItemPatchOperation>>(2)));
+                return Task.FromResult(new TfsWorkItem { Id = nextId++ });
+            });
+
+        SyncPlan plan = CreatePlan(
+            Item("a", links: [Link(Related, targetLocalId: "b", comment: "same goal")]),
+            Item("b"));
+
+        await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
+
+        RelationComments(creates[1].Operations).ShouldBe(["same goal"]);
+    }
+
     private static SyncPlan CreatePlan(params ResolvedWorkItem[] items)
     {
         Result<SyncPlan> result = SyncPlanner.Create(items, "P", Canonicalizer);
@@ -378,12 +520,27 @@ public sealed class SyncExecutorLinksTests
         return relations;
     }
 
+    private static List<string?> RelationComments(IReadOnlyList<WorkItemPatchOperation> operations)
+    {
+        List<string?> comments = [];
+        foreach (WorkItemPatchOperation operation in operations)
+        {
+            if (operation.Path == "/relations/-" && operation.Value is WorkItemRelationReference relation)
+            {
+                comments.Add(relation.Comment);
+            }
+        }
+
+        return comments;
+    }
+
     private static ResolvedWorkItem Item(
         string? localId = null,
         int? id = null,
         string? title = null,
         string? parentKey = null,
-        IReadOnlyList<WorkItemLink>? links = null) =>
+        IReadOnlyList<WorkItemLink>? links = null,
+        IReadOnlyList<string>? linkTypes = null) =>
         new()
         {
             Id = BuildId(localId, id),
@@ -395,6 +552,7 @@ public sealed class SyncExecutorLinksTests
             },
             Parent = parentKey is null ? null : new LinkTarget { LocalId = parentKey },
             Links = links ?? [],
+            DeclaredLinkTypes = linkTypes?.ToFrozenSet(StringComparer.OrdinalIgnoreCase) ?? FrozenSet<string>.Empty,
         };
 
     private static WorkItemId BuildId(string? localId, int? id)
@@ -407,12 +565,17 @@ public sealed class SyncExecutorLinksTests
         return localId is { } local ? WorkItemId.FromLocalId(local) : WorkItemId.None;
     }
 
-    private static WorkItemLink Link(string relationType, string? targetLocalId = null, int? targetId = null) =>
+    private static WorkItemLink Link(
+        string relationType,
+        string? targetLocalId = null,
+        int? targetId = null,
+        string? comment = null) =>
         new()
         {
             RelationType = relationType,
             TargetLocalId = targetLocalId,
             TargetId = targetId,
+            Comment = comment,
         };
 
     private sealed record CreateCall(

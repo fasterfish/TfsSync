@@ -190,12 +190,14 @@ public sealed class PresetResolver
             $"{declaration.Name}.inherit",
             issues);
 
-        ReconcilePolicy reconcile = PolicySupport.Normalize(
-            declaration.Reconcile,
-            aliases,
-            linkAliases,
-            $"{declaration.Name}.reconcile",
-            issues);
+        ReconcilePolicy reconcile = ValueMerger.MergePolicies(
+            PolicySupport.Normalize(
+                declaration.Reconcile,
+                aliases,
+                linkAliases,
+                $"{declaration.Name}.reconcile",
+                issues),
+            parent?.Reconcile ?? new ReconcilePolicy());
 
         IReadOnlyDictionary<string, FieldValue> parentFields = parent?.Fields ?? EmptyFields;
         IReadOnlyDictionary<string, LinkValue> parentLinks = parent?.Links ?? EmptyLinks;

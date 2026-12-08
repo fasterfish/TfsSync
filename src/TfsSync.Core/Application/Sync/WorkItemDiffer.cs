@@ -186,7 +186,7 @@ internal static class WorkItemDiffer
     /// Builds ordered JSON Patch relation operations.
     /// </summary>
     /// <param name="removeIndexes">The server indices to remove.</param>
-    /// <param name="additions">The relation type and target identifier pairs to add.</param>
+    /// <param name="additions">The relation type, target identifier, and optional comment triples to add.</param>
     /// <param name="baseUrl">The collection base URL used to build relation URLs.</param>
     /// <returns>
     /// Remove operations sorted by index descending, followed by de-duplicated add operations.
@@ -197,7 +197,7 @@ internal static class WorkItemDiffer
     /// </exception>
     public static IReadOnlyList<WorkItemPatchOperation> BuildRelationOperations(
         IEnumerable<int> removeIndexes,
-        IEnumerable<(string RelationType, int TargetId)> additions,
+        IEnumerable<(string RelationType, int TargetId, string? Comment)> additions,
         Uri baseUrl)
     {
         ArgumentNullException.ThrowIfNull(removeIndexes);
@@ -211,11 +211,11 @@ internal static class WorkItemDiffer
         }
 
         HashSet<string> added = new(StringComparer.OrdinalIgnoreCase);
-        foreach ((string relationType, int targetId) in additions)
+        foreach ((string relationType, int targetId, string? comment) in additions)
         {
             if (added.Add($"{relationType}\u0000{targetId.ToString(CultureInfo.InvariantCulture)}"))
             {
-                operations.Add(WorkItemPatchBuilder.BuildRelationLink(relationType, targetId, baseUrl));
+                operations.Add(WorkItemPatchBuilder.BuildRelationLink(relationType, targetId, baseUrl, comment));
             }
         }
 

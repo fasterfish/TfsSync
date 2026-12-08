@@ -406,6 +406,81 @@ public sealed class PresetResolverTests
         result.Value.Fields["System.Tags"].Values.ShouldBe(["alpha"], ignoreOrder: false);
     }
 
+    [Fact]
+    public void Resolve_ReconcilePolicy_IsInheritedAndExtendedByChild()
+    {
+        PresetCatalog catalog = new PresetCatalog(
+        [
+            new Preset
+            {
+                Name = "base",
+                Reconcile = new ReconcilePolicy
+                {
+                    Links = new Dictionary<string, ReconcileMode>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["related"] = ReconcileMode.Replace,
+                    },
+                },
+            },
+            new Preset
+            {
+                Name = "leaf",
+                Presets = ["base"],
+                Reconcile = new ReconcilePolicy
+                {
+                    Fields = new Dictionary<string, ReconcileMode>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["System.Tags"] = ReconcileMode.Replace,
+                    },
+                },
+            },
+        ]);
+
+        Result<Preset> result = new PresetResolver(catalog).Resolve("leaf");
+
+        result.IsSuccess.ShouldBeTrue();
+        Preset preset = result.Value;
+        preset.Reconcile.GetField(WorkItemFields.Tags).ShouldBe(ReconcileMode.Replace);
+        preset.Reconcile.GetLink("System.LinkTypes.Related").ShouldBe(ReconcileMode.Replace);
+    }
+
+    [Fact]
+    public void Resolve_ReconcilePolicy_ChildOverridesInheritedLinkMode()
+    {
+        PresetCatalog catalog = new PresetCatalog(
+        [
+            new Preset
+            {
+                Name = "base",
+                Reconcile = new ReconcilePolicy
+                {
+                    Links = new Dictionary<string, ReconcileMode>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        [InheritPolicy.DefaultLinkKey] = ReconcileMode.Replace,
+                    },
+                },
+            },
+            new Preset
+            {
+                Name = "leaf",
+                Presets = ["base"],
+                Reconcile = new ReconcilePolicy
+                {
+                    Links = new Dictionary<string, ReconcileMode>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["System.LinkTypes.Related"] = ReconcileMode.Append,
+                    },
+                },
+            },
+        ]);
+
+        Result<Preset> result = new PresetResolver(catalog).Resolve("leaf");
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Reconcile.GetLink("System.LinkTypes.Related").ShouldBe(ReconcileMode.Append);
+        result.Value.Reconcile.GetLink("System.LinkTypes.Dependency-Forward").ShouldBe(ReconcileMode.Replace);
+    }
+
     private static Dictionary<string, FieldValue> F(params (string Key, FieldValue Value)[] values)
     {
         Dictionary<string, FieldValue> result = new(StringComparer.OrdinalIgnoreCase);

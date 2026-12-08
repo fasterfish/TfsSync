@@ -235,6 +235,12 @@ public static class SyncPlanner
             {
                 // Parent cycles already failed validation. A remaining cycle can only come from
                 // non-parent links, which the executor resolves through its deferred second pass.
+                // Never break the cycle on a child whose local parent has not been emitted yet.
+                next = FindBreakCandidate();
+            }
+
+            if (next < 0)
+            {
                 next = Array.FindIndex(emitted, static value => !value);
             }
 
@@ -256,6 +262,28 @@ public static class SyncPlanner
             for (int index = 0; index < count; index++)
             {
                 if (!emitted[index] && indegree[index] == 0)
+                {
+                    return index;
+                }
+            }
+
+            return -1;
+        }
+
+        int FindBreakCandidate()
+        {
+            for (int index = 0; index < count; index++)
+            {
+                if (emitted[index])
+                {
+                    continue;
+                }
+
+                string? parentLocalId = declarationOrder[index].Item.Parent?.LocalId;
+                if (parentLocalId is null
+                    || !indexByLocalId.TryGetValue(parentLocalId, out int parentIndex)
+                    || parentIndex == index
+                    || emitted[parentIndex])
                 {
                     return index;
                 }

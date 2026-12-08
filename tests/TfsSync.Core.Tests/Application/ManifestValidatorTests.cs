@@ -1018,6 +1018,113 @@ public sealed class ManifestValidatorTests
         report.HasErrors.ShouldBeFalse();
     }
 
+    [Fact]
+    public void Validate_DefaultsReconcile_CascadesPresetThenDefaults()
+    {
+        PresetCatalog catalog = new PresetCatalog(
+        [
+            new Preset
+            {
+                Name = "base",
+                Reconcile = new ReconcilePolicy
+                {
+                    Links = new Dictionary<string, ReconcileMode>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["related"] = ReconcileMode.Replace,
+                    },
+                },
+            },
+        ]);
+        ManifestDocument manifest = new()
+        {
+            Version = "1",
+            Tfs = new TfsSettings { Project = "P" },
+            Defaults = new WorkItemTemplate
+            {
+                Presets = ["base"],
+                Reconcile = new ReconcilePolicy
+                {
+                    Fields = new Dictionary<string, ReconcileMode>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["System.Tags"] = ReconcileMode.Replace,
+                    },
+                },
+            },
+            Items = [new WorkItem { Id = WorkItemId.FromTfsId(1) }],
+        };
+
+        ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
+
+        report.HasErrors.ShouldBeFalse();
+        ReconcilePolicy reconcile = report.Items.ShouldHaveSingleItem().Reconcile;
+        reconcile.GetField(WorkItemFields.Tags).ShouldBe(ReconcileMode.Replace);
+        reconcile.GetLink("System.LinkTypes.Related").ShouldBe(ReconcileMode.Replace);
+    }
+
+    [Fact]
+    public void Validate_ItemReconcile_CascadesItemThenPresetThenDefaults()
+    {
+        PresetCatalog catalog = new PresetCatalog(
+        [
+            new Preset
+            {
+                Name = "leaf",
+                Reconcile = new ReconcilePolicy
+                {
+                    Fields = new Dictionary<string, ReconcileMode>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["System.Tags"] = ReconcileMode.Append,
+                    },
+                    Links = new Dictionary<string, ReconcileMode>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["related"] = ReconcileMode.Append,
+                    },
+                },
+            },
+        ]);
+        ManifestDocument manifest = new()
+        {
+            Version = "1",
+            Tfs = new TfsSettings { Project = "P" },
+            Defaults = new WorkItemTemplate
+            {
+                Reconcile = new ReconcilePolicy
+                {
+                    Fields = new Dictionary<string, ReconcileMode>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["System.Tags"] = ReconcileMode.Replace,
+                    },
+                    Links = new Dictionary<string, ReconcileMode>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["related"] = ReconcileMode.Replace,
+                    },
+                },
+            },
+            Items =
+            [
+                new WorkItem
+                {
+                    Id = WorkItemId.FromTfsId(1),
+                    Presets = ["leaf"],
+                    Reconcile = new ReconcilePolicy
+                    {
+                        Fields = new Dictionary<string, ReconcileMode>(StringComparer.OrdinalIgnoreCase)
+                        {
+                            ["System.Tags"] = ReconcileMode.Replace,
+                        },
+                    },
+                },
+            ],
+        };
+
+        ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
+
+        report.HasErrors.ShouldBeFalse();
+        ReconcilePolicy reconcile = report.Items.ShouldHaveSingleItem().Reconcile;
+        reconcile.GetField(WorkItemFields.Tags).ShouldBe(ReconcileMode.Replace);
+        reconcile.GetLink("System.LinkTypes.Related").ShouldBe(ReconcileMode.Append);
+    }
+
     private static Dictionary<string, FieldValue> Fields(
         params (string Key, FieldValue Value)[] fields)
     {

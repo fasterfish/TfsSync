@@ -76,6 +76,49 @@ public sealed class SyncExecutorReconcileTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_TitleNumericLookingDifference_IsPatched()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        List<IReadOnlyList<WorkItemPatchOperation>> updates = [];
+        SetupUpdate(client, Existing(10, fields: Fields((WorkItemFields.Title, "007"))), updates);
+
+        SyncExecutionResult result = await ExecuteAsync(client, Item(10, title: "7"));
+
+        result.Items.ShouldHaveSingleItem().Outcome.ShouldBe(SyncItemOutcome.Updated);
+        updates.ShouldHaveSingleItem().ShouldContain(static operation => operation.Path == "/fields/System.Title");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ThousandsSeparatedNumericDifference_IsPatched()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        List<IReadOnlyList<WorkItemPatchOperation>> updates = [];
+        SetupUpdate(client, Existing(10, fields: Fields(("Custom.Estimate", "1,000"))), updates);
+
+        SyncExecutionResult result = await ExecuteAsync(
+            client,
+            Item(10, fields: Fields(("Custom.Estimate", "1000"))));
+
+        result.Items.ShouldHaveSingleItem().Outcome.ShouldBe(SyncItemOutcome.Updated);
+        updates.ShouldHaveSingleItem().ShouldContain(static operation => operation.Path == "/fields/Custom.Estimate");
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_DecimalEquivalentValue_RemainsUnchanged()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        List<IReadOnlyList<WorkItemPatchOperation>> updates = [];
+        SetupUpdate(client, Existing(10, fields: Fields(("Custom.Estimate", "7"))), updates);
+
+        SyncExecutionResult result = await ExecuteAsync(
+            client,
+            Item(10, fields: Fields(("Custom.Estimate", "7.0"))));
+
+        result.Items.ShouldHaveSingleItem().Outcome.ShouldBe(SyncItemOutcome.Unchanged);
+        updates.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task ExecuteAsync_ParentReparent_RemovesOldIndexAndAddsNewParent()
     {
         ITfsClient client = Substitute.For<ITfsClient>();
@@ -375,7 +418,8 @@ public sealed class SyncExecutorReconcileTests
         IReadOnlyList<string>? linkTypes = null,
         int? parentId = null,
         bool clearsParent = false,
-        ReconcilePolicy? reconcile = null) =>
+        ReconcilePolicy? reconcile = null,
+        IReadOnlyDictionary<string, string>? fields = null) =>
         CreateItem(
             WorkItemId.FromTfsId(id),
             title,
@@ -385,7 +429,8 @@ public sealed class SyncExecutorReconcileTests
             linkTypes,
             parentId,
             clearsParent,
-            reconcile);
+            reconcile,
+            fields);
 
     private static ResolvedWorkItem Item(
         string localId,
@@ -396,7 +441,8 @@ public sealed class SyncExecutorReconcileTests
         IReadOnlyList<string>? linkTypes = null,
         int? parentId = null,
         bool clearsParent = false,
-        ReconcilePolicy? reconcile = null) =>
+        ReconcilePolicy? reconcile = null,
+        IReadOnlyDictionary<string, string>? fields = null) =>
         CreateItem(
             WorkItemId.FromLocalId(localId),
             title,
@@ -406,7 +452,8 @@ public sealed class SyncExecutorReconcileTests
             linkTypes,
             parentId,
             clearsParent,
-            reconcile);
+            reconcile,
+            fields);
 
     private static ResolvedWorkItem CreateItem(
         WorkItemId id,
@@ -417,7 +464,8 @@ public sealed class SyncExecutorReconcileTests
         IReadOnlyList<string>? linkTypes,
         int? parentId,
         bool clearsParent,
-        ReconcilePolicy? reconcile) =>
+        ReconcilePolicy? reconcile,
+        IReadOnlyDictionary<string, string>? fields) =>
         new()
         {
             Id = id,
@@ -427,6 +475,7 @@ public sealed class SyncExecutorReconcileTests
                 WorkItemType = "Task",
                 Title = title ?? id.LocalId,
                 Tags = tags ?? [],
+                Fields = fields ?? FrozenDictionary<string, string>.Empty,
             },
             Links = links ?? [],
             DeclaredLinkTypes = linkTypes?.ToFrozenSet(StringComparer.OrdinalIgnoreCase) ?? FrozenSet<string>.Empty,
