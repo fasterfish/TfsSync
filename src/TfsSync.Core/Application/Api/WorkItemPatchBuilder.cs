@@ -80,32 +80,48 @@ public static class WorkItemPatchBuilder
         ArgumentNullException.ThrowIfNull(spec);
 
         List<WorkItemPatchOperation> operations = new List<WorkItemPatchOperation>(capacity: 4 + spec.Fields.Count);
+        Dictionary<string, int> fieldIndexes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 
         if (!string.IsNullOrWhiteSpace(spec.Title))
         {
-            operations.Add(WorkItemPatchOperation.AddField(WorkItemFields.Title, spec.Title));
+            AddField(WorkItemFields.Title, spec.Title);
         }
 
         if (descriptionHtml is not null)
         {
-            operations.Add(WorkItemPatchOperation.AddField(WorkItemFields.Description, descriptionHtml));
+            AddField(WorkItemFields.Description, descriptionHtml);
         }
 
         string? tags = JoinTags(spec.Tags);
         if (tags is not null)
         {
-            operations.Add(WorkItemPatchOperation.AddField(WorkItemFields.Tags, tags));
+            AddField(WorkItemFields.Tags, tags);
         }
 
         foreach ((string field, string value) in spec.Fields.OrderBy(static pair => pair.Key, StringComparer.Ordinal))
         {
             if (!ReservedFields.Contains(field))
             {
-                operations.Add(WorkItemPatchOperation.AddField(field, value));
+                AddField(field, value);
             }
         }
 
         return operations;
+
+        // TFS rejects a payload that updates one field more than once (VS403691), so the same
+        // /fields/<ReferenceName> path is always collapsed to its last value.
+        void AddField(string fieldName, string value)
+        {
+            WorkItemPatchOperation operation = WorkItemPatchOperation.AddField(fieldName, value);
+            if (fieldIndexes.TryGetValue(operation.Path, out int index))
+            {
+                operations[index] = operation;
+                return;
+            }
+
+            fieldIndexes[operation.Path] = operations.Count;
+            operations.Add(operation);
+        }
     }
 
     private static string? JoinTags(IReadOnlyList<string> tags)
