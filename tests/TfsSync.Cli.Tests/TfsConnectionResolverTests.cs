@@ -267,6 +267,24 @@ public sealed class TfsConnectionResolverTests
         result.Error.ShouldContain(TfsConnectionResolver.PatVariable);
     }
 
+    [Theory]
+    [InlineData("https://tfs.local/tfs/DefaultCollection/?api-version=6.0")]
+    [InlineData("https://tfs.local/tfs/DefaultCollection/#fragment")]
+    [InlineData("https://user:secret@tfs.local/tfs/DefaultCollection/")]
+    public void Resolve_UrlWithQueryFragmentOrUserInfo_ReturnsConfigurationError(string candidate)
+    {
+        TfsConnectionResolution result = TfsConnectionResolver.Resolve(
+            candidate,
+            auth: "none",
+            apiVersion: null,
+            CreateEnvironment());
+
+        result.Options.ShouldBeNull();
+        result.Error.ShouldNotBeNull();
+        result.Error.ShouldContain("query string");
+        result.Error.ShouldNotContain("secret");
+    }
+
     [Fact]
     public void IsUrlConfigured_ChecksFlagEnvironmentAndWorkItemTemplate()
     {

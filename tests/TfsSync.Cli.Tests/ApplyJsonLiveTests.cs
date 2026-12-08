@@ -56,6 +56,7 @@ public sealed class ApplyJsonLiveTests
         patched.ShouldContain("# keep this comment");
         patched.ShouldContain("  - id: 501");
         patched.ShouldContain("    type: Task");
+        Directory.GetFiles(directory.Path, "*.tmp", SearchOption.TopDirectoryOnly).ShouldBeEmpty();
     }
 
     [Fact]

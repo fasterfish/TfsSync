@@ -56,6 +56,8 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
     private readonly ManifestService _manifests;
     private readonly IDescriptionCanonicalizer _canonicalizer;
     private readonly StderrDiagnosticLogger _logger;
+    private readonly IAnsiConsole _console;
+    private readonly IAnsiConsole _errorConsole;
 
     /// <summary>
     /// Initializes the command.
@@ -63,18 +65,30 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
     /// <param name="manifests">The manifest loader.</param>
     /// <param name="canonicalizer">The Markdown renderer.</param>
     /// <param name="logger">The opt-in diagnostic logger.</param>
+    /// <param name="console">The console that receives machine-readable output.</param>
+    /// <param name="errorWriter">The writer that receives human-readable errors in JSON mode.</param>
     public ApplyCommand(
         ManifestService manifests,
         IDescriptionCanonicalizer canonicalizer,
-        StderrDiagnosticLogger logger)
+        StderrDiagnosticLogger logger,
+        IAnsiConsole console,
+        TextWriter errorWriter)
     {
         ArgumentNullException.ThrowIfNull(manifests);
         ArgumentNullException.ThrowIfNull(canonicalizer);
         ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(console);
+        ArgumentNullException.ThrowIfNull(errorWriter);
 
         _manifests = manifests;
         _canonicalizer = canonicalizer;
         _logger = logger;
+        _console = console;
+        _errorConsole = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            ColorSystem = ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(errorWriter),
+        });
     }
 
     /// <inheritdoc />
@@ -85,18 +99,18 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        IAnsiConsole console = AnsiConsole.Console;
+        IAnsiConsole messages = settings.Json ? _errorConsole : _console;
         _logger.IsEnabled = settings.Verbose;
         _logger.Log("cli", $"apply: loading manifest '{settings.Manifest}'");
 
         if (settings.WriteBack && settings.NoWriteBack)
         {
-            console.MarkupLine("[red]Pass either --write-back or --no-write-back, not both.[/]");
+            messages.MarkupLine("[red]Pass either --write-back or --no-write-back, not both.[/]");
             return ExitCodes.InvalidInput;
         }
 
         ValidatedManifest? validated = CommandSupport.Load(
-            console,
+            messages,
             _manifests,
             settings.Manifest,
             suppressWarnings: settings.Json);
@@ -110,7 +124,7 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
             Environment.GetEnvironmentVariable);
 
         SyncPlan? plan = CommandSupport.CreatePlan(
-            console,
+            messages,
             validated,
             project,
             _canonicalizer);
@@ -125,14 +139,14 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
         if (settings.DryRun)
         {
             _logger.Log("cli", "apply: dry run, no TFS requests will be sent");
-            return ExecuteDryRun(console, settings, validated, plan);
+            return ExecuteDryRun(_console, messages, settings, validated, plan);
         }
 
         TfsConnectionResolution connection = ResolveConnection(settings, validated.Manifest.Tfs);
 
         if (connection.Options is null)
         {
-            console.MarkupLine($"[red]{Markup.Escape(connection.Error ?? "Invalid TFS configuration.")}[/]");
+            messages.MarkupLine($"[red]{Markup.Escape(connection.Error ?? "Invalid TFS configuration.")}[/]");
             return ExitCodes.InvalidInput;
         }
 
@@ -152,7 +166,7 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
             if (writeBack)
             {
                 int writeBackResult = WriteBackCreatedIds(
-                    console,
+                    messages,
                     settings,
                     validated,
                     plan,
@@ -167,34 +181,35 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
 
             if (settings.Json)
             {
-                ApplyJsonWriter.WriteLive(console, result, writeBackApplied);
+                ApplyJsonWriter.WriteLive(_console, result, writeBackApplied);
             }
             else
             {
-                ReportWriter.WriteExecution(console, result);
+                ReportWriter.WriteExecution(_console, result);
             }
 
             return result.HasFailures ? ExitCodes.RuntimeError : ExitCodes.Success;
         }
         catch (TfsApiException exception)
         {
-            console.MarkupLine($"[red]{Markup.Escape(exception.Message)}[/]");
+            messages.MarkupLine($"[red]{Markup.Escape(exception.Message)}[/]");
             return ExitCodes.RuntimeError;
         }
         catch (HttpRequestException exception)
         {
-            console.MarkupLine($"[red]{Markup.Escape(exception.Message)}[/]");
+            messages.MarkupLine($"[red]{Markup.Escape(exception.Message)}[/]");
             return ExitCodes.RuntimeError;
         }
         catch (OperationCanceledException)
         {
-            console.MarkupLine("[yellow]Apply cancelled.[/]");
+            messages.MarkupLine("[yellow]Apply cancelled.[/]");
             return ExitCodes.RuntimeError;
         }
     }
 
     private static int ExecuteDryRun(
-        IAnsiConsole console,
+        IAnsiConsole outputConsole,
+        IAnsiConsole messages,
         ApplySettings settings,
         ValidatedManifest validated,
         SyncPlan plan)
@@ -207,19 +222,19 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
             TfsConnectionResolution connection = ResolveConnection(settings, validated.Manifest.Tfs);
             if (connection.Options is null)
             {
-                console.MarkupLine($"[red]{Markup.Escape(connection.Error ?? "Invalid TFS configuration.")}[/]");
+                messages.MarkupLine($"[red]{Markup.Escape(connection.Error ?? "Invalid TFS configuration.")}[/]");
                 return ExitCodes.InvalidInput;
             }
         }
 
         if (settings.Json)
         {
-            ApplyJsonWriter.WriteDryRun(console, plan);
+            ApplyJsonWriter.WriteDryRun(outputConsole, plan);
             return ExitCodes.Success;
         }
 
-        PlanRenderer.Write(console, plan);
-        console.MarkupLine("[yellow]Dry run[/] — no TFS requests were sent.");
+        PlanRenderer.Write(outputConsole, plan);
+        outputConsole.MarkupLine("[yellow]Dry run[/] — no TFS requests were sent.");
         return ExitCodes.Success;
     }
 
@@ -256,17 +271,18 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
         {
             string yaml = File.ReadAllText(path);
             string patched = ManifestIdPatcher.Patch(yaml, createdIds);
-            if (!string.Equals(yaml, patched, StringComparison.Ordinal))
+            if (string.Equals(yaml, patched, StringComparison.Ordinal))
             {
-                File.WriteAllText(path, patched);
-                _logger.Log("cli", $"apply: wrote back {createdIds.Count} created id(s) to '{path}'");
-                if (!quiet)
-                {
-                    console.MarkupLine($"[green]Wrote back {createdIds.Count} created id(s) to {Markup.Escape(path)}.[/]");
-                }
+                return ExitCodes.Success;
             }
 
+            WriteAtomically(path, patched);
             applied = true;
+            _logger.Log("cli", $"apply: wrote back {createdIds.Count} created id(s) to '{path}'");
+            if (!quiet)
+            {
+                console.MarkupLine($"[green]Wrote back {createdIds.Count} created id(s) to {Markup.Escape(path)}.[/]");
+            }
         }
         catch (IOException exception)
         {
@@ -280,6 +296,24 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
         }
 
         return ExitCodes.Success;
+    }
+
+    private static void WriteAtomically(string path, string content)
+    {
+        string directory = Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".";
+        string tempPath = Path.Combine(directory, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            File.WriteAllText(tempPath, content);
+            File.Move(tempPath, path, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+        }
     }
 
     private static TfsConnectionResolution ResolveConnection(

@@ -37,13 +37,33 @@ internal sealed class WorkItemIdYamlConverter : IYamlTypeConverter
             return new WorkItemIdYaml { IsInvalid = true };
         }
 
-        if (scalar.Style == ScalarStyle.Plain
-            && int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int id))
+        if (scalar.Style == ScalarStyle.Plain && IsIntegerLiteral(value))
         {
-            return new WorkItemIdYaml { TfsId = id };
+            return int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int id)
+                ? new WorkItemIdYaml { TfsId = id }
+                : new WorkItemIdYaml { IsInvalid = true };
         }
 
         return new WorkItemIdYaml { LocalId = value };
+    }
+
+    private static bool IsIntegerLiteral(string value)
+    {
+        int start = value.Length > 0 && value[0] is '+' or '-' ? 1 : 0;
+        if (start >= value.Length)
+        {
+            return false;
+        }
+
+        for (int index = start; index < value.Length; index++)
+        {
+            if (!char.IsAsciiDigit(value[index]))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <inheritdoc />

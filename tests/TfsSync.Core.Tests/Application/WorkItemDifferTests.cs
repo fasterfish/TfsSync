@@ -255,7 +255,7 @@ public sealed class WorkItemDifferTests
     {
         IReadOnlyList<WorkItemPatchOperation> operations = WorkItemDiffer.BuildRelationOperations(
             [1, 4, 2],
-            [(WorkItemFields.ParentRelation, 9), (Related, 7)],
+            [(WorkItemFields.ParentRelation, 9, null), (Related, 7, null)],
             new Uri("https://dev.azure.com/org/"));
 
         operations.Select(static operation => operation.Path).ShouldBe(
@@ -268,6 +268,19 @@ public sealed class WorkItemDifferTests
         ]);
         operations.Take(3).ShouldAllBe(static operation => operation.Kind == PatchOperationKind.Remove);
         operations.Skip(3).ShouldAllBe(static operation => operation.Kind == PatchOperationKind.Add);
+    }
+
+    [Fact]
+    public void BuildRelationOperations_WithComments_PropagatesComments()
+    {
+        IReadOnlyList<WorkItemPatchOperation> operations = WorkItemDiffer.BuildRelationOperations(
+            [],
+            [(Related, 7, "same goal"), (Related, 8, null)],
+            new Uri("https://dev.azure.com/org/"));
+
+        operations.Select(static operation =>
+                ((WorkItemRelationReference)operation.Value!).Comment)
+            .ShouldBe(["same goal", null]);
     }
 
     private static TfsWorkItem Item(params TfsWorkItemRelation[] relations) => new()

@@ -83,13 +83,14 @@ internal sealed class WorkItemLinksYamlConverter : IYamlTypeConverter
         {
             parser.MoveNext();
             List<LinkTargetYaml> targets = [];
-            while (!parser.TryConsume<SequenceEnd>(out _))
+            while (parser.Current is not SequenceEnd)
             {
                 if (parser.Current is Scalar targetScalar)
                 {
                     parser.MoveNext();
                     if (IsNull(targetScalar) || ParseTarget(targetScalar) is not { } target)
                     {
+                        DrainToSequenceEnd(parser);
                         return new LinkValueYaml { IsInvalid = true };
                     }
 
@@ -101,6 +102,7 @@ internal sealed class WorkItemLinksYamlConverter : IYamlTypeConverter
                 {
                     if (ReadMappedTarget(parser) is not { } mapped)
                     {
+                        DrainToSequenceEnd(parser);
                         return new LinkValueYaml { IsInvalid = true };
                     }
 
@@ -108,10 +110,11 @@ internal sealed class WorkItemLinksYamlConverter : IYamlTypeConverter
                     continue;
                 }
 
-                parser.SkipThisAndNestedEvents();
+                DrainToSequenceEnd(parser);
                 return new LinkValueYaml { IsInvalid = true };
             }
 
+            parser.MoveNext();
             return new LinkValueYaml { IsSequence = true, Targets = targets };
         }
 
@@ -132,6 +135,26 @@ internal sealed class WorkItemLinksYamlConverter : IYamlTypeConverter
         return new LinkValueYaml { IsInvalid = true };
     }
 
+    private static void DrainToSequenceEnd(IParser parser)
+    {
+        while (parser.Current is not SequenceEnd)
+        {
+            parser.SkipThisAndNestedEvents();
+        }
+
+        parser.MoveNext();
+    }
+
+    private static void DrainToMappingEnd(IParser parser)
+    {
+        while (parser.Current is not MappingEnd)
+        {
+            parser.SkipThisAndNestedEvents();
+        }
+
+        parser.MoveNext();
+    }
+
     private static LinkTargetYaml? ReadMappedTarget(IParser parser)
     {
         parser.Consume<MappingStart>();
@@ -139,25 +162,34 @@ internal sealed class WorkItemLinksYamlConverter : IYamlTypeConverter
         bool hasTarget = false;
         string? comment = null;
         HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
-        while (!parser.TryConsume<MappingEnd>(out _))
+        while (parser.Current is not MappingEnd)
         {
-            Scalar key = parser.Consume<Scalar>();
+            if (parser.Current is not Scalar key)
+            {
+                DrainToMappingEnd(parser);
+                return null;
+            }
+
+            parser.MoveNext();
             string name = key.Value.Trim();
             if (!seen.Add(name))
             {
                 throw new YamlException(key.Start, key.End, $"Duplicate key '{name}' in a link target.");
             }
 
-            if (!parser.TryConsume<Scalar>(out Scalar? value))
+            if (parser.Current is not Scalar value)
             {
-                parser.SkipThisAndNestedEvents();
+                DrainToMappingEnd(parser);
                 return null;
             }
+
+            parser.MoveNext();
 
             if (string.Equals(name, "target", StringComparison.OrdinalIgnoreCase))
             {
                 if (IsNull(value) || ParseTarget(value) is not { } parsed)
                 {
+                    DrainToMappingEnd(parser);
                     return null;
                 }
 
@@ -170,10 +202,12 @@ internal sealed class WorkItemLinksYamlConverter : IYamlTypeConverter
             }
             else
             {
+                DrainToMappingEnd(parser);
                 return null;
             }
         }
 
+        parser.MoveNext();
         return hasTarget ? target with { Comment = comment } : null;
     }
 

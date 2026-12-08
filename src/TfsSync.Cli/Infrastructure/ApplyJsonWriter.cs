@@ -37,6 +37,14 @@ internal static class ApplyJsonWriter
                     Project = item.Project,
                     WorkItemType = item.WorkItemType,
                     Title = item.Title,
+                    ClearsParent = item.ClearsParent,
+                    TagsDeclared = item.TagsDeclared,
+                    Tags = [.. item.Tags],
+                    Reconcile = new ApplyDryRunReconcileJson
+                    {
+                        Fields = FormatReconcile(item.Reconcile.Fields),
+                        Links = FormatReconcile(item.Reconcile.Links),
+                    },
                     Links =
                     [
                         .. item.Links.Select(static link => new ApplyDryRunLinkJson
@@ -98,6 +106,20 @@ internal static class ApplyJsonWriter
         SyncItemOutcome.Failed => "failed",
         _ => "unknown",
     };
+
+    private static Dictionary<string, string> FormatReconcile(
+        IReadOnlyDictionary<string, ReconcileMode> policies)
+    {
+        Dictionary<string, string> result = new(StringComparer.Ordinal);
+        foreach (KeyValuePair<string, ReconcileMode> pair in policies.OrderBy(
+            static entry => entry.Key,
+            StringComparer.Ordinal))
+        {
+            result[pair.Key] = pair.Value == ReconcileMode.Replace ? "replace" : "append";
+        }
+
+        return result;
+    }
 
     private static void Write(IAnsiConsole console, string json) =>
         console.Profile.Out.Writer.WriteLine(json);
