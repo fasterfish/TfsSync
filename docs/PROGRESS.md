@@ -20,6 +20,7 @@
 - IDE schemas: `schemas/manifest.schema.json` + `schemas/preset.schema.json` (Draft 2020-12, self-contained `$defs`, `tfs.pat` excluded on purpose) with `# yaml-language-server` hints in every example manifest, a reflection-based schema-parity test, and an autocomplete note in `README.md`.
 - Open source readiness: `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, GitHub issue forms and PR template; `TfsSync.Cli` packs as a `dotnet tool` (`PackageId` `TfsSync`, command `tfssync`) with README/license metadata; CI packs and installs the tool for a smoke run; release packs the `.nupkg`, uploads it to the GitHub Release, and pushes to NuGet.org only when `NUGET_API_KEY` is configured.
 - Description diffing tolerates on-prem TFS HTML normalization (unquoted `class`/`id`, trailing spaces before closing block/cell tags) outside `<pre>`/`<code>`; PATCH HTML stays canonical, and real text/markup/code edits still update.
+- Field patches are deduplicated (fixes `VS403691`): short names such as `Discipline` and reference names such as `Microsoft.VSTS.Common.Discipline` merge case-insensitively with last-source precedence, and `CREATE`/`UPDATE` payloads never repeat a `/fields/...` path.
 
 ## Decisions & Notes
 - Merge precedence: no item `presets` → `defaults.presets` → `defaults` → `item`; item `presets` → `defaults` → `item.presets` → `item`.

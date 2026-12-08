@@ -172,6 +172,69 @@ public sealed class PresetResolverTests
     }
 
     [Fact]
+    public void Resolve_MixedShortAndQualifiedFieldNames_MergeIntoOneFieldKeepingLastValue()
+    {
+        PresetCatalog catalog = new PresetCatalog(
+        [
+            new PresetDocument
+            {
+                Name = "backend",
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Discipline"] = "Architecture",
+                },
+            },
+            new PresetDocument
+            {
+                Name = "frontend",
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["microsoft.vsts.common.discipline"] = "Frontend",
+                },
+            },
+        ]);
+
+        Result<PresetDocument> result = new PresetResolver(catalog).Resolve(["backend", "frontend"]);
+
+        result.IsSuccess.ShouldBeTrue();
+        PresetDocument preset = result.Value;
+        preset.Fields.Count.ShouldBe(1);
+        preset.Fields.ContainsKey("Discipline").ShouldBeFalse();
+        preset.Fields["Microsoft.VSTS.Common.Discipline"].ShouldBe("Frontend");
+    }
+
+    [Fact]
+    public void Resolve_QualifiedThenShortFieldName_KeepsQualifiedSpellingWithLastValue()
+    {
+        PresetCatalog catalog = new PresetCatalog(
+        [
+            new PresetDocument
+            {
+                Name = "frontend",
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Microsoft.VSTS.Common.Discipline"] = "Frontend",
+                },
+            },
+            new PresetDocument
+            {
+                Name = "backend",
+                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Discipline"] = "Architecture",
+                },
+            },
+        ]);
+
+        Result<PresetDocument> result = new PresetResolver(catalog).Resolve(["frontend", "backend"]);
+
+        result.IsSuccess.ShouldBeTrue();
+        PresetDocument preset = result.Value;
+        preset.Fields.Count.ShouldBe(1);
+        preset.Fields["Microsoft.VSTS.Common.Discipline"].ShouldBe("Architecture");
+    }
+
+    [Fact]
     public void Resolve_FieldAliasInheritance_ChildOverridesParentCaseInsensitively()
     {
         PresetCatalog catalog = new PresetCatalog(

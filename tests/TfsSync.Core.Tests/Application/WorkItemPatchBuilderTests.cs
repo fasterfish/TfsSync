@@ -93,6 +93,29 @@ public sealed class WorkItemPatchBuilderTests
         operation.Value.ShouldBe(string.Empty);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Build_DuplicateFieldPathsDifferingOnlyByCase_EmitSingleOperationWithLastValue(bool create)
+    {
+        WorkItemSpec spec = new WorkItemSpec
+        {
+            Fields = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["Microsoft.VSTS.Common.Discipline"] = "Architecture",
+                ["microsoft.vsts.common.discipline"] = "Frontend",
+            },
+        };
+
+        IReadOnlyList<WorkItemPatchOperation> operations = create
+            ? WorkItemPatchBuilder.BuildCreate(spec, null)
+            : WorkItemPatchBuilder.BuildUpdate(spec, null);
+
+        WorkItemPatchOperation operation = operations.ShouldHaveSingleItem();
+        operation.Path.ShouldBe("/fields/microsoft.vsts.common.discipline");
+        operation.Value.ShouldBe("Frontend");
+    }
+
     [Fact]
     public void BuildCreate_WithNullSpec_ThrowsArgumentNullException() => Should.Throw<ArgumentNullException>(() => WorkItemPatchBuilder.BuildCreate(null!, null));
 
