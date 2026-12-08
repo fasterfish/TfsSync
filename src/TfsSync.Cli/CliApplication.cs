@@ -28,84 +28,140 @@ public static class CliApplication
         ArgumentNullException.ThrowIfNull(args);
 
         IAnsiConsole resolvedConsole = console ?? AnsiConsole.Console;
-        IAnsiConsole previous = AnsiConsole.Console;
-        AnsiConsole.Console = resolvedConsole;
+        TextWriter errorWriter = diagnostics ?? Console.Error;
         CommandApp? app = null;
         try
         {
-            StderrDiagnosticLogger diagnosticLogger = new(diagnostics ?? Console.Error);
-            ServiceCollection services = new ServiceCollection();
-            services.AddSingleton(diagnosticLogger);
-            services.AddSingleton<IDiagnosticLogger>(diagnosticLogger);
-            services.AddSingleton<IHtmlTransformer, HtmlTransformer>();
-            services.AddSingleton<IDescriptionCanonicalizer, MarkdownCanonicalizer>();
-            services.AddSingleton<ManifestService>();
-
-            app = new CommandApp(new TypeRegistrar(services));
-            app.Configure(config =>
-            {
-                config.ConfigureConsole(resolvedConsole);
-                config.SetApplicationName("tfssync");
-                config.SetApplicationVersion(ResolveVersion());
-                config.SetExceptionHandler((exception, _) =>
-                {
-                    if (exception is CommandAppException)
-                    {
-                        ExceptionDispatchInfo.Capture(exception).Throw();
-                    }
-
-                    resolvedConsole.MarkupLine($"[red]{Markup.Escape(exception.Message)}[/]");
-                    return ExitCodes.RuntimeError;
-                });
-
-                config.AddCommand<ValidateCommand>("validate")
-                    .WithDescription("Validates a manifest and resolves its cascading presets.")
-                    .WithExample("validate", "examples/01-presets-composition/manifest.yaml");
-
-                config.AddCommand<RenderHtmlCommand>("render-html")
-                    .WithDescription("Renders Markdown or a manifest description to canonical TFS HTML.")
-                    .WithExample("render-html", "docs/design.md", "--profile", "inline-styled");
-
-                config.AddCommand<ApplyCommand>("apply")
-                    .WithDescription("Creates and updates work items in parent-first order.")
-                    .WithExample("apply", "examples/01-presets-composition/manifest.yaml", "--dry-run")
-                    .WithExample(
-                        "apply",
-                        "examples/01-presets-composition/manifest.yaml",
-                        "--url",
-                        "https://dev.azure.com/org/",
-                        "--project",
-                        "MyProject");
-
-                config.AddCommand<InspectCommand>("inspect")
-                    .WithDescription("Fetches a work item and prints its fields and relations.")
-                    .WithExample(
-                        "inspect",
-                        "42",
-                        "--url",
-                        "https://tfs.local/tfs/DefaultCollection/");
-            });
-
+            app = CreateApp(resolvedConsole, errorWriter);
             return app.Run(args);
+        }
+        catch (OperationCanceledException)
+        {
+            errorWriter.WriteLine("Operation cancelled.");
+            return ExitCodes.RuntimeError;
         }
         catch (CommandAppException exception)
         {
-            if (exception.Pretty is not null)
-            {
-                resolvedConsole.Write(exception.Pretty);
-            }
-            else
-            {
-                resolvedConsole.MarkupLine($"[red]{Markup.Escape(exception.Message)}[/]");
-                WriteCommandHelp(app, args);
-            }
+            return HandleCommandAppException(app, args, resolvedConsole, exception);
+        }
+    }
 
-            return ExitCodes.InvalidInput;
-        }
-        finally
+    /// <summary>
+    /// Runs the command line application asynchronously so <see cref="Console.CancelKeyPress"/> can
+    /// cancel in-flight work.
+    /// </summary>
+    /// <param name="args">The command line arguments.</param>
+    /// <param name="cancellationToken">The token that cancels the running command.</param>
+    /// <param name="console">The console that receives command output; defaults to <see cref="AnsiConsole.Console"/>.</param>
+    /// <param name="diagnostics">
+    /// The writer that receives opt-in <c>--verbose</c> diagnostics; defaults to <see cref="Console.Error"/>.
+    /// </param>
+    /// <returns>A deterministic exit code: <c>0</c> success, <c>1</c> runtime failure, <c>2</c> invalid input or configuration.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="args"/> is <see langword="null"/>.</exception>
+    public static async Task<int> RunAsync(
+        string[] args,
+        CancellationToken cancellationToken,
+        IAnsiConsole? console = null,
+        TextWriter? diagnostics = null)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+
+        IAnsiConsole resolvedConsole = console ?? AnsiConsole.Console;
+        TextWriter errorWriter = diagnostics ?? Console.Error;
+        CommandApp? app = null;
+        try
         {
-            AnsiConsole.Console = previous;
+            app = CreateApp(resolvedConsole, errorWriter);
+            return await app.RunAsync(args, cancellationToken).ConfigureAwait(false);
         }
+        catch (OperationCanceledException)
+        {
+            await errorWriter.WriteLineAsync("Operation cancelled.").ConfigureAwait(false);
+            return ExitCodes.RuntimeError;
+        }
+        catch (CommandAppException exception)
+        {
+            return HandleCommandAppException(app, args, resolvedConsole, exception);
+        }
+    }
+
+    private static CommandApp CreateApp(IAnsiConsole resolvedConsole, TextWriter errorWriter)
+    {
+        StderrDiagnosticLogger diagnosticLogger = new(errorWriter);
+        ServiceCollection services = new ServiceCollection();
+        services.AddSingleton<IAnsiConsole>(resolvedConsole);
+        services.AddSingleton(errorWriter);
+        services.AddSingleton(diagnosticLogger);
+        services.AddSingleton<IDiagnosticLogger>(diagnosticLogger);
+        services.AddSingleton<IHtmlTransformer, HtmlTransformer>();
+        services.AddSingleton<IDescriptionCanonicalizer, MarkdownCanonicalizer>();
+        services.AddSingleton<ManifestService>();
+
+        CommandApp app = new CommandApp(new TypeRegistrar(services));
+        app.Configure(config =>
+        {
+            config.ConfigureConsole(resolvedConsole);
+            config.SetApplicationName("tfssync");
+            config.SetApplicationVersion(ResolveVersion());
+            config.SetExceptionHandler((exception, _) =>
+            {
+                if (exception is CommandAppException)
+                {
+                    ExceptionDispatchInfo.Capture(exception).Throw();
+                }
+
+                resolvedConsole.MarkupLine($"[red]{Markup.Escape(exception.Message)}[/]");
+                return ExitCodes.RuntimeError;
+            });
+
+            config.AddCommand<ValidateCommand>("validate")
+                .WithDescription("Validates a manifest and resolves its cascading presets.")
+                .WithExample("validate", "examples/01-presets-composition/manifest.yaml");
+
+            config.AddCommand<RenderHtmlCommand>("render-html")
+                .WithDescription("Renders Markdown or a manifest description to canonical TFS HTML.")
+                .WithExample("render-html", "docs/design.md", "--profile", "inline-styled");
+
+            config.AddCommand<ApplyCommand>("apply")
+                .WithDescription("Creates and updates work items in parent-first order.")
+                .WithExample("apply", "examples/01-presets-composition/manifest.yaml", "--dry-run")
+                .WithExample(
+                    "apply",
+                    "examples/01-presets-composition/manifest.yaml",
+                    "--url",
+                    "https://dev.azure.com/org/",
+                    "--project",
+                    "MyProject");
+
+            config.AddCommand<InspectCommand>("inspect")
+                .WithDescription("Fetches a work item and prints its fields and relations.")
+                .WithExample(
+                    "inspect",
+                    "42",
+                    "--url",
+                    "https://tfs.local/tfs/DefaultCollection/");
+        });
+
+        return app;
+    }
+
+    private static int HandleCommandAppException(
+        CommandApp? app,
+        string[] args,
+        IAnsiConsole resolvedConsole,
+        CommandAppException exception)
+    {
+        if (exception.Pretty is not null)
+        {
+            resolvedConsole.Write(exception.Pretty);
+        }
+        else
+        {
+            resolvedConsole.MarkupLine($"[red]{Markup.Escape(exception.Message)}[/]");
+            WriteCommandHelp(app, args);
+        }
+
+        return ExitCodes.InvalidInput;
     }
 
     private static string ResolveVersion()

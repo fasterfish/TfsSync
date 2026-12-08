@@ -19,19 +19,23 @@ internal sealed class ValidateCommand : Command<ValidateSettings>
 {
     private readonly ManifestService _manifests;
     private readonly StderrDiagnosticLogger _logger;
+    private readonly IAnsiConsole _console;
 
     /// <summary>
     /// Initializes the command.
     /// </summary>
     /// <param name="manifests">The manifest loader.</param>
     /// <param name="logger">The opt-in diagnostic logger.</param>
-    public ValidateCommand(ManifestService manifests, StderrDiagnosticLogger logger)
+    /// <param name="console">The console that receives command output.</param>
+    public ValidateCommand(ManifestService manifests, StderrDiagnosticLogger logger, IAnsiConsole console)
     {
         ArgumentNullException.ThrowIfNull(manifests);
         ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(console);
 
         _manifests = manifests;
         _logger = logger;
+        _console = console;
     }
 
     /// <inheritdoc />
@@ -39,11 +43,10 @@ internal sealed class ValidateCommand : Command<ValidateSettings>
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        IAnsiConsole console = AnsiConsole.Console;
         _logger.IsEnabled = settings.Verbose;
         _logger.Log("cli", $"validate: loading manifest '{settings.Manifest}'");
 
-        ValidatedManifest? validated = CommandSupport.Load(console, _manifests, settings.Manifest);
+        ValidatedManifest? validated = CommandSupport.Load(_console, _manifests, settings.Manifest);
         if (validated is null)
         {
             _logger.Log("cli", "validate: manifest loading or validation failed");
@@ -52,7 +55,7 @@ internal sealed class ValidateCommand : Command<ValidateSettings>
 
         int itemCount = validated.Report.Items.Count;
         _logger.Log("cli", $"validate: {itemCount} work item(s) resolved");
-        console.MarkupLine($"[green]Validation succeeded[/] — {itemCount} work item(s) resolved.");
+        _console.MarkupLine($"[green]Validation succeeded[/] — {itemCount} work item(s) resolved.");
         return ExitCodes.Success;
     }
 }

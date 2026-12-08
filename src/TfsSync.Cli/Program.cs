@@ -5,5 +5,25 @@ namespace TfsSync.Cli;
 /// </summary>
 internal static class Program
 {
-    private static int Main(string[] args) => CliApplication.Run(args);
+    private static async Task<int> Main(string[] args)
+    {
+        using CancellationTokenSource cancellation = new();
+        ConsoleCancelEventHandler handler = (_, eventArgs) =>
+        {
+            eventArgs.Cancel = true;
+            cancellation.Cancel();
+        };
+
+        Console.CancelKeyPress += handler;
+        try
+        {
+            return await CliApplication
+                .RunAsync(args, cancellation.Token)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            Console.CancelKeyPress -= handler;
+        }
+    }
 }

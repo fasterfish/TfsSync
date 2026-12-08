@@ -67,6 +67,11 @@
       "minLength": 1,
       "pattern": "\\S"
     },
+    "localId": {
+      "description": "Local manifest id: a non-blank string that is not a quoted (optionally signed) integer.",
+      "type": "string",
+      "pattern": "^(?=.*\\S)(?!-?\\d+$).+$"
+    },
     "nameOrNames": {
       "oneOf": [
         {
@@ -126,8 +131,8 @@
     "linkTarget": {
       "oneOf": [
         {
-          "description": "Local manifest id (a non-numeric string).",
-          "$ref": "#/$defs/nonEmptyString"
+          "description": "Local manifest id (a non-blank, non-numeric string); quoted integers are reserved for unquoted TFS ids.",
+          "$ref": "#/$defs/localId"
         },
         {
           "description": "Existing TFS work item id (an unquoted integer).",
@@ -144,7 +149,7 @@
             "target": {
               "oneOf": [
                 {
-                  "$ref": "#/$defs/nonEmptyString"
+                  "$ref": "#/$defs/localId"
                 },
                 {
                   "type": "integer",
@@ -176,7 +181,7 @@
       "description": "A scalar hierarchy target: a local id, an existing TFS id, or `null` to detach an inherited parent.",
       "oneOf": [
         {
-          "$ref": "#/$defs/nonEmptyString"
+          "$ref": "#/$defs/localId"
         },
         {
           "type": "integer",
@@ -205,6 +210,7 @@
       "additionalProperties": false,
       "properties": {
         "fields": {
+          "description": "Per-field composition policies; only the collection field `System.Tags` (alias `Tags`) is accepted.",
           "type": "object",
           "additionalProperties": {
             "type": "string",
@@ -215,6 +221,7 @@
           }
         },
         "links": {
+          "description": "Per-link-type composition policies for multi-target links; the `default` key supplies the fallback.",
           "type": "object",
           "propertyNames": {
             "not": {
@@ -240,6 +247,7 @@
       "additionalProperties": false,
       "properties": {
         "fields": {
+          "description": "Per-field reconciliation policies; only `System.Tags` (alias `Tags`) is accepted.",
           "type": "object",
           "additionalProperties": {
             "type": "string",
@@ -250,6 +258,7 @@
           }
         },
         "links": {
+          "description": "Per-link-type reconciliation policies for multi-target links; the `default` key supplies the fallback.",
           "type": "object",
           "propertyNames": {
             "not": {

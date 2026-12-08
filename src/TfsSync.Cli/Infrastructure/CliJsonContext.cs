@@ -41,7 +41,25 @@ internal sealed class ApplyDryRunItemJson
 
     public string? Title { get; init; }
 
+    public bool ClearsParent { get; init; }
+
+    public bool TagsDeclared { get; init; }
+
+    public string[] Tags { get; init; } = [];
+
+    public ApplyDryRunReconcileJson Reconcile { get; init; } = new();
+
     public ApplyDryRunLinkJson[] Links { get; init; } = [];
+}
+
+/// <summary>
+/// The effective collection reconciliation policy inside <see cref="ApplyDryRunItemJson"/>.
+/// </summary>
+internal sealed class ApplyDryRunReconcileJson
+{
+    public Dictionary<string, string> Fields { get; init; } = new(StringComparer.Ordinal);
+
+    public Dictionary<string, string> Links { get; init; } = new(StringComparer.Ordinal);
 }
 
 /// <summary>

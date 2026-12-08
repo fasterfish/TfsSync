@@ -354,6 +354,16 @@ public sealed class CliCommandTests
     }
 
     [Fact]
+    public void Inspect_NonPositiveId_ReportsIdBeforeResolvingConnection()
+    {
+        (int exitCode, string output) = CliRunner.Run("inspect", "0");
+
+        exitCode.ShouldBe(2);
+        output.ShouldContain("positive integer");
+        output.ShouldNotContain("TFS collection URL is required");
+    }
+
+    [Fact]
     public void Inspect_NoArguments_RendersUsageAndHelp()
     {
         (int exitCode, string output) = CliRunner.Run("inspect");
@@ -376,6 +386,65 @@ public sealed class CliCommandTests
 
         exitCode.ShouldBe(2);
         output.ShouldContain("absolute HTTP");
+    }
+
+    [Fact]
+    public void Apply_DryRun_Json_InvalidUrl_KeepsStdoutEmptyAndWritesErrorToStderr()
+    {
+        (int exitCode, string output, string diagnostics) = CliRunner.RunWithDiagnostics(
+            "apply",
+            RepositoryPaths.ExampleManifest,
+            "--dry-run",
+            "--json",
+            "--url",
+            "ftp://tfs.local/");
+
+        exitCode.ShouldBe(2);
+        output.ShouldBeEmpty();
+        diagnostics.ShouldContain("absolute HTTP");
+    }
+
+    [Fact]
+    public void Apply_DryRun_Json_IncludesParentTagsAndReconcilePolicy()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        string manifest = directory.WriteFile(
+            "manifest.yaml",
+            """
+            version: "1"
+            tfs:
+              project: P
+            defaults:
+              fields:
+                System.Tags: [base]
+              reconcile:
+                fields:
+                  System.Tags: replace
+                links:
+                  default: replace
+            items:
+              - id: 1234
+                fields:
+                  System.Tags: [extra]
+                links:
+                  parent: null
+                  related: []
+            """);
+
+        (int exitCode, string output) = CliRunner.Run("apply", manifest, "--dry-run", "--json");
+
+        exitCode.ShouldBe(0, output);
+        using JsonDocument document = JsonDocument.Parse(output);
+        JsonElement item = document.RootElement.GetProperty("items")[0];
+
+        item.GetProperty("clearsParent").GetBoolean().ShouldBeTrue();
+        item.GetProperty("tagsDeclared").GetBoolean().ShouldBeTrue();
+        string?[] tags = [.. item.GetProperty("tags").EnumerateArray().Select(static tag => tag.GetString())];
+        tags.ShouldBe(["base", "extra"]);
+
+        JsonElement reconcile = item.GetProperty("reconcile");
+        reconcile.GetProperty("fields").GetProperty("System.Tags").GetString().ShouldBe("replace");
+        reconcile.GetProperty("links").GetProperty("default").GetString().ShouldBe("replace");
     }
 
     [Fact]

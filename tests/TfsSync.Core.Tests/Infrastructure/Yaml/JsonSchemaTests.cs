@@ -171,6 +171,68 @@ public sealed class JsonSchemaTests
         parent.GetProperty("oneOf").GetArrayLength().ShouldBe(3);
     }
 
+    [Theory]
+    [InlineData("manifest.schema.json")]
+    [InlineData("preset.schema.json")]
+    public void Schema_TightensLocalIdAndLinkTargetPatterns(string fileName)
+    {
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(SchemaPath(fileName)));
+        JsonElement root = document.RootElement;
+        JsonElement definitions = root.GetProperty("$defs");
+
+        JsonElement linkTarget = definitions.GetProperty("linkTarget");
+        AssertLocalIdPattern(Resolve(linkTarget.GetProperty("oneOf")[0], root));
+
+        JsonElement targetString = Resolve(
+            linkTarget.GetProperty("oneOf")[2].GetProperty("properties").GetProperty("target").GetProperty("oneOf")[0],
+            root);
+        AssertLocalIdPattern(targetString);
+
+        JsonElement parentString = Resolve(
+            definitions.GetProperty("parentTarget").GetProperty("oneOf")[0],
+            root);
+        AssertLocalIdPattern(parentString);
+    }
+
+    [Fact]
+    public void ManifestSchema_WorkItemIdStringRejectsQuotedNumerics()
+    {
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(SchemaPath("manifest.schema.json")));
+        JsonElement root = document.RootElement;
+        JsonElement id = root.GetProperty("$defs").GetProperty("workItem").GetProperty("properties").GetProperty("id");
+
+        JsonElement stringOption = id.GetProperty("oneOf")
+            .EnumerateArray()
+            .Single(option => Resolve(option, root).GetProperty("type").GetString() == "string");
+        AssertLocalIdPattern(stringOption);
+    }
+
+    [Theory]
+    [InlineData("manifest.schema.json")]
+    [InlineData("preset.schema.json")]
+    public void Schema_DocumentsTagsAndDefaultPolicyKeys(string fileName)
+    {
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(SchemaPath(fileName)));
+        JsonElement definitions = document.RootElement.GetProperty("$defs");
+
+        foreach (string policyName in new[] { "inheritPolicy", "reconcilePolicy" })
+        {
+            JsonElement properties = definitions.GetProperty(policyName).GetProperty("properties");
+            properties.GetProperty("fields").GetProperty("description").GetString()!
+                .ShouldContain("System.Tags");
+            properties.GetProperty("fields").GetProperty("description").GetString()!
+                .ShouldContain("Tags");
+            properties.GetProperty("links").GetProperty("description").GetString()!
+                .ShouldContain("default");
+        }
+    }
+
+    private static void AssertLocalIdPattern(JsonElement schema)
+    {
+        schema.GetProperty("type").GetString().ShouldBe("string");
+        schema.GetProperty("pattern").GetString().ShouldBe("^(?=.*\\S)(?!-?\\d+$).+$");
+    }
+
     private static HashSet<string> PropertyNames(JsonElement schemaObject) =>
         [.. schemaObject.GetProperty("properties").EnumerateObject().Select(static property => property.Name)];
 

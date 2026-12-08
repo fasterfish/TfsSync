@@ -23,16 +23,20 @@ public sealed class InspectSettings : TfsConnectionSettings
 internal sealed class InspectCommand : AsyncCommand<InspectSettings>
 {
     private readonly StderrDiagnosticLogger _logger;
+    private readonly IAnsiConsole _console;
 
     /// <summary>
     /// Initializes the command.
     /// </summary>
     /// <param name="logger">The opt-in diagnostic logger.</param>
-    public InspectCommand(StderrDiagnosticLogger logger)
+    /// <param name="console">The console that receives command output.</param>
+    public InspectCommand(StderrDiagnosticLogger logger, IAnsiConsole console)
     {
         ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(console);
 
         _logger = logger;
+        _console = console;
     }
 
     /// <inheritdoc />
@@ -43,8 +47,14 @@ internal sealed class InspectCommand : AsyncCommand<InspectSettings>
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        IAnsiConsole console = AnsiConsole.Console;
         _logger.IsEnabled = settings.Verbose;
+
+        if (settings.Id <= 0)
+        {
+            _console.MarkupLine("[red]The work item id must be a positive integer.[/]");
+            return ExitCodes.InvalidInput;
+        }
+
         _logger.Log("cli", $"inspect: resolving connection for work item #{settings.Id}");
 
         TfsConnectionResolution connection = TfsConnectionResolver.Resolve(
@@ -55,13 +65,7 @@ internal sealed class InspectCommand : AsyncCommand<InspectSettings>
 
         if (connection.Options is null)
         {
-            console.MarkupLine($"[red]{Markup.Escape(connection.Error ?? "Invalid TFS configuration.")}[/]");
-            return ExitCodes.InvalidInput;
-        }
-
-        if (settings.Id <= 0)
-        {
-            console.MarkupLine("[red]The work item id must be a positive integer.[/]");
+            _console.MarkupLine($"[red]{Markup.Escape(connection.Error ?? "Invalid TFS configuration.")}[/]");
             return ExitCodes.InvalidInput;
         }
 
@@ -74,22 +78,22 @@ internal sealed class InspectCommand : AsyncCommand<InspectSettings>
                 .ConfigureAwait(false);
 
             _logger.Log("cli", $"inspect: received work item #{workItem.Id} rev {workItem.Rev}");
-            WorkItemWriter.Write(console, workItem);
+            WorkItemWriter.Write(_console, workItem);
             return ExitCodes.Success;
         }
         catch (TfsApiException exception)
         {
-            console.MarkupLine($"[red]{Markup.Escape(exception.Message)}[/]");
+            _console.MarkupLine($"[red]{Markup.Escape(exception.Message)}[/]");
             return ExitCodes.RuntimeError;
         }
         catch (HttpRequestException exception)
         {
-            console.MarkupLine($"[red]{Markup.Escape(exception.Message)}[/]");
+            _console.MarkupLine($"[red]{Markup.Escape(exception.Message)}[/]");
             return ExitCodes.RuntimeError;
         }
         catch (OperationCanceledException)
         {
-            console.MarkupLine("[yellow]Inspect cancelled.[/]");
+            _console.MarkupLine("[yellow]Inspect cancelled.[/]");
             return ExitCodes.RuntimeError;
         }
     }

@@ -66,6 +66,15 @@ internal static class TfsConnectionResolver
                 $"'{resolvedUrl}' is not an absolute HTTP or HTTPS URL.");
         }
 
+        if (!string.IsNullOrEmpty(baseUri.Query)
+            || !string.IsNullOrEmpty(baseUri.Fragment)
+            || !string.IsNullOrEmpty(baseUri.UserInfo))
+        {
+            return new TfsConnectionResolution(
+                null,
+                $"--url / {UrlVariable} must not contain a query string, fragment, or embedded user information.");
+        }
+
         if (HasProjectInCloudPath(baseUri))
         {
             return new TfsConnectionResolution(
