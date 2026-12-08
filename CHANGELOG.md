@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `dotnet tool` packaging: `dotnet tool install -g TfsSync` installs the `tfssync` command.
 
+### Fixed
+
+- Preset, inline-preset, and item fields that name the same field through a short name
+  (`Discipline`) and its reference name (`Microsoft.VSTS.Common.Discipline`), in any casing, now
+  merge into one entry with last-source precedence, and outgoing create/update patches never repeat
+  a `/fields/...` path (fixes `HTTP 400 VS403691: A field cannot be updated more than once in the
+  same update`). Target: `0.7.2`.
+
 ## [0.7.1] - 2026-12-06
 
 ### Fixed
