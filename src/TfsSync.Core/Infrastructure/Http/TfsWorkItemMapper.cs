@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace TfsSync.Core.Infrastructure.Http;
@@ -25,17 +26,34 @@ internal static class TfsWorkItemMapper
             Fields = ToValues(response.Fields),
             Relations = response.Relations is null
                 ? []
-                : [.. response.Relations.Select(MapRelation)],
+                : [.. response.Relations.Select((relation, index) => MapRelation(relation, index))],
         };
     }
 
-    private static TfsWorkItemRelation MapRelation(TfsRelationResponse relation) =>
+    private static TfsWorkItemRelation MapRelation(TfsRelationResponse relation, int index) =>
         new()
         {
-            Rel = relation.Rel ?? string.Empty,
+            Index = index,
+            Rel = relation.Rel?.Trim() ?? string.Empty,
             Url = ToUri(relation.Url),
+            TargetId = ParseTargetId(relation.Url),
             Attributes = ToValues(relation.Attributes),
         };
+
+    private static int? ParseTargetId(string? url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out Uri? uri))
+        {
+            return null;
+        }
+
+        string path = uri.AbsolutePath.TrimEnd('/');
+        int separator = path.LastIndexOf('/');
+        return separator >= 0
+            && int.TryParse(path.AsSpan(separator + 1), NumberStyles.None, CultureInfo.InvariantCulture, out int targetId)
+                ? targetId
+                : null;
+    }
 
     private static FrozenDictionary<string, string> ToValues(Dictionary<string, JsonElement>? values)
     {

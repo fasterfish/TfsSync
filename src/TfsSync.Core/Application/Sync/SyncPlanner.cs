@@ -4,7 +4,7 @@ using TfsSync.Core.Application.Html;
 namespace TfsSync.Core.Application.Sync;
 
 /// <summary>
-/// Turns a flat resolved manifest into a deterministic, parent-first sync plan.
+/// Turns a flat resolved manifest into a deterministic, dependency-first sync plan.
 /// </summary>
 public static class SyncPlanner
 {
@@ -34,35 +34,33 @@ public static class SyncPlanner
 
         string? projectOverride = string.IsNullOrWhiteSpace(project) ? null : project.Trim();
         List<ValidationIssue> issues = [];
-        Dictionary<string, ResolvedWorkItem> byKey = new Dictionary<string, ResolvedWorkItem>(StringComparer.OrdinalIgnoreCase);
-        List<ResolvedWorkItem> declarationOrder = new List<ResolvedWorkItem>(items.Count);
+        Dictionary<string, ResolvedWorkItem> byLocalId = new Dictionary<string, ResolvedWorkItem>(StringComparer.OrdinalIgnoreCase);
+        List<(ResolvedWorkItem Item, string Reference)> declarationOrder = new List<(ResolvedWorkItem, string)>(items.Count);
 
-        foreach (ResolvedWorkItem item in items)
+        for (int index = 0; index < items.Count; index++)
         {
-            if (string.IsNullOrWhiteSpace(item.Key))
-            {
-                issues.Add(CreateIssue("A work item key must not be blank.", "items"));
-                continue;
-            }
+            ResolvedWorkItem item = items[index];
+            string key = CreateReference(item, index);
 
-            if (!byKey.TryAdd(item.Key, item))
+            if (item.Id.LocalId is { } localId && !byLocalId.TryAdd(localId, item))
             {
                 issues.Add(new ValidationIssue
                 {
                     Severity = ValidationSeverity.Error,
                     Code = ValidationCodes.DuplicateWorkItemKey,
-                    Message = $"Work item key '{item.Key}' is declared more than once.",
-                    Location = item.Key,
+                    Message = $"Work item id '{localId}' is declared more than once.",
+                    Location = localId,
                 });
                 continue;
             }
 
-            declarationOrder.Add(item);
+            declarationOrder.Add((item, key));
         }
 
-        foreach (ResolvedWorkItem item in declarationOrder)
+        foreach ((ResolvedWorkItem item, string reference) in declarationOrder)
         {
-            ValidateParentConfiguration(item, byKey, issues);
+            ValidateParentConfiguration(item, reference, byLocalId, issues);
+            ValidateLinkConfiguration(item, reference, byLocalId, issues);
         }
 
         if (issues.Count > 0)
@@ -70,114 +68,270 @@ public static class SyncPlanner
             return Result.Fail<SyncPlan>(issues);
         }
 
+        DetectParentCycles(declarationOrder, byLocalId, issues);
+        if (issues.Count > 0)
+        {
+            return Result.Fail<SyncPlan>(issues);
+        }
+
         List<SyncPlanItem> planItems = new List<SyncPlanItem>(declarationOrder.Count);
         Dictionary<string, int> depths = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        Dictionary<string, int> state = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        List<string> chain = [];
 
-        foreach (ResolvedWorkItem item in declarationOrder)
+        foreach (int index in OrderByDependencies(declarationOrder))
         {
-            Visit(item.Key);
+            (ResolvedWorkItem item, string reference) = declarationOrder[index];
+            int depth = GetDepth(item);
+            string? parentReference = item.Parent?.LocalId is { } parentLocalId
+                && byLocalId.TryGetValue(parentLocalId, out ResolvedWorkItem? parent)
+                && !string.Equals(parentLocalId, item.Id.LocalId, StringComparison.OrdinalIgnoreCase)
+                    ? parent.Id.LocalId
+                    : null;
+
+            AddPlanItem(item, reference, depth, parentReference);
         }
 
         return issues.Count == 0
             ? Result.Ok(new SyncPlan(planItems))
             : Result.Fail<SyncPlan>(issues);
 
-        int Visit(string key)
+        int GetDepth(ResolvedWorkItem item)
         {
-            if (depths.TryGetValue(key, out int knownDepth))
+            if (item.Id.LocalId is not { } localId)
+            {
+                return 0;
+            }
+
+            if (depths.TryGetValue(localId, out int knownDepth))
             {
                 return knownDepth;
             }
 
-            if (state.TryGetValue(key, out int status))
-            {
-                if (status == Visiting)
-                {
-                    ReportCycle(key);
-                }
-
-                return 0;
-            }
-
-            state[key] = Visiting;
-            chain.Add(key);
-
-            ResolvedWorkItem item = byKey[key];
-            string? parentKey = Normalize(item.ParentKey);
-            string? canonicalParent = null;
             int depth = 0;
-
-            if (parentKey is not null)
+            if (item.Parent?.LocalId is { } parentLocalId
+                && !string.Equals(parentLocalId, localId, StringComparison.OrdinalIgnoreCase)
+                && byLocalId.TryGetValue(parentLocalId, out ResolvedWorkItem? parent))
             {
-                if (string.Equals(parentKey, key, StringComparison.OrdinalIgnoreCase))
-                {
-                    ReportCycle(key);
-                }
-                else if (byKey.TryGetValue(parentKey, out ResolvedWorkItem? parent))
-                {
-                    canonicalParent = parent.Key;
-                    depth = Visit(parent.Key) + 1;
-                }
+                depth = GetDepth(parent) + 1;
             }
 
-            chain.RemoveAt(chain.Count - 1);
-            state[key] = Visited;
-            depths[key] = depth;
-            AddPlanItem(item, depth, canonicalParent);
+            depths[localId] = depth;
             return depth;
         }
 
-        void AddPlanItem(ResolvedWorkItem item, int depth, string? parentKey)
+        void AddPlanItem(ResolvedWorkItem item, string reference, int depth, string? parentReference)
         {
             string? effectiveProject = projectOverride ?? Normalize(item.Project);
             string? workItemType = Normalize(item.Spec.WorkItemType);
             string? title = Normalize(item.Spec.Title);
+            int? tfsId = item.Id.TfsId;
 
-            if (item.Id is null)
+            if (tfsId is null)
             {
                 if (effectiveProject is null)
                 {
                     issues.Add(CreateIssue(
-                        $"Work item '{item.Key}' must resolve a project before it can be created.",
-                        $"{item.Key}.project"));
+                        $"Work item '{reference}' must resolve a project before it can be created.",
+                        $"{reference}.project"));
                 }
 
                 if (workItemType is null)
                 {
                     issues.Add(CreateIssue(
-                        $"Work item '{item.Key}' must resolve a type before it can be created.",
-                        $"{item.Key}.type"));
+                        $"Work item '{reference}' must resolve a type before it can be created.",
+                        $"{reference}.type"));
                 }
 
                 if (title is null)
                 {
                     issues.Add(CreateIssue(
-                        $"Work item '{item.Key}' must declare a title before it can be created.",
-                        $"{item.Key}.title"));
+                        $"Work item '{reference}' must declare a title before it can be created.",
+                        $"{reference}.title"));
                 }
             }
 
             string? descriptionHtml = RenderDescription(item, canonicalizer, issues);
-            IReadOnlyList<WorkItemPatchOperation> operations = item.Id is null
+            IReadOnlyList<WorkItemPatchOperation> operations = tfsId is null
                 ? WorkItemPatchBuilder.BuildCreate(item.Spec, descriptionHtml)
-                : WorkItemPatchBuilder.BuildUpdate(item.Spec, descriptionHtml);
+                : BuildUpdateOperations(item.Spec, descriptionHtml);
 
             planItems.Add(new SyncPlanItem
             {
-                Key = item.Key,
+                Reference = reference,
+                LocalId = item.Id.LocalId,
                 Depth = depth,
-                ParentKey = parentKey,
-                ParentId = item.ParentId,
+                ParentReference = parentReference,
+                ParentId = item.Parent?.Id,
                 Project = effectiveProject,
-                Id = item.Id,
+                TfsId = tfsId,
                 WorkItemType = workItemType,
                 Title = title,
                 DescriptionHtml = descriptionHtml,
                 Links = item.Links,
+                LinkTypes = BuildLinkTypes(item),
+                TagsDeclared = item.DeclaresTags || item.Spec.Tags.Count > 0,
+                Tags = item.Spec.Tags,
+                ClearsParent = item.ClearsParent,
+                Reconcile = item.Reconcile,
                 Operations = operations,
             });
+        }
+    }
+
+    private static List<int> OrderByDependencies(
+        List<(ResolvedWorkItem Item, string Reference)> declarationOrder)
+    {
+        int count = declarationOrder.Count;
+        Dictionary<string, int> indexByLocalId = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (int index = 0; index < count; index++)
+        {
+            if (declarationOrder[index].Item.Id.LocalId is { } localId)
+            {
+                indexByLocalId[localId] = index;
+            }
+        }
+
+        int[] indegree = new int[count];
+        List<int>[] dependents = new List<int>[count];
+        for (int index = 0; index < count; index++)
+        {
+            dependents[index] = [];
+        }
+
+        for (int dependent = 0; dependent < count; dependent++)
+        {
+            ResolvedWorkItem item = declarationOrder[dependent].Item;
+            HashSet<int> dependencies = [];
+
+            if (item.Parent?.LocalId is { } parentLocalId
+                && indexByLocalId.TryGetValue(parentLocalId, out int parentIndex)
+                && parentIndex != dependent)
+            {
+                dependencies.Add(parentIndex);
+            }
+
+            foreach (WorkItemLink link in item.Links)
+            {
+                if (link.TargetLocalId is { } targetLocalId
+                    && indexByLocalId.TryGetValue(targetLocalId, out int targetIndex)
+                    && targetIndex != dependent)
+                {
+                    dependencies.Add(targetIndex);
+                }
+            }
+
+            indegree[dependent] = dependencies.Count;
+            foreach (int dependency in dependencies)
+            {
+                dependents[dependency].Add(dependent);
+            }
+        }
+
+        List<int> order = new List<int>(count);
+        bool[] emitted = new bool[count];
+        for (int step = 0; step < count; step++)
+        {
+            int next = FindNext();
+            if (next < 0)
+            {
+                // Parent cycles already failed validation. A remaining cycle can only come from
+                // non-parent links, which the executor resolves through its deferred second pass.
+                next = Array.FindIndex(emitted, static value => !value);
+            }
+
+            emitted[next] = true;
+            order.Add(next);
+            foreach (int dependent in dependents[next])
+            {
+                if (indegree[dependent] > 0)
+                {
+                    indegree[dependent]--;
+                }
+            }
+        }
+
+        return order;
+
+        int FindNext()
+        {
+            for (int index = 0; index < count; index++)
+            {
+                if (!emitted[index] && indegree[index] == 0)
+                {
+                    return index;
+                }
+            }
+
+            return -1;
+        }
+    }
+
+    private static FrozenSet<string> BuildLinkTypes(ResolvedWorkItem item)
+    {
+        HashSet<string> types = new(item.DeclaredLinkTypes, StringComparer.OrdinalIgnoreCase);
+        foreach (WorkItemLink link in item.Links)
+        {
+            types.Add(link.RelationType);
+        }
+
+        return types.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static IReadOnlyList<WorkItemPatchOperation> BuildUpdateOperations(
+        WorkItemSpec spec,
+        string? descriptionHtml) =>
+        [
+            .. WorkItemPatchBuilder
+                .BuildUpdate(spec, descriptionHtml)
+                .Where(static operation =>
+                    !string.Equals(operation.Path, WorkItemPatchOperation.FieldPath(WorkItemFields.Tags), StringComparison.OrdinalIgnoreCase)),
+        ];
+
+    private static void DetectParentCycles(
+        IReadOnlyList<(ResolvedWorkItem Item, string Reference)> declarationOrder,
+        Dictionary<string, ResolvedWorkItem> byLocalId,
+        List<ValidationIssue> issues)
+    {
+        Dictionary<string, int> state = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        List<string> chain = [];
+
+        foreach ((ResolvedWorkItem item, _) in declarationOrder)
+        {
+            if (item.Id.LocalId is { } localId)
+            {
+                Visit(localId);
+            }
+        }
+
+        void Visit(string localId)
+        {
+            if (state.TryGetValue(localId, out int status))
+            {
+                if (status == Visiting)
+                {
+                    ReportCycle(localId);
+                }
+
+                return;
+            }
+
+            state[localId] = Visiting;
+            chain.Add(localId);
+
+            ResolvedWorkItem item = byLocalId[localId];
+            if (item.Parent?.LocalId is { } parentLocalId)
+            {
+                if (string.Equals(parentLocalId, localId, StringComparison.OrdinalIgnoreCase))
+                {
+                    ReportCycle(localId);
+                }
+                else if (byLocalId.ContainsKey(parentLocalId))
+                {
+                    Visit(parentLocalId);
+                }
+            }
+
+            chain.RemoveAt(chain.Count - 1);
+            state[localId] = Visited;
         }
 
         void ReportCycle(string repeatedKey)
@@ -204,51 +358,88 @@ public static class SyncPlanner
 
     private static void ValidateParentConfiguration(
         ResolvedWorkItem item,
-        Dictionary<string, ResolvedWorkItem> byKey,
+        string key,
+        Dictionary<string, ResolvedWorkItem> byLocalId,
         List<ValidationIssue> issues)
     {
-        string? parentKey = Normalize(item.ParentKey);
-
-        if (parentKey is not null && item.ParentId is not null)
-        {
-            issues.Add(new ValidationIssue
-            {
-                Severity = ValidationSeverity.Error,
-                Code = ValidationCodes.ParentConflict,
-                Message = $"Work item '{item.Key}' declares both parent '{parentKey}' and parentId '{item.ParentId}'; choose one.",
-                Location = $"{item.Key}.parent",
-            });
-        }
-
-        if (item.ParentId is <= 0)
-        {
-            issues.Add(new ValidationIssue
-            {
-                Severity = ValidationSeverity.Error,
-                Code = ValidationCodes.InvalidParentId,
-                Message = $"Work item '{item.Key}' declares an invalid parentId '{item.ParentId}'.",
-                Location = $"{item.Key}.parentId",
-            });
-        }
-
-        if (parentKey is not null && !byKey.ContainsKey(parentKey))
+        if (item.Parent?.LocalId is { } parentLocalId && !byLocalId.ContainsKey(parentLocalId))
         {
             issues.Add(new ValidationIssue
             {
                 Severity = ValidationSeverity.Error,
                 Code = ValidationCodes.UnknownParent,
-                Message = $"Work item '{item.Key}' references unknown parent key '{parentKey}'.",
-                Location = $"{item.Key}.parent",
+                Message = $"Work item '{key}' references unknown parent local id '{parentLocalId}'.",
+                Location = $"{key}.links.parent",
+            });
+        }
+
+        if (item.Parent?.Id is <= 0)
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = ValidationSeverity.Error,
+                Code = ValidationCodes.InvalidLinkTargetId,
+                Message = $"Work item '{key}' declares an invalid parent id '{item.Parent.Id}'.",
+                Location = $"{key}.links.parent",
             });
         }
     }
+
+    private static void ValidateLinkConfiguration(
+        ResolvedWorkItem item,
+        string key,
+        Dictionary<string, ResolvedWorkItem> byLocalId,
+        List<ValidationIssue> issues)
+    {
+        foreach (WorkItemLink link in item.Links)
+        {
+            if (link.TargetLocalId is { } targetLocalId)
+            {
+                if (string.Equals(targetLocalId, item.Id.LocalId, StringComparison.OrdinalIgnoreCase))
+                {
+                    issues.Add(new ValidationIssue
+                    {
+                        Severity = ValidationSeverity.Error,
+                        Code = ValidationCodes.SelfLink,
+                        Message = $"Work item '{key}' links to itself through local id '{targetLocalId}'.",
+                        Location = $"{key}.links",
+                    });
+                }
+                else if (!byLocalId.ContainsKey(targetLocalId))
+                {
+                    issues.Add(new ValidationIssue
+                    {
+                        Severity = ValidationSeverity.Error,
+                        Code = ValidationCodes.UnknownLinkTarget,
+                        Message = $"Work item '{key}' references unknown link target local id '{targetLocalId}'.",
+                        Location = $"{key}.links",
+                    });
+                }
+            }
+
+            if (link.TargetId is <= 0)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.InvalidLinkTargetId,
+                    Message = $"Work item '{key}' declares an invalid link target id '{link.TargetId}'.",
+                    Location = $"{key}.links",
+                });
+            }
+        }
+    }
+
+    private static string CreateReference(ResolvedWorkItem item, int index) =>
+        item.Id.LocalId
+            ?? (item.Id.TfsId is { } tfsId ? $"#{tfsId}" : $"item[{index}]");
 
     private static string? RenderDescription(
         ResolvedWorkItem item,
         IDescriptionCanonicalizer canonicalizer,
         List<ValidationIssue> issues)
     {
-        string? markdown = item.Spec.DescriptionMarkdown;
+        string? markdown = item.Spec.Description;
         if (markdown is null && !string.IsNullOrWhiteSpace(item.Spec.DescriptionFile))
         {
             try
@@ -257,12 +448,12 @@ public static class SyncPlanner
             }
             catch (IOException exception)
             {
-                issues.Add(CreateDescriptionIssue(item.Key, item.Spec.DescriptionFile, exception.Message));
+                issues.Add(CreateDescriptionIssue(CreateReference(item, 0), item.Spec.DescriptionFile, exception.Message));
                 return null;
             }
             catch (UnauthorizedAccessException exception)
             {
-                issues.Add(CreateDescriptionIssue(item.Key, item.Spec.DescriptionFile, exception.Message));
+                issues.Add(CreateDescriptionIssue(CreateReference(item, 0), item.Spec.DescriptionFile, exception.Message));
                 return null;
             }
         }

@@ -48,7 +48,12 @@ public sealed record WorkItemRelationReference
 public sealed record TfsWorkItemRelation
 {
     /// <summary>
-    /// Gets the relation reference name, for example <c>System.LinkTypes.Hierarchy-Reverse</c>.
+    /// Gets the zero-based index of the relation in the work item's <c>relations</c> array.
+    /// </summary>
+    public int Index { get; init; }
+
+    /// <summary>
+    /// Gets the canonical relation reference name, for example <c>System.LinkTypes.Hierarchy-Reverse</c>.
     /// </summary>
     public required string Rel { get; init; }
 
@@ -56,6 +61,11 @@ public sealed record TfsWorkItemRelation
     /// Gets the absolute URL of the related work item, when the API returned one.
     /// </summary>
     public Uri? Url { get; init; }
+
+    /// <summary>
+    /// Gets the target work item identifier parsed from <see cref="Url"/>, when the URL identifies a work item.
+    /// </summary>
+    public int? TargetId { get; init; }
 
     /// <summary>
     /// Gets the relation attributes reported by the API, converted to strings.

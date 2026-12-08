@@ -2,34 +2,35 @@
 
 `tfssync validate` and every command that loads a manifest report stable machine-readable codes.
 Codes starting with `TFSSYNC1` are **errors** that block `apply`; codes starting with `TFSSYNC2`
-are **warnings** that do not block execution.
+are **warnings** that do not block execution. The v0.8 manifest surface is described in
+[ADR-0005](adr/0005-manifest-v08-unification-and-collection-policies.md).
 
 | Code | Severity | Summary |
 | --- | --- | --- |
 | [TFSSYNC1000](#tfssync1000) | Error | YAML cannot be parsed or contains duplicate mapping keys. |
-| [TFSSYNC1001](#tfssync1001) | Error | The document does not match the supported manifest or preset schema (manifests must be single-document). |
+| [TFSSYNC1001](#tfssync1001) | Error | The document does not match the v0.8 manifest or preset schema (legacy v0.7 properties are rejected). |
 | [TFSSYNC1002](#tfssync1002) | Error | A referenced preset directory does not exist. |
 | [TFSSYNC1003](#tfssync1003) | Error | A referenced description file does not exist. |
-| [TFSSYNC1004](#tfssync1004) | Error | An item declares both `descriptionMarkdown` and `descriptionFile`. |
+| [TFSSYNC1004](#tfssync1004) | Error | An item declares both `description` and `descriptionFile`. |
 | [TFSSYNC1005](#tfssync1005) | Error | A description file exists but cannot be read. |
 | [TFSSYNC1006](#tfssync1006) | Error | An item or `defaults` references a preset that is not defined. |
 | [TFSSYNC1007](#tfssync1007) | Error | Preset `presets` inheritance contains a cycle. |
 | [TFSSYNC1008](#tfssync1008) | Error | Two preset documents declare the same preset name. |
-| [TFSSYNC1009](#tfssync1009) | Error | Two work items declare the same `key`. |
+| [TFSSYNC1009](#tfssync1009) | Error | Two work items declare the same local `id`. |
 | [TFSSYNC1010](#tfssync1010) | Error | A required value is missing or invalid. |
-| [TFSSYNC1011](#tfssync1011) | Error | An item declares both `parent` and `parentId`. |
-| [TFSSYNC1012](#tfssync1012) | Error | `parentId` is not a positive integer. |
-| [TFSSYNC1013](#tfssync1013) | Error | `parent` references a key that is not declared in `items`. |
+| [TFSSYNC1013](#tfssync1013) | Error | `links.parent` references a local id that is not declared in `items`. |
 | [TFSSYNC1014](#tfssync1014) | Error | Parent references contain a self-reference or cycle. |
-| [TFSSYNC1015](#tfssync1015) | Error | A field alias targets a reserved top-level field. |
+| [TFSSYNC1015](#tfssync1015) | Error | A field alias targets `System.Title` or `System.Description`. |
 | [TFSSYNC1016](#tfssync1016) | Error | A `fields` block declares both an alias and its target reference name. |
-| [TFSSYNC1017](#tfssync1017) | Error | A `fields` block declares a reserved top-level field. |
-| [TFSSYNC1018](#tfssync1018) | Error | A `links` block or `linkAliases` entry uses the reserved `parent` link type. |
+| [TFSSYNC1017](#tfssync1017) | Error | `fields` declares `System.Title` or `System.Description`, conflicting with `title` / `description`. |
 | [TFSSYNC1019](#tfssync1019) | Error | A `links` target declares a numeric work item id that is not positive. |
-| [TFSSYNC1020](#tfssync1020) | Error | A `links` target references a manifest item key that is not declared. |
-| [TFSSYNC1021](#tfssync1021) | Error | A work item links to itself by key or external id. |
+| [TFSSYNC1020](#tfssync1020) | Error | A `links` target references a local id that is not declared. |
+| [TFSSYNC1021](#tfssync1021) | Error | A work item links to itself by local id or external id. |
 | [TFSSYNC1022](#tfssync1022) | Error | A link type is not a built-in alias, a declared alias, or a dotted reference name. |
 | [TFSSYNC1023](#tfssync1023) | Error | A `links` block declares both an alias and its target reference name. |
+| [TFSSYNC1024](#tfssync1024) | Error | An item `id` is a quoted numeric string, so it is ambiguous. |
+| [TFSSYNC1025](#tfssync1025) | Error | `links.parent` declares a sequence instead of a scalar. |
+| [TFSSYNC1026](#tfssync1026) | Error | `inherit` / `reconcile` targets a scalar field or `links.parent`. |
 | [TFSSYNC2000](#tfssync2000) | Warning | The manifest declares an unsupported schema version. |
 | [TFSSYNC2001](#tfssync2001) | Warning | The manifest does not declare a default project. |
 | [TFSSYNC2002](#tfssync2002) | Warning | The manifest does not declare any work items. |
@@ -46,14 +47,15 @@ YAML (for example with an editor YAML extension). Locations usually include the 
 
 ### TFSSYNC1001
 
-`InvalidSchema` — a value has the wrong shape. Examples: a missing manifest `version`, an empty
-preset `name`, non-scalar `fields` values, a non-boolean root `writeBack`, a `presets` value that
-is neither a string nor a list, a malformed `inlinePresets` entry, a manifest split into multiple
-`---` documents (only preset files may be multi-document), or a personal access token stored in
-`tfs.pat`.
+`InvalidSchema` — a value has the wrong shape or a removed v0.7 property is present. Examples: a
+missing manifest `version`, an empty preset `name`, a non-boolean root `writeBack`, a malformed
+`inlinePresets` entry, a manifest split into multiple `---` documents (only preset files may be
+multi-document), `tfs.pat`, or the legacy properties `key`, top-level `parent` / `parentId`,
+`tags`, `assignedTo`, `areaPath`, `iterationPath`, `state`, `relations`, `descriptionMarkdown`, and
+per-item `inline`.
 
-**Resolve:** match the documented manifest and preset schema (`tfs`, root `writeBack`, root
-`inlinePresets`, and a preset-shaped `defaults`), and keep tokens in `TFS_PAT` instead of YAML.
+**Resolve:** use the v0.8 surface: one `id`, `links.parent`, `fields.System.Tags` (or `Tags`),
+`description`, root `inlinePresets`, and tokens in `TFS_PAT`.
 
 ### TFSSYNC1002
 
@@ -72,7 +74,7 @@ directory.
 
 ### TFSSYNC1004
 
-`DescriptionConflict` — an item declares both `descriptionMarkdown` and `descriptionFile`.
+`DescriptionConflict` — an item declares both `description` and `descriptionFile`.
 
 **Resolve:** keep exactly one description source; both write to `System.Description`.
 
@@ -85,9 +87,9 @@ or invalid encoding).
 
 ### TFSSYNC1006
 
-`MissingPreset` — `presets:` on an item or under `defaults` names a preset that is not present in
-any configured preset directory or in `inlinePresets`. Preset files may contain multiple `---`
-documents, and every document with a `name:` is a candidate preset. When no `presetsPaths` is
+`MissingPreset` — `presets:` on an item, preset, or under `defaults` names a preset that is not
+present in any configured preset directory or in `inlinePresets`. Preset files may contain multiple
+`---` documents, and every document with a `name:` is a candidate preset. When no `presetsPaths` is
 configured and no inline preset defines the name, the error states that no presets directory is
 configured.
 
@@ -111,54 +113,42 @@ files, `---` documents in one file, or an `inlinePresets` entry.
 
 ### TFSSYNC1009
 
-`DuplicateWorkItemKey` — two manifest items share the same `key` (case-insensitive).
+`DuplicateWorkItemKey` — two manifest items share the same local `id` (case-insensitive).
 
-**Resolve:** give every item a unique key; `parent:` references depend on unique keys.
+**Resolve:** give every item a unique non-numeric local id; `links.parent` and link targets depend on
+unique ids. Numeric TFS ids are not unique local references.
 
 ### TFSSYNC1010
 
-`MissingRequiredValue` — a required value is absent or invalid. Typical cases: an item without a
-`key`; a created item without `title`; a created item whose type cannot be resolved from
-`item.type`, its presets, or `defaults.type`; an item with `id: 0` or a negative id; a created item
-that cannot resolve a project.
+`MissingRequiredValue` — a required value is absent or invalid. Typical cases: a created item without
+`title`; a created item whose type cannot be resolved from `item.type`, its presets, or `defaults.type`;
+an item with `id: 0` or a negative id; a created item that cannot resolve a project.
 
 **Resolve:** declare the missing value on the item, in one of its presets, or under `defaults`
 (`defaults.type` is the last type fallback), or supply `--project` / `TFS_PROJECT` / `tfs.project`.
-Items with a positive `id` do not require `type` or `title` because they update an existing work
-item.
-
-### TFSSYNC1011
-
-`ParentConflict` — an item declares both `parent` and `parentId`.
-
-**Resolve:** choose one. Use `parent` for an item in the same manifest and `parentId` for an
-existing work item.
-
-### TFSSYNC1012
-
-`InvalidParentId` — `parentId` is zero or negative.
-
-**Resolve:** use a positive work item identifier.
+Items with a positive integer `id` do not require `type` or `title` because they update an existing
+work item.
 
 ### TFSSYNC1013
 
-`UnknownParent` — `parent` references a key that is not declared in `items`.
+`UnknownParent` — `links.parent` references a local id that is not declared in `items`.
 
-**Resolve:** add the parent item, correct the key, or use `parentId` for an external work item.
+**Resolve:** add the parent item, correct the local id, or use an unquoted positive integer for an
+existing external work item.
 
 ### TFSSYNC1014
 
 `ParentCycle` — parent references form a loop, including an item that is its own parent.
 
-**Resolve:** remove the circular `parent` reference. The message lists the detected chain.
+**Resolve:** remove the circular `links.parent` reference. The message lists the detected chain.
 
 ### TFSSYNC1015
 
-`ReservedFieldAlias` — a `fieldAliases` entry in `defaults` or a preset targets `System.Title`,
-`System.Description`, or `System.Tags`.
+`ReservedFieldAlias` — a `fieldAliases` entry in `defaults` or a preset targets `System.Title` or
+`System.Description`.
 
-**Resolve:** use the top-level item properties `title`, `descriptionMarkdown` /
-`descriptionFile`, and `tags` instead.
+**Resolve:** use the top-level `title` and `description` / `descriptionFile` properties instead.
+`System.Tags` is a normal collection field and may be aliased.
 
 ### TFSSYNC1016
 
@@ -170,37 +160,30 @@ alias and its target reference name (for example `priority` and
 
 ### TFSSYNC1017
 
-`ReservedField` — a `fields` block (in `defaults`, a preset, or a manifest item) declares
-`System.Title`, `System.Description`, or `System.Tags` directly.
+`ReservedField` — a `fields` block declares `System.Title` or `System.Description` while the same
+body also exposes `title` or `description`; both map to the same server field.
 
-**Resolve:** move the value to `title`, `descriptionMarkdown` / `descriptionFile`, or `tags`.
-Reserved fields are owned by those properties and are ignored by patch generation.
-
-### TFSSYNC1018
-
-`ReservedLinkType` — a `links` block key, or a `linkAliases` entry in `defaults` or a preset (name
-or target), uses `parent` or `System.LinkTypes.Hierarchy-Reverse`.
-
-**Resolve:** declare hierarchy with `parent` or `parentId`. Use `links` only for other relations
-(`related`, `predecessor`, `testedBy`, custom types, and so on).
+**Resolve:** keep the value in `title` or `description` / `descriptionFile`. `System.Tags` (or the
+`Tags` alias) is declared in `fields` and is not reserved.
 
 ### TFSSYNC1019
 
 `InvalidLinkTargetId` — a `links` target is an unquoted integer that is zero or negative.
 
-**Resolve:** use a positive work item id, or quote the value to reference a manifest key. Unquoted
-`4321` is an external TFS id; `"4321"` is a key.
+**Resolve:** use a positive work item id, or write a non-numeric local id. Unquoted `4321` is an
+external TFS id; a non-numeric string such as `task-api` is a local id.
 
 ### TFSSYNC1020
 
-`UnknownLinkTarget` — a `links` target is a string/key that is not declared in `items`.
+`UnknownLinkTarget` — a `links` target is a local id that is not declared in `items`.
 
-**Resolve:** add the target item, correct the key, or use an unquoted positive integer for an
+**Resolve:** add the target item, correct the local id, or use an unquoted positive integer for an
 existing external work item.
 
 ### TFSSYNC1021
 
-`SelfLink` — an item declares `links` that target itself, either by its own key or by its own `id`.
+`SelfLink` — an item declares `links` that target itself, either by its own local id or by its own
+`id`.
 
 **Resolve:** link to a different work item; self-relations are not created.
 
@@ -208,8 +191,7 @@ existing external work item.
 
 `UnknownLinkType` — a `links` key is not one of the built-in aliases (`predecessor`, `successor`,
 `related`, `child`, `duplicate`, `duplicateOf`, `testedBy`, `tests`), not a `linkAliases` entry in
-`defaults` or a preset, and does not contain a `.` that would make it a full relation reference
-name.
+`defaults` or a preset, and does not contain a `.` that would make it a full relation reference name.
 
 **Resolve:** use a built-in alias, declare the alias under `linkAliases`, or spell the full dotted
 reference name such as `Custom.Link.Reviewed`.
@@ -220,6 +202,28 @@ reference name such as `Custom.Link.Reviewed`.
 maps to (for example `related` and `System.LinkTypes.Related`).
 
 **Resolve:** keep one spelling per `links` block; both entries resolve to the same relation type.
+
+### TFSSYNC1024
+
+`AmbiguousNumericId` — an item `id` is a quoted numeric string such as `"12345"`.
+
+**Resolve:** use an unquoted positive integer for an existing TFS item, or a non-numeric string for
+a local id.
+
+### TFSSYNC1025
+
+`ParentLinkSequence` — `links.parent` declares a list of targets.
+
+**Resolve:** declare one parent as a scalar local id, an unquoted positive integer, or `null` to
+detach the hierarchy link.
+
+### TFSSYNC1026
+
+`PolicyOnScalar` — `inherit` or `reconcile` targets a scalar field or `links.parent`.
+
+**Resolve:** declare policies only for collection fields such as `System.Tags` and multi-target link
+types (`related`, `predecessor`, custom types, and so on). Use `links.default` as the per-type
+fallback.
 
 ## Warnings
 
@@ -241,3 +245,14 @@ reject the document.
 `EmptyManifest` — `items` is empty or absent.
 
 **Resolve:** add at least one work item, or remove the manifest if it is intentionally empty.
+
+## Retired codes
+
+The following codes belonged to the v0.7 manifest surface and are no longer emitted. Legacy
+properties are now rejected with `TFSSYNC1001`, and hierarchy is expressed with `links.parent`.
+
+| Code | Former meaning |
+| --- | --- |
+| `TFSSYNC1011` | An item declared both `parent` and `parentId`. |
+| `TFSSYNC1012` | `parentId` was not a positive integer. |
+| `TFSSYNC1018` | A `links` block or `linkAliases` entry used the reserved `parent` link type. |

@@ -18,7 +18,7 @@ public sealed record WorkItemSpec
     /// <summary>
     /// Gets the effective inline Markdown description.
     /// </summary>
-    public string? DescriptionMarkdown { get; init; }
+    public string? Description { get; init; }
 
     /// <summary>
     /// Gets the effective path to a Markdown description file.

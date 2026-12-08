@@ -2,27 +2,17 @@ using YamlDotNet.Serialization;
 
 namespace TfsSync.Core.Infrastructure.Yaml;
 
-internal interface IPresetBodyYaml
+/// <summary>
+/// The raw YAML shape shared by presets, inline presets, manifest defaults, and work items.
+/// </summary>
+internal class WorkItemTemplateYaml
 {
-    object? Presets { get; }
-
-    string? Type { get; }
-
-    string? HtmlProfile { get; }
-
-    Dictionary<string, object?>? Fields { get; }
-
-    Dictionary<string, object?>? FieldAliases { get; }
-
-    Dictionary<string, object?>? LinkAliases { get; }
-
-    object? Tags { get; }
-}
-
-internal sealed class PresetYaml : IPresetBodyYaml
-{
-    [YamlMember(Alias = "name")]
-    public string? Name { get; set; }
+    private object? _legacyTags;
+    private object? _legacyAssignedTo;
+    private object? _legacyAreaPath;
+    private object? _legacyIterationPath;
+    private object? _legacyState;
+    private object? _legacyDescriptionMarkdown;
 
     [YamlMember(Alias = "presets")]
     public object? Presets { get; set; }
@@ -30,11 +20,23 @@ internal sealed class PresetYaml : IPresetBodyYaml
     [YamlMember(Alias = "type")]
     public string? Type { get; set; }
 
+    [YamlMember(Alias = "title")]
+    public string? Title { get; set; }
+
+    [YamlMember(Alias = "description")]
+    public string? Description { get; set; }
+
+    [YamlMember(Alias = "descriptionFile")]
+    public string? DescriptionFile { get; set; }
+
     [YamlMember(Alias = "htmlProfile")]
     public string? HtmlProfile { get; set; }
 
     [YamlMember(Alias = "fields")]
     public Dictionary<string, object?>? Fields { get; set; }
+
+    [YamlMember(Alias = "links")]
+    public WorkItemLinksYaml? Links { get; set; }
 
     [YamlMember(Alias = "fieldAliases")]
     public Dictionary<string, object?>? FieldAliases { get; set; }
@@ -42,8 +44,95 @@ internal sealed class PresetYaml : IPresetBodyYaml
     [YamlMember(Alias = "linkAliases")]
     public Dictionary<string, object?>? LinkAliases { get; set; }
 
-    [YamlMember(Alias = "tags")]
-    public object? Tags { get; set; }
+    [YamlMember(Alias = "inherit")]
+    public PolicyYaml? Inherit { get; set; }
+
+    [YamlMember(Alias = "reconcile")]
+    public PolicyYaml? Reconcile { get; set; }
+
+    public object? Tags
+    {
+        get => _legacyTags;
+        set
+        {
+            _legacyTags = value;
+            TagsDeclared = true;
+        }
+    }
+
+    public object? AssignedTo
+    {
+        get => _legacyAssignedTo;
+        set
+        {
+            _legacyAssignedTo = value;
+            AssignedToDeclared = true;
+        }
+    }
+
+    public object? AreaPath
+    {
+        get => _legacyAreaPath;
+        set
+        {
+            _legacyAreaPath = value;
+            AreaPathDeclared = true;
+        }
+    }
+
+    public object? IterationPath
+    {
+        get => _legacyIterationPath;
+        set
+        {
+            _legacyIterationPath = value;
+            IterationPathDeclared = true;
+        }
+    }
+
+    public object? State
+    {
+        get => _legacyState;
+        set
+        {
+            _legacyState = value;
+            StateDeclared = true;
+        }
+    }
+
+    public object? DescriptionMarkdown
+    {
+        get => _legacyDescriptionMarkdown;
+        set
+        {
+            _legacyDescriptionMarkdown = value;
+            DescriptionMarkdownDeclared = true;
+        }
+    }
+
+    [YamlIgnore]
+    public bool TagsDeclared { get; private set; }
+
+    [YamlIgnore]
+    public bool AssignedToDeclared { get; private set; }
+
+    [YamlIgnore]
+    public bool AreaPathDeclared { get; private set; }
+
+    [YamlIgnore]
+    public bool IterationPathDeclared { get; private set; }
+
+    [YamlIgnore]
+    public bool StateDeclared { get; private set; }
+
+    [YamlIgnore]
+    public bool DescriptionMarkdownDeclared { get; private set; }
+}
+
+internal sealed class PresetYaml : WorkItemTemplateYaml
+{
+    [YamlMember(Alias = "name")]
+    public string? Name { get; set; }
 }
 
 internal sealed class PresetNameProbe
@@ -123,34 +212,26 @@ internal sealed class TfsSettingsYaml
     public bool PatDeclared { get; private set; }
 }
 
-internal sealed class ManifestDefaultsYaml : IPresetBodyYaml
+internal sealed class ManifestDefaultsYaml : WorkItemTemplateYaml
 {
-    [YamlMember(Alias = "presets")]
-    public object? Presets { get; set; }
-
-    [YamlMember(Alias = "type")]
-    public string? Type { get; set; }
-
-    [YamlMember(Alias = "htmlProfile")]
-    public string? HtmlProfile { get; set; }
-
-    [YamlMember(Alias = "fields")]
-    public Dictionary<string, object?>? Fields { get; set; }
-
-    [YamlMember(Alias = "fieldAliases")]
-    public Dictionary<string, object?>? FieldAliases { get; set; }
-
-    [YamlMember(Alias = "linkAliases")]
-    public Dictionary<string, object?>? LinkAliases { get; set; }
-
-    [YamlMember(Alias = "tags")]
-    public object? Tags { get; set; }
 }
 
 /// <summary>
-/// Holds the normalized values shared by presets, inline presets, and manifest defaults.
+/// Represents an <c>inherit</c> or <c>reconcile</c> policy mapping.
 /// </summary>
-internal sealed record PresetBody
+internal sealed class PolicyYaml
+{
+    [YamlMember(Alias = "fields")]
+    public Dictionary<string, object?>? Fields { get; set; }
+
+    [YamlMember(Alias = "links")]
+    public Dictionary<string, object?>? Links { get; set; }
+}
+
+/// <summary>
+/// Holds the normalized values shared by presets, inline presets, manifest defaults, and work items.
+/// </summary>
+internal sealed record TemplateBody
 {
     /// <summary>
     /// Gets the normalized preset names referenced by the body.
@@ -163,6 +244,21 @@ internal sealed record PresetBody
     public string? Type { get; init; }
 
     /// <summary>
+    /// Gets the normalized work item title.
+    /// </summary>
+    public string? Title { get; init; }
+
+    /// <summary>
+    /// Gets the normalized inline description.
+    /// </summary>
+    public string? Description { get; init; }
+
+    /// <summary>
+    /// Gets the normalized description file path.
+    /// </summary>
+    public string? DescriptionFile { get; init; }
+
+    /// <summary>
     /// Gets the normalized HTML rendering profile.
     /// </summary>
     public string? HtmlProfile { get; init; }
@@ -170,7 +266,12 @@ internal sealed record PresetBody
     /// <summary>
     /// Gets the normalized field values.
     /// </summary>
-    public FrozenDictionary<string, string> Fields { get; init; } = FrozenDictionary<string, string>.Empty;
+    public FrozenDictionary<string, FieldValue> Fields { get; init; } = FrozenDictionary<string, FieldValue>.Empty;
+
+    /// <summary>
+    /// Gets the normalized links.
+    /// </summary>
+    public FrozenDictionary<string, LinkValue> Links { get; init; } = FrozenDictionary<string, LinkValue>.Empty;
 
     /// <summary>
     /// Gets the normalized field aliases.
@@ -183,69 +284,121 @@ internal sealed record PresetBody
     public FrozenDictionary<string, string> LinkAliases { get; init; } = FrozenDictionary<string, string>.Empty;
 
     /// <summary>
-    /// Gets the normalized tags.
+    /// Gets the normalized local composition policy.
     /// </summary>
-    public IReadOnlyList<string> Tags { get; init; } = [];
+    public InheritPolicy Inherit { get; init; } = new();
+
+    /// <summary>
+    /// Gets the normalized server reconciliation policy.
+    /// </summary>
+    public ReconcilePolicy Reconcile { get; init; } = new();
 }
 
-internal sealed class WorkItemYaml
+internal sealed class WorkItemYaml : WorkItemTemplateYaml
 {
-    [YamlMember(Alias = "key")]
-    public string? Key { get; set; }
+    private object? _legacyKey;
+    private object? _legacyParent;
+    private object? _legacyParentId;
+    private object? _legacyInline;
 
     [YamlMember(Alias = "id")]
-    public int? Id { get; set; }
+    public WorkItemIdYaml? Id { get; set; }
 
-    [YamlMember(Alias = "presets")]
-    public object? Presets { get; set; }
+    public object? Key
+    {
+        get => _legacyKey;
+        set
+        {
+            _legacyKey = value;
+            KeyDeclared = true;
+        }
+    }
 
-    [YamlMember(Alias = "type")]
-    public string? Type { get; set; }
+    public object? Parent
+    {
+        get => _legacyParent;
+        set
+        {
+            _legacyParent = value;
+            ParentDeclared = true;
+        }
+    }
 
-    [YamlMember(Alias = "title")]
-    public string? Title { get; set; }
+    public object? ParentId
+    {
+        get => _legacyParentId;
+        set
+        {
+            _legacyParentId = value;
+            ParentIdDeclared = true;
+        }
+    }
 
-    [YamlMember(Alias = "descriptionMarkdown")]
-    public string? DescriptionMarkdown { get; set; }
+    public object? Inline
+    {
+        get => _legacyInline;
+        set
+        {
+            _legacyInline = value;
+            InlineDeclared = true;
+        }
+    }
 
-    [YamlMember(Alias = "descriptionFile")]
-    public string? DescriptionFile { get; set; }
+    [YamlIgnore]
+    public bool KeyDeclared { get; private set; }
 
-    [YamlMember(Alias = "fields")]
-    public Dictionary<string, object?>? Fields { get; set; }
+    [YamlIgnore]
+    public bool ParentDeclared { get; private set; }
 
-    [YamlMember(Alias = "tags")]
-    public object? Tags { get; set; }
+    [YamlIgnore]
+    public bool ParentIdDeclared { get; private set; }
 
-    [YamlMember(Alias = "htmlProfile")]
-    public string? HtmlProfile { get; set; }
-
-    [YamlMember(Alias = "parent")]
-    public string? ParentKey { get; set; }
-
-    [YamlMember(Alias = "parentId")]
-    public int? ParentId { get; set; }
-
-    [YamlMember(Alias = "links")]
-    public WorkItemLinksYaml? Links { get; set; }
+    [YamlIgnore]
+    public bool InlineDeclared { get; private set; }
 }
 
 /// <summary>
 /// Represents a raw <c>links</c> mapping from link type to its declared targets.
 /// </summary>
-internal sealed class WorkItemLinksYaml : Dictionary<string, List<WorkItemLinkTargetYaml>>
+internal sealed class WorkItemLinksYaml : Dictionary<string, LinkValueYaml>
 {
 }
 
 /// <summary>
-/// Represents one raw link target before the manifest key and external identifier are distinguished.
+/// Represents one raw link value before the declaration shape and target identifiers are resolved.
 /// </summary>
-internal sealed class WorkItemLinkTargetYaml
+internal sealed class LinkValueYaml
 {
     /// <summary>
-    /// Gets the manifest key of the target item.
+    /// Gets a value indicating whether the value was a YAML sequence.
     /// </summary>
-    public string? Key { get; init; }
+    public bool IsSequence { get; init; }
+
+    /// <summary>
+    /// Gets the scalar target; <see langword="null"/> represents an explicit YAML <c>null</c>.
+    /// </summary>
+    public LinkTargetYaml? Target { get; init; }
+
+    /// <summary>
+    /// Gets the targets of a sequence declaration.
+    /// </summary>
+    public IReadOnlyList<LinkTargetYaml> Targets { get; init; } = [];
+
+    /// <summary>
+    /// Gets a value indicating whether the value was empty or malformed.
+    /// </summary>
+    public bool IsInvalid { get; init; }
+}
+
+/// <summary>
+/// Represents one raw link target before the local id and external identifier are distinguished.
+/// </summary>
+internal sealed record LinkTargetYaml
+{
+    /// <summary>
+    /// Gets the local manifest id of the target item.
+    /// </summary>
+    public string? LocalId { get; init; }
 
     /// <summary>
     /// Gets the external work item identifier of the target.
@@ -253,7 +406,28 @@ internal sealed class WorkItemLinkTargetYaml
     public int? Id { get; init; }
 
     /// <summary>
-    /// Gets a value indicating whether the YAML value was empty or not a scalar.
+    /// Gets the optional relation comment.
+    /// </summary>
+    public string? Comment { get; init; }
+}
+
+/// <summary>
+/// Represents a raw <c>id</c> value before an integer is distinguished from a string.
+/// </summary>
+internal sealed class WorkItemIdYaml
+{
+    /// <summary>
+    /// Gets the unquoted integer TFS work item identifier.
+    /// </summary>
+    public int? TfsId { get; init; }
+
+    /// <summary>
+    /// Gets the string local manifest identifier.
+    /// </summary>
+    public string? LocalId { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the value was not a scalar.
     /// </summary>
     public bool IsInvalid { get; init; }
 }

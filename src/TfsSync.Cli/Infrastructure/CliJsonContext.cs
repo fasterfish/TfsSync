@@ -23,13 +23,15 @@ internal sealed class ApplyDryRunJson
 /// </summary>
 internal sealed class ApplyDryRunItemJson
 {
-    public string Key { get; init; } = string.Empty;
+    public string? LocalId { get; init; }
+
+    public int? Id { get; init; }
 
     public string Operation { get; init; } = string.Empty;
 
     public int Depth { get; init; }
 
-    public string? ParentKey { get; init; }
+    public string? ParentLocalId { get; init; }
 
     public int? ParentId { get; init; }
 
@@ -38,8 +40,6 @@ internal sealed class ApplyDryRunItemJson
     public string? WorkItemType { get; init; }
 
     public string? Title { get; init; }
-
-    public int? Id { get; init; }
 
     public ApplyDryRunLinkJson[] Links { get; init; } = [];
 }
@@ -51,7 +51,7 @@ internal sealed class ApplyDryRunLinkJson
 {
     public string Rel { get; init; } = string.Empty;
 
-    public string? TargetKey { get; init; }
+    public string? TargetLocalId { get; init; }
 
     public int? TargetId { get; init; }
 }
@@ -83,11 +83,11 @@ internal sealed class ApplyLiveJson
 /// </summary>
 internal sealed class ApplyLiveItemJson
 {
-    public string Key { get; init; } = string.Empty;
-
-    public string Outcome { get; init; } = string.Empty;
+    public string? LocalId { get; init; }
 
     public int? Id { get; init; }
+
+    public string Outcome { get; init; } = string.Empty;
 
     public string? Message { get; init; }
 }

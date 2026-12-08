@@ -18,24 +18,41 @@ public sealed class PresetLoaderTests
               - base
               - shared
             type: Task
+            title: Backend task
+            description: "# Details"
             htmlProfile: inline-styled
             fields:
               Microsoft.VSTS.Common.Priority: 2
               Custom.Flag: true
-            tags: backend
+              System.Tags: "backend; api"
+            links:
+              related: base
+            inherit:
+              fields:
+                System.Tags: override
+            reconcile:
+              fields:
+                System.Tags: replace
             """;
 
-        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<Preset>> result = Loader.Parse(yaml);
 
         result.IsSuccess.ShouldBeTrue();
-        PresetDocument preset = result.Value.ShouldHaveSingleItem();
+        Preset preset = result.Value.ShouldHaveSingleItem();
         preset.Name.ShouldBe("backend-task");
         preset.Presets.ShouldBe(["base", "shared"], ignoreOrder: false);
         preset.Type.ShouldBe("Task");
+        preset.Title.ShouldBe("Backend task");
+        preset.Description.ShouldBe("# Details");
         preset.HtmlProfile.ShouldBe("inline-styled");
-        preset.Fields["Microsoft.VSTS.Common.Priority"].ShouldBe("2");
-        preset.Fields["Custom.Flag"].ShouldBe("true");
-        preset.Tags.ShouldBe(["backend"], ignoreOrder: false);
+        preset.Fields["Microsoft.VSTS.Common.Priority"].Scalar.ShouldBe("2");
+        preset.Fields["Custom.Flag"].Scalar.ShouldBe("true");
+        preset.Fields["System.Tags"].Values.ShouldBe(["backend", "api"], ignoreOrder: false);
+        LinkValue related = preset.Links["related"];
+        related.Target.ShouldNotBeNull();
+        related.Target.LocalId.ShouldBe("base");
+        preset.Inherit.GetField("System.Tags").ShouldBe(InheritMode.Override);
+        preset.Reconcile.GetField("System.Tags").ShouldBe(ReconcileMode.Replace);
     }
 
     [Fact]
@@ -50,10 +67,10 @@ public sealed class PresetLoaderTests
               priority: 2
             """;
 
-        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<Preset>> result = Loader.Parse(yaml);
 
         result.IsSuccess.ShouldBeTrue();
-        PresetDocument preset = result.Value.ShouldHaveSingleItem();
+        Preset preset = result.Value.ShouldHaveSingleItem();
         preset.FieldAliases["priority"].ShouldBe("Microsoft.VSTS.Common.Priority");
         preset.FieldAliases["AREA"].ShouldBe("System.AreaPath");
         preset.Fields.ContainsKey("priority").ShouldBeTrue();
@@ -69,7 +86,7 @@ public sealed class PresetLoaderTests
               "": Microsoft.VSTS.Common.Priority
             """;
 
-        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<Preset>> result = Loader.Parse(yaml);
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
@@ -84,7 +101,7 @@ public sealed class PresetLoaderTests
               priority: "   "
             """;
 
-        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<Preset>> result = Loader.Parse(yaml);
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
@@ -100,24 +117,121 @@ public sealed class PresetLoaderTests
                 nested: Microsoft.VSTS.Common.Priority
             """;
 
-        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<Preset>> result = Loader.Parse(yaml);
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
     }
 
     [Fact]
-    public void Parse_ScalarPresetsAndDuplicateParents_NormalizesAndDeduplicates()
+    public void Parse_PresetList_DeduplicatesCaseInsensitively()
     {
         const string yaml = """
             name: leaf
             presets: [base, Base]
             """;
 
-        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<Preset>> result = Loader.Parse(yaml);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.ShouldHaveSingleItem().Presets.ShouldBe(["base"], ignoreOrder: false);
+    }
+
+    [Fact]
+    public void Parse_TagsList_DeduplicatesCaseInsensitively()
+    {
+        const string yaml = """
+            name: tags
+            fields:
+              System.Tags: [alpha, ALPHA, beta]
+            """;
+
+        Result<IReadOnlyList<Preset>> result = Loader.Parse(yaml);
+
+        result.IsSuccess.ShouldBeTrue();
+        FieldValue tags = result.Value.ShouldHaveSingleItem().Fields["System.Tags"];
+        tags.IsList.ShouldBeTrue();
+        tags.Values.ShouldBe(["alpha", "beta"], ignoreOrder: false);
+    }
+
+    [Fact]
+    public void Parse_TagsAliasSemicolonString_NormalizesToList()
+    {
+        const string yaml = """
+            name: tags
+            fields:
+              Tags: "alpha; beta; alpha"
+            """;
+
+        Result<IReadOnlyList<Preset>> result = Loader.Parse(yaml);
+
+        result.IsSuccess.ShouldBeTrue();
+        FieldValue tags = result.Value.ShouldHaveSingleItem().Fields["Tags"];
+        tags.IsList.ShouldBeTrue();
+        tags.Values.ShouldBe(["alpha", "beta"], ignoreOrder: false);
+    }
+
+    [Fact]
+    public void Parse_NonTagFieldList_ReportsSchemaError()
+    {
+        const string yaml = """
+            name: list
+            fields:
+              Custom.List: [alpha, beta]
+            """;
+
+        Result<IReadOnlyList<Preset>> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue =>
+            issue.Code == ValidationCodes.InvalidSchema &&
+            issue.Location!.Contains("fields.Custom.List", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Parse_RemovedLegacyPresetProperties_AreRejectedWithReplacementHints()
+    {
+        const string yaml = """
+            name: legacy
+            tags: [alpha]
+            assignedTo: user@example.com
+            areaPath: MyProject\Area
+            iterationPath: MyProject\Sprint
+            state: Active
+            descriptionMarkdown: "# Legacy"
+            """;
+
+        Result<IReadOnlyList<Preset>> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldAllBe(issue => issue.Code == ValidationCodes.InvalidSchema);
+        result.Issues.ShouldContain(issue =>
+            issue.Message.Contains("'tags' was removed", StringComparison.Ordinal) &&
+            issue.Message.Contains("System.Tags", StringComparison.Ordinal));
+        result.Issues.ShouldContain(issue => issue.Message.Contains("'assignedTo' was removed", StringComparison.Ordinal));
+        result.Issues.ShouldContain(issue => issue.Message.Contains("'areaPath' was removed", StringComparison.Ordinal));
+        result.Issues.ShouldContain(issue => issue.Message.Contains("'iterationPath' was removed", StringComparison.Ordinal));
+        result.Issues.ShouldContain(issue => issue.Message.Contains("'state' was removed", StringComparison.Ordinal));
+        result.Issues.ShouldContain(issue =>
+            issue.Message.Contains("'descriptionMarkdown' was removed", StringComparison.Ordinal) &&
+            issue.Message.Contains("rename it to 'description'", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Parse_Description_IsMappedWithoutMarkdownSuffix()
+    {
+        const string yaml = """
+            name: described
+            description: "# Heading"
+            """;
+
+        Result<IReadOnlyList<Preset>> result = Loader.Parse(yaml);
+
+        result.IsSuccess.ShouldBeTrue();
+        Preset preset = result.Value.ShouldHaveSingleItem();
+        preset.Description.ShouldBe("# Heading");
+        preset.HasDescription.ShouldBeTrue();
+        preset.HasConflictingDescriptionSources.ShouldBeFalse();
     }
 
     [Fact]
@@ -127,7 +241,7 @@ public sealed class PresetLoaderTests
             type: Task
             """;
 
-        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<Preset>> result = Loader.Parse(yaml);
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
@@ -138,7 +252,7 @@ public sealed class PresetLoaderTests
     {
         const string yaml = "---\n";
 
-        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<Preset>> result = Loader.Parse(yaml);
 
         result.IsFailure.ShouldBeTrue();
         ValidationIssue issue = result.Issues.ShouldHaveSingleItem();
@@ -151,7 +265,7 @@ public sealed class PresetLoaderTests
     {
         const string yaml = "name: [unclosed";
 
-        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<Preset>> result = Loader.Parse(yaml);
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidYaml);
@@ -167,7 +281,7 @@ public sealed class PresetLoaderTests
               System.Title: second
             """;
 
-        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<Preset>> result = Loader.Parse(yaml);
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidYaml);
@@ -183,7 +297,7 @@ public sealed class PresetLoaderTests
                 nested: value
             """;
 
-        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<Preset>> result = Loader.Parse(yaml);
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
@@ -201,7 +315,7 @@ public sealed class PresetLoaderTests
             type: Task
             """;
 
-        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<Preset>> result = Loader.Parse(yaml);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.Count.ShouldBe(2);
@@ -221,10 +335,10 @@ public sealed class PresetLoaderTests
             ---
             """;
 
-        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml);
+        Result<IReadOnlyList<Preset>> result = Loader.Parse(yaml);
 
         result.IsSuccess.ShouldBeTrue();
-        PresetDocument preset = result.Value.ShouldHaveSingleItem();
+        Preset preset = result.Value.ShouldHaveSingleItem();
         preset.Name.ShouldBe("base");
     }
 
@@ -238,7 +352,7 @@ public sealed class PresetLoaderTests
             """;
         string sourcePath = Path.Combine(Path.GetTempPath(), "tfssync-presets", "multi.yaml");
 
-        Result<IReadOnlyList<PresetDocument>> result = Loader.Parse(yaml, sourcePath);
+        Result<IReadOnlyList<Preset>> result = Loader.Parse(yaml, sourcePath);
 
         result.IsFailure.ShouldBeTrue();
         ValidationIssue issue = result.Issues.ShouldHaveSingleItem();
@@ -251,7 +365,7 @@ public sealed class PresetLoaderTests
     {
         using TemporaryDirectory directory = new TemporaryDirectory();
 
-        Result<IReadOnlyList<PresetDocument>> result = Loader.LoadFile(Path.Combine(directory.Path, "none.yaml"));
+        Result<IReadOnlyList<Preset>> result = Loader.LoadFile(Path.Combine(directory.Path, "none.yaml"));
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidYaml);
@@ -269,7 +383,7 @@ public sealed class PresetLoaderTests
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.Count.ShouldBe(2);
-        result.Value.TryGet("base", out PresetDocument? basePreset).ShouldBeTrue();
+        result.Value.TryGet("base", out Preset? basePreset).ShouldBeTrue();
         basePreset.ShouldNotBeNull();
         basePreset.Type.ShouldBe("Feature");
     }
@@ -284,7 +398,7 @@ public sealed class PresetLoaderTests
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.Count.ShouldBe(2);
-        result.Value.TryGet("task", out PresetDocument? task).ShouldBeTrue();
+        result.Value.TryGet("task", out Preset? task).ShouldBeTrue();
         task.ShouldNotBeNull();
         task.Presets.ShouldBe(["base"], ignoreOrder: false);
     }
@@ -337,11 +451,11 @@ public sealed class PresetLoaderTests
             PresetPaths = [directory.Path],
             InlinePresets =
             [
-                new PresetDocument { Name = "from-inline", Type = "Task" },
+                new Preset { Name = "from-inline", Type = "Task" },
             ],
             Items =
             [
-                new WorkItemNode { Key = "item", Presets = ["from-file"] },
+                new WorkItem { Id = WorkItemId.FromLocalId("item"), Presets = ["from-file"] },
             ],
         };
 
@@ -349,10 +463,10 @@ public sealed class PresetLoaderTests
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.Count.ShouldBe(2);
-        result.Value.TryGet("from-file", out PresetDocument? filePreset).ShouldBeTrue();
+        result.Value.TryGet("from-file", out Preset? filePreset).ShouldBeTrue();
         filePreset.ShouldNotBeNull();
         filePreset.Type.ShouldBe("Feature");
-        result.Value.TryGet("from-inline", out PresetDocument? inlinePreset).ShouldBeTrue();
+        result.Value.TryGet("from-inline", out Preset? inlinePreset).ShouldBeTrue();
         inlinePreset.ShouldNotBeNull();
         inlinePreset.Type.ShouldBe("Task");
     }
@@ -376,8 +490,8 @@ public sealed class PresetLoaderTests
             Version = "1",
             InlinePresets =
             [
-                new PresetDocument { Name = "shared" },
-                new PresetDocument { Name = "SHARED" },
+                new Preset { Name = "shared" },
+                new Preset { Name = "SHARED" },
             ],
         };
 
@@ -398,11 +512,11 @@ public sealed class PresetLoaderTests
             PresetPaths = [directory.Path],
             InlinePresets =
             [
-                new PresetDocument { Name = "Shared" },
+                new Preset { Name = "Shared" },
             ],
             Items =
             [
-                new WorkItemNode { Key = "item", Presets = ["shared"] },
+                new WorkItem { Id = WorkItemId.FromLocalId("item"), Presets = ["shared"] },
             ],
         };
 
@@ -441,7 +555,7 @@ public sealed class PresetLoaderTests
         ManifestDocument manifest = new()
         {
             Version = "1",
-            Items = [new WorkItemNode { Key = "item", Presets = ["base"] }],
+            Items = [new WorkItem { Id = WorkItemId.FromLocalId("item"), Presets = ["base"] }],
         };
 
         Result<PresetCatalog> result = Loader.LoadForManifest(manifest);
@@ -464,14 +578,14 @@ public sealed class PresetLoaderTests
         {
             Version = "1",
             PresetPaths = [directory.Path],
-            Items = [new WorkItemNode { Key = "item", Presets = ["base"] }],
+            Items = [new WorkItem { Id = WorkItemId.FromLocalId("item"), Presets = ["base"] }],
         };
 
         Result<PresetCatalog> result = Loader.LoadForManifest(manifest);
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.Count.ShouldBe(1);
-        result.Value.TryGet("base", out PresetDocument? preset).ShouldBeTrue();
+        result.Value.TryGet("base", out Preset? preset).ShouldBeTrue();
         preset.ShouldNotBeNull();
         preset.Type.ShouldBe("Feature");
     }
@@ -485,7 +599,7 @@ public sealed class PresetLoaderTests
         {
             Version = "1",
             PresetPaths = [directory.Path],
-            Items = [new WorkItemNode { Key = "item", WorkItemType = "Task", Title = "Item" }],
+            Items = [new WorkItem { Id = WorkItemId.FromLocalId("item"), Type = "Task", Title = "Item" }],
         };
 
         Result<PresetCatalog> result = Loader.LoadForManifest(manifest);
@@ -499,24 +613,29 @@ public sealed class PresetLoaderTests
     {
         using TemporaryDirectory directory = new TemporaryDirectory();
         directory.WriteFile("child.yaml", "name: child\npresets: [parent]\ntype: Task\n");
-        directory.WriteFile("parent.yaml", "name: parent\ntype: Feature\n");
+        directory.WriteFile("parent.yaml", "name: parent\npresets: [base]\ntype: Feature\n");
+        directory.WriteFile("base.yaml", "name: base\nhtmlProfile: plain\n");
         directory.WriteFile("broken.yaml", "name: [unclosed");
         ManifestDocument manifest = new()
         {
             Version = "1",
             PresetPaths = [directory.Path],
-            Items = [new WorkItemNode { Key = "item", Presets = ["child"] }],
+            Items = [new WorkItem { Id = WorkItemId.FromLocalId("item"), Presets = ["child"] }],
         };
 
         Result<PresetCatalog> result = Loader.LoadForManifest(manifest);
 
         result.IsSuccess.ShouldBeTrue();
-        result.Value.Count.ShouldBe(2);
-        result.Value.TryGet("child", out PresetDocument? child).ShouldBeTrue();
+        result.Value.Count.ShouldBe(3);
+        result.Value.TryGet("child", out Preset? child).ShouldBeTrue();
         child.ShouldNotBeNull();
         child.Presets.ShouldBe(["parent"], ignoreOrder: false);
-        result.Value.TryGet("parent", out PresetDocument? parent).ShouldBeTrue();
+        result.Value.TryGet("parent", out Preset? parent).ShouldBeTrue();
         parent.ShouldNotBeNull();
+        parent.Presets.ShouldBe(["base"], ignoreOrder: false);
         parent.Type.ShouldBe("Feature");
+        result.Value.TryGet("base", out Preset? basePreset).ShouldBeTrue();
+        basePreset.ShouldNotBeNull();
+        basePreset.HtmlProfile.ShouldBe("plain");
     }
 }

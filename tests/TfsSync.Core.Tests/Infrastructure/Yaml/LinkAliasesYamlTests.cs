@@ -18,10 +18,10 @@ public sealed class LinkAliasesYamlTests
               reviewedBy: " Custom.Link.ReviewedBy "
             """;
 
-        Result<IReadOnlyList<PresetDocument>> result = PresetLoader.Parse(yaml);
+        Result<IReadOnlyList<Preset>> result = PresetLoader.Parse(yaml);
 
         result.IsSuccess.ShouldBeTrue();
-        PresetDocument preset = result.Value.ShouldHaveSingleItem();
+        Preset preset = result.Value.ShouldHaveSingleItem();
         preset.LinkAliases["blockedBy"].ShouldBe("System.LinkTypes.Dependency-Reverse");
         preset.LinkAliases["reviewedBy"].ShouldBe("Custom.Link.ReviewedBy");
     }
@@ -52,7 +52,7 @@ public sealed class LinkAliasesYamlTests
               blockedBy: "   "
             """;
 
-        Result<IReadOnlyList<PresetDocument>> result = PresetLoader.Parse(yaml);
+        Result<IReadOnlyList<Preset>> result = PresetLoader.Parse(yaml);
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);

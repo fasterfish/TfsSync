@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../../schemas/preset.schema.json
 # Backend task preset composing `base` and `aliases`.
 name: backend-task
 presets: [base, aliases]
@@ -5,6 +6,4 @@ type: Task
 fields:
   priority: 2
   storyPoints: 3
-tags:
-  - backend
-  - dotnet
+  System.Tags: [backend, dotnet]

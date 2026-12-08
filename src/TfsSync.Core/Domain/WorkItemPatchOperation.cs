@@ -107,6 +107,23 @@ public sealed record WorkItemPatchOperation
         };
     }
 
+    /// <summary>
+    /// Creates an operation that removes a relation by its zero-based server index.
+    /// </summary>
+    /// <param name="index">The zero-based index of the relation in the fetched work item.</param>
+    /// <returns>The remove operation targeting <c>/relations/{index}</c>.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is negative.</exception>
+    public static WorkItemPatchOperation RemoveRelation(int index)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        return new WorkItemPatchOperation
+        {
+            Kind = PatchOperationKind.Remove,
+            Path = $"/relations/{index}",
+            Value = null,
+        };
+    }
+
     private static WorkItemPatchOperation Create(PatchOperationKind kind, string fieldName, object? value) =>
         new()
         {

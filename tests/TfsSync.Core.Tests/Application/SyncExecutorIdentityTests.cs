@@ -166,9 +166,8 @@ public sealed class SyncExecutorIdentityTests
     {
         ResolvedWorkItem item = new()
         {
-            Key = "root",
+            Id = WorkItemId.FromTfsId(3),
             Project = "P",
-            Id = 3,
             Spec = new WorkItemSpec
             {
                 WorkItemType = "Task",

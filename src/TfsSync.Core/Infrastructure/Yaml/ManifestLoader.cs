@@ -98,19 +98,19 @@ public sealed class ManifestLoader
 
         IReadOnlyList<string> presetPaths = BuildPresetPaths(model, normalizedSource, issues);
         TfsSettings tfs = BuildTfsSettings(model.Tfs, normalizedSource, issues);
-        ManifestDefaults defaults = BuildDefaults(model.Defaults, normalizedSource, issues);
+        WorkItemTemplate defaults = BuildDefaults(model.Defaults, normalizedSource, issues);
         bool writeBack = ReadWriteBack(model, normalizedSource, issues);
-        IReadOnlyList<PresetDocument> inlinePresets = BuildInlinePresets(
+        IReadOnlyList<Preset> inlinePresets = BuildInlinePresets(
             model.InlinePresets,
             normalizedSource,
             issues);
 
-        List<WorkItemNode> items = new List<WorkItemNode>(model.Items?.Count ?? 0);
+        List<WorkItem> items = new List<WorkItem>(model.Items?.Count ?? 0);
         if (model.Items is not null)
         {
             for (int index = 0; index < model.Items.Count; index++)
             {
-                WorkItemNode? item = BuildNode(
+                WorkItem? item = BuildNode(
                     model.Items[index],
                     YamlDocumentSupport.CombineLocation(normalizedSource, $"items[{index}]"),
                     issues);
@@ -203,12 +203,12 @@ public sealed class ManifestLoader
         return false;
     }
 
-    private static List<PresetDocument> BuildInlinePresets(
+    private static List<Preset> BuildInlinePresets(
         List<PresetYaml>? models,
         string? sourcePath,
         List<ValidationIssue> issues)
     {
-        List<PresetDocument> presets = new(models?.Count ?? 0);
+        List<Preset> presets = new(models?.Count ?? 0);
         if (models is null)
         {
             return presets;
@@ -237,52 +237,62 @@ public sealed class ManifestLoader
                 continue;
             }
 
-            if (!YamlDocumentSupport.TryBuildPresetBody(model, location, issues, out PresetBody? body))
+            if (!YamlDocumentSupport.TryBuildTemplateBody(model, location, issues, out TemplateBody? body))
             {
                 continue;
             }
 
-            presets.Add(new PresetDocument
+            presets.Add(new Preset
             {
                 Name = name,
                 Presets = body.Presets,
                 Type = body.Type,
+                Title = body.Title,
+                Description = body.Description,
+                DescriptionFile = body.DescriptionFile,
                 HtmlProfile = body.HtmlProfile,
                 Fields = body.Fields,
+                Links = body.Links,
                 FieldAliases = body.FieldAliases,
                 LinkAliases = body.LinkAliases,
-                Tags = body.Tags,
+                Inherit = body.Inherit,
+                Reconcile = body.Reconcile,
             });
         }
 
         return presets;
     }
 
-    private static ManifestDefaults BuildDefaults(
+    private static WorkItemTemplate BuildDefaults(
         ManifestDefaultsYaml? model,
         string? sourcePath,
         List<ValidationIssue> issues)
     {
         if (model is null)
         {
-            return new ManifestDefaults();
+            return new WorkItemTemplate();
         }
 
         string defaultsLocation = YamlDocumentSupport.CombineLocation(sourcePath, "defaults");
-        if (!YamlDocumentSupport.TryBuildPresetBody(model, defaultsLocation, issues, out PresetBody? body))
+        if (!YamlDocumentSupport.TryBuildTemplateBody(model, defaultsLocation, issues, out TemplateBody? body))
         {
-            return new ManifestDefaults();
+            return new WorkItemTemplate();
         }
 
-        return new ManifestDefaults
+        return new WorkItemTemplate
         {
             Presets = body.Presets,
             Type = body.Type,
+            Title = body.Title,
+            Description = body.Description,
+            DescriptionFile = body.DescriptionFile,
             HtmlProfile = body.HtmlProfile,
             Fields = body.Fields,
+            Links = body.Links,
             FieldAliases = body.FieldAliases,
             LinkAliases = body.LinkAliases,
-            Tags = body.Tags,
+            Inherit = body.Inherit,
+            Reconcile = body.Reconcile,
         };
     }
 
@@ -338,42 +348,57 @@ public sealed class ManifestLoader
         return result;
     }
 
-    private static WorkItemNode? BuildNode(WorkItemYaml model, string location, List<ValidationIssue> issues)
+    private static WorkItem? BuildNode(WorkItemYaml model, string location, List<ValidationIssue> issues)
     {
         int issuesBefore = issues.Count;
 
-        string fieldsLocation = $"{location}.fields";
-        YamlDocumentSupport.TryBuildFields(model.Fields, fieldsLocation, issues, out FrozenDictionary<string, string> fields);
+        YamlDocumentSupport.ReportLegacyWorkItemProperties(model, location, issues);
 
-        string tagsLocation = $"{location}.tags";
-        YamlDocumentSupport.TryNormalizeTags(model.Tags, tagsLocation, issues, out IReadOnlyList<string> tags);
+        if (!YamlDocumentSupport.TryBuildTemplateBody(model, location, issues, out TemplateBody? body))
+        {
+            return null;
+        }
 
-        string presetsLocation = $"{location}.presets";
-        YamlDocumentSupport.TryNormalizePresets(model.Presets, presetsLocation, issues, out IReadOnlyList<string> presets);
-
-        string linksLocation = $"{location}.links";
-        YamlDocumentSupport.TryBuildLinks(model.Links, linksLocation, issues, out FrozenDictionary<string, IReadOnlyList<WorkItemLinkTarget>> links);
+        WorkItemId id = WorkItemId.None;
+        if (model.Id is not null)
+        {
+            if (model.Id.IsInvalid)
+            {
+                issues.Add(YamlDocumentSupport.CreateSchemaIssue(
+                    ValidationCodes.InvalidSchema,
+                    "'id' must be an unquoted integer TFS id, a non-numeric local id string, or null.",
+                    $"{location}.id"));
+            }
+            else if (model.Id.TfsId is { } tfsId)
+            {
+                id = WorkItemId.FromTfsId(tfsId);
+            }
+            else if (model.Id.LocalId is { } localId)
+            {
+                id = WorkItemId.FromLocalId(localId);
+            }
+        }
 
         if (issues.Count > issuesBefore)
         {
             return null;
         }
 
-        return new WorkItemNode
+        return new WorkItem
         {
-            Key = YamlDocumentSupport.NormalizeOptionalText(model.Key) ?? string.Empty,
-            Id = model.Id,
-            Presets = presets,
-            WorkItemType = YamlDocumentSupport.NormalizeOptionalText(model.Type),
-            Title = YamlDocumentSupport.NormalizeOptionalText(model.Title),
-            DescriptionMarkdown = YamlDocumentSupport.NormalizeDescription(model.DescriptionMarkdown),
-            DescriptionFile = YamlDocumentSupport.NormalizeOptionalText(model.DescriptionFile),
-            Fields = fields,
-            Tags = tags,
-            HtmlProfile = YamlDocumentSupport.NormalizeOptionalText(model.HtmlProfile),
-            Links = links,
-            ParentKey = YamlDocumentSupport.NormalizeOptionalText(model.ParentKey),
-            ParentId = model.ParentId,
+            Id = id,
+            Presets = body.Presets,
+            Type = body.Type,
+            Title = body.Title,
+            Description = body.Description,
+            DescriptionFile = body.DescriptionFile,
+            HtmlProfile = body.HtmlProfile,
+            Fields = body.Fields,
+            Links = body.Links,
+            FieldAliases = body.FieldAliases,
+            LinkAliases = body.LinkAliases,
+            Inherit = body.Inherit,
+            Reconcile = body.Reconcile,
         };
     }
 

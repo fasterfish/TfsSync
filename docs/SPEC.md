@@ -4,8 +4,8 @@
 Open-source **.NET 10** CLI (`tfssync`) for declaring, validating, planning, and syncing work item hierarchies (Epic -> Feature -> User Story -> Task / Bug) to **self-hosted Azure DevOps Server / TFS**, while remaining 100% API-compatible with **Azure DevOps Services (Cloud)** for integration testing and broader open-source usability.
 
 ## 2. Core Functional Requirements
-- **Cascading YAML Presets**: Reusable base presets referenced via `presets` and overridden by team/task presets; cycle detection; deterministic merge rules (scalars override, field maps merge case-insensitively, tags merge/deduplicate or replace).
-- **Manifest Hierarchy**: Flat `items` list of work items with unique `key`, optional existing `id` (update vs create), `presets`, `type`, `title`, inline `descriptionMarkdown` or external `descriptionFile`, `htmlProfile`, `fields`, `tags`, and an explicit parent reference: `parent` (the key of another item in the same manifest) or `parentId` (an existing TFS work item). Parent cycles, self-parenting, unknown keys, and conflicting `parent`/`parentId` declarations are rejected during validation; the planner topologically orders items parent-first.
+- **Cascading YAML Presets**: Reusable base presets referenced via `presets` and overridden by team/task presets; recursive inheritance with cycle detection; deterministic merge rules. `inherit` (`extend` default | `override`) controls local composition of collection fields and multi-target link types and binds to the declaring node.
+- **Manifest Hierarchy (v0.8.0)**: Flat `items` list with a unified `id` (unquoted positive integer = update; non-numeric string = targetable create; omitted = anonymous create), `presets`, `type`, `title`, inline `description` or external `descriptionFile`, `htmlProfile`, dictionary `links`, `fields`, `inherit`, and `reconcile`. Hierarchy is the scalar `links.parent` (`int | string | null`; `null` detaches). Parent cycles, self-parenting, unknown local ids, policy misuse, and legacy v0.7 properties are rejected; the planner orders dependencies (parents and linked local ids) first.
 - **Markdown -> TFS HTML Pipeline**: `Markdig` (`UseAdvancedExtensions()`) + deterministic post-processing profiles (`plain`, `default`, `inline-styled`). Always strips `<style>` and `<script>` tags; optional safe inline styles for tables, code blocks, and blockquotes so formatting survives TFS Web UI without admin CSS privileges.
 - **TFS / Azure DevOps REST Client**:
   - Direct `HttpClient` + `System.Text.Json` source generation (`application/json-patch+json`).
@@ -17,7 +17,7 @@ Open-source **.NET 10** CLI (`tfssync`) for declaring, validating, planning, and
   - `inspect <id>` — fetch and render work item fields and parent/child relations.
   - `validate <manifest>` — offline preset resolution, schema/rule validation, error report (exit code `2` on validation failure).
   - `render-html <path> [--profile ...]` — preview sanitized TFS HTML for a `.md` file or manifest.
-  - `apply <manifest> [--dry-run]` — render a deterministic `CREATE` / `UPDATE` / `LINK` plan with `--dry-run`, or execute it parent-first: map created keys to new ids (`System.LinkTypes.Hierarchy-Reverse`), link to external `parentId` items directly, isolate branch failures, print summary table.
+  - `apply <manifest> [--dry-run]` — render a deterministic `CREATE` / `UPDATE` plan with `PARENT` and per-type `LINK` policy lines, or execute it dependency-first: map created local ids to new ids (`System.LinkTypes.Hierarchy-Reverse`), link to external ids directly, isolate branch failures, print summary table.
 
 ## 3. Architecture & Project Layout
 ```text

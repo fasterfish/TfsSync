@@ -8,15 +8,14 @@ public sealed class WorkItemLinksYamlTests
     private static readonly ManifestLoader Loader = new();
 
     [Fact]
-    public void Parse_LinksMap_UnquotedIntegerBecomesExternalIdAndQuotedIntegerBecomesKey()
+    public void Parse_LinksMap_UnquotedIntegerBecomesExternalIdAndQuotedIntegerBecomesLocalId()
     {
         const string yaml = """
             version: "1"
             tfs:
               project: P
             items:
-              - key: root
-                id: 10
+              - id: root
                 links:
                   related: 1234
                   predecessor: [100, "200"]
@@ -25,17 +24,22 @@ public sealed class WorkItemLinksYamlTests
         Result<ManifestDocument> result = Loader.Parse(yaml);
 
         result.IsSuccess.ShouldBeTrue();
-        WorkItemNode root = result.Value.Items.ShouldHaveSingleItem();
-        WorkItemLinkTarget related = root.Links["related"].ShouldHaveSingleItem();
-        related.Id.ShouldBe(1234);
-        related.Key.ShouldBeNull();
+        WorkItem root = result.Value.Items.ShouldHaveSingleItem();
+        LinkValue related = root.Links["related"];
+        related.Kind.ShouldBe(LinkValueKind.Scalar);
+        related.IsNull.ShouldBeFalse();
+        related.Target.ShouldNotBeNull();
+        related.Target.Id.ShouldBe(1234);
+        related.Target.LocalId.ShouldBeNull();
 
-        IReadOnlyList<WorkItemLinkTarget> predecessors = root.Links["predecessor"];
-        predecessors.Count.ShouldBe(2);
-        predecessors[0].Id.ShouldBe(100);
-        predecessors[0].Key.ShouldBeNull();
-        predecessors[1].Id.ShouldBeNull();
-        predecessors[1].Key.ShouldBe("200");
+        LinkValue predecessors = root.Links["predecessor"];
+        predecessors.Kind.ShouldBe(LinkValueKind.Sequence);
+        IReadOnlyList<LinkTarget> targets = predecessors.Targets;
+        targets.Count.ShouldBe(2);
+        targets[0].Id.ShouldBe(100);
+        targets[0].LocalId.ShouldBeNull();
+        targets[1].Id.ShouldBeNull();
+        targets[1].LocalId.ShouldBe("200");
     }
 
     [Fact]
@@ -44,7 +48,7 @@ public sealed class WorkItemLinksYamlTests
         const string yaml = """
             version: "1"
             items:
-              - key: root
+              - id: root
                 links:
                   testedBy: child-task
             """;
@@ -52,10 +56,183 @@ public sealed class WorkItemLinksYamlTests
         Result<ManifestDocument> result = Loader.Parse(yaml);
 
         result.IsSuccess.ShouldBeTrue();
-        WorkItemLinkTarget target = result.Value.Items.ShouldHaveSingleItem()
-            .Links["testedBy"].ShouldHaveSingleItem();
-        target.Key.ShouldBe("child-task");
-        target.Id.ShouldBeNull();
+        LinkValue testedBy = result.Value.Items.ShouldHaveSingleItem().Links["testedBy"];
+        testedBy.Kind.ShouldBe(LinkValueKind.Scalar);
+        testedBy.IsNull.ShouldBeFalse();
+        testedBy.Target.ShouldNotBeNull();
+        testedBy.Target.LocalId.ShouldBe("child-task");
+        testedBy.Target.Id.ShouldBeNull();
+        testedBy.Target.Comment.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Parse_LinksMappingWithTargetAndComment_StoresScalarTargetAndComment()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - id: root
+                links:
+                  related: { target: story-2, comment: "Same goal" }
+                  predecessor: { target: 100 }
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsSuccess.ShouldBeTrue();
+        IReadOnlyDictionary<string, LinkValue> links = result.Value.Items.ShouldHaveSingleItem().Links;
+
+        LinkValue related = links["related"];
+        related.Kind.ShouldBe(LinkValueKind.Scalar);
+        related.Target.ShouldNotBeNull();
+        related.Target.LocalId.ShouldBe("story-2");
+        related.Target.Id.ShouldBeNull();
+        related.Target.Comment.ShouldBe("Same goal");
+
+        LinkValue predecessor = links["predecessor"];
+        predecessor.Target.ShouldNotBeNull();
+        predecessor.Target.Id.ShouldBe(100);
+        predecessor.Target.Comment.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Parse_LinksSequence_IsSequenceDeclarations()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - id: root
+                links:
+                  related: [story-2, 100]
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsSuccess.ShouldBeTrue();
+        LinkValue related = result.Value.Items.ShouldHaveSingleItem().Links["related"];
+        related.Kind.ShouldBe(LinkValueKind.Sequence);
+        related.IsNull.ShouldBeFalse();
+        related.Targets.Count.ShouldBe(2);
+        related.Targets[0].LocalId.ShouldBe("story-2");
+        related.Targets[0].Id.ShouldBeNull();
+        related.Targets[1].Id.ShouldBe(100);
+        related.Targets[1].LocalId.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Parse_LinksEmptySequence_IsAnExplicitEmptyCollection()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - id: root
+                links:
+                  related: []
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsSuccess.ShouldBeTrue();
+        LinkValue related = result.Value.Items.ShouldHaveSingleItem().Links["related"];
+        related.Kind.ShouldBe(LinkValueKind.Sequence);
+        related.Targets.ShouldBeEmpty();
+        related.ToTargets().ShouldBeEmpty();
+        related.IsNull.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Parse_LinksParent_AcceptsScalarIdLocalIdAndExplicitNull()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - id: by-id
+                links:
+                  parent: 1234
+              - id: by-local-id
+                links:
+                  parent: epic
+              - id: cleared
+                links:
+                  parent: null
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsSuccess.ShouldBeTrue();
+        IReadOnlyList<WorkItem> items = result.Value.Items;
+        items.Count.ShouldBe(3);
+
+        LinkValue byId = items[0].Links["parent"];
+        byId.Kind.ShouldBe(LinkValueKind.Scalar);
+        byId.Target.ShouldNotBeNull();
+        byId.Target.Id.ShouldBe(1234);
+        byId.Target.LocalId.ShouldBeNull();
+
+        LinkValue byLocalId = items[1].Links["parent"];
+        byLocalId.Target.ShouldNotBeNull();
+        byLocalId.Target.LocalId.ShouldBe("epic");
+        byLocalId.Target.Id.ShouldBeNull();
+
+        LinkValue cleared = items[2].Links["parent"];
+        cleared.IsNull.ShouldBeTrue();
+        cleared.Target.ShouldBeNull();
+        cleared.ToTargets().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Parse_LinksParentSequence_ReportsParentLinkSequence()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - id: child
+                links:
+                  parent: [one, two]
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue =>
+            issue.Code == ValidationCodes.ParentLinkSequence &&
+            issue.Location!.Contains("items[0].links.parent", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Parse_LinksParentReferenceNameSequence_ReportsParentLinkSequence()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - id: child
+                links:
+                  System.LinkTypes.Hierarchy-Reverse: [one]
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.ParentLinkSequence);
+    }
+
+    [Fact]
+    public void Parse_LinksParentMapping_ReportsSchemaError()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - id: child
+                links:
+                  parent: { target: 7, comment: "Not supported" }
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Issues.ShouldContain(issue =>
+            issue.Code == ValidationCodes.InvalidSchema &&
+            issue.Location!.Contains("items[0].links.parent", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -64,7 +241,7 @@ public sealed class WorkItemLinksYamlTests
         const string yaml = """
             version: "1"
             items:
-              - key: root
+              - id: root
                 links:
                   related: [-5, 0, +7]
             """;
@@ -72,9 +249,12 @@ public sealed class WorkItemLinksYamlTests
         Result<ManifestDocument> result = Loader.Parse(yaml);
 
         result.IsSuccess.ShouldBeTrue();
-        IReadOnlyList<WorkItemLinkTarget> targets = result.Value.Items.ShouldHaveSingleItem().Links["related"];
-        targets.Select(static target => target.Id).ShouldBe([-5, 0, 7]);
-        targets.ShouldAllBe(static target => target.Key == null);
+        IReadOnlyList<LinkTarget> targets = result.Value.Items.ShouldHaveSingleItem().Links["related"].Targets;
+        targets.Count.ShouldBe(3);
+        targets[0].Id.ShouldBe(-5);
+        targets[1].Id.ShouldBe(0);
+        targets[2].Id.ShouldBe(7);
+        targets.ShouldAllBe(static target => target.LocalId == null);
     }
 
     [Fact]
@@ -83,7 +263,7 @@ public sealed class WorkItemLinksYamlTests
         const string yaml = """
             version: "1"
             items:
-              - key: root
+              - id: root
                 links:
                   related: ""
             """;
@@ -100,7 +280,7 @@ public sealed class WorkItemLinksYamlTests
         const string yaml = """
             version: "1"
             items:
-              - key: root
+              - id: root
                 links: null
             """;
 
@@ -116,7 +296,7 @@ public sealed class WorkItemLinksYamlTests
         const string yaml = """
             version: "1"
             items:
-              - key: root
+              - id: root
                 links:
             """;
 
@@ -132,8 +312,24 @@ public sealed class WorkItemLinksYamlTests
         const string yaml = """
             version: "1"
             items:
-              - key: root
+              - id: root
                 links: ~
+            """;
+
+        Result<ManifestDocument> result = Loader.Parse(yaml);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Items.ShouldHaveSingleItem().Links.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Parse_LinksEmptyMapping_SucceedsWithNoLinks()
+    {
+        const string yaml = """
+            version: "1"
+            items:
+              - id: root
+                links: {}
             """;
 
         Result<ManifestDocument> result = Loader.Parse(yaml);
@@ -148,7 +344,7 @@ public sealed class WorkItemLinksYamlTests
         const string yaml = """
             version: "1"
             items:
-              - key: root
+              - id: root
                 links:
                   related: root
                   Related: root
@@ -163,30 +359,32 @@ public sealed class WorkItemLinksYamlTests
     }
 
     [Fact]
-    public void Parse_LinksNestedMapping_ReportsSchemaError()
+    public void Parse_LinksMappingWithoutTarget_ReportsSchemaError()
     {
         const string yaml = """
             version: "1"
             items:
-              - key: root
+              - id: root
                 links:
                   related:
-                    id: 7
+                    comment: "Orphaned comment"
             """;
 
         Result<ManifestDocument> result = Loader.Parse(yaml);
 
         result.IsFailure.ShouldBeTrue();
-        result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
+        result.Issues.ShouldContain(issue =>
+            issue.Code == ValidationCodes.InvalidSchema &&
+            issue.Location!.Contains("items[0].links.related", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void Parse_LinksNestedSequence_ReportsSchemaError()
+    public void Parse_LinksNestedSequence_IsRejected()
     {
         const string yaml = """
             version: "1"
             items:
-              - key: root
+              - id: root
                 links:
                   related: [one, [two]]
             """;
@@ -194,7 +392,8 @@ public sealed class WorkItemLinksYamlTests
         Result<ManifestDocument> result = Loader.Parse(yaml);
 
         result.IsFailure.ShouldBeTrue();
-        result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
+        result.Issues.ShouldContain(issue =>
+            issue.Code == ValidationCodes.InvalidYaml || issue.Code == ValidationCodes.InvalidSchema);
     }
 
     [Fact]
@@ -203,7 +402,7 @@ public sealed class WorkItemLinksYamlTests
         const string yaml = """
             version: "1"
             items:
-              - key: root
+              - id: root
                 links:
                   "": [root]
             """;

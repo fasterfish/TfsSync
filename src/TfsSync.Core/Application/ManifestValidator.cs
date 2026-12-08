@@ -10,8 +10,9 @@ public static class ManifestValidator
     private const int Visiting = 1;
     private const int Visited = 2;
 
-    private static readonly FrozenDictionary<string, string> EmptyFields = FrozenDictionary<string, string>.Empty;
     private static readonly FrozenDictionary<string, string> EmptyAliases = FrozenDictionary<string, string>.Empty;
+    private static readonly FrozenDictionary<string, FieldValue> EmptyFields = FrozenDictionary<string, FieldValue>.Empty;
+    private static readonly FrozenDictionary<string, LinkValue> EmptyLinks = FrozenDictionary<string, LinkValue>.Empty;
 
     /// <summary>
     /// Validates <paramref name="manifest"/> and resolves every work item using <paramref name="presets"/>.
@@ -65,17 +66,9 @@ public static class ManifestValidator
         LinkAliasSupport.ReportReservedAliases("defaults", manifest.Defaults.LinkAliases, issues);
 
         DefaultsContext defaults = ResolveDefaults(manifest, presets, issues);
+        Dictionary<string, string> declaredLocalIds = CollectLocalIds(manifest, issues);
 
-        Dictionary<string, string> declaredKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (WorkItemNode node in manifest.Items)
-        {
-            if (!string.IsNullOrWhiteSpace(node.Key))
-            {
-                declaredKeys.TryAdd(node.Key, node.Key);
-            }
-        }
-
-        HashSet<string> keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> localIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         List<ResolvedWorkItem> resolved = new List<ResolvedWorkItem>(manifest.Items.Count);
         for (int index = 0; index < manifest.Items.Count; index++)
         {
@@ -84,8 +77,8 @@ public static class ManifestValidator
                 manifest.Items[index],
                 $"items[{index}]",
                 presets,
-                declaredKeys,
-                keys,
+                declaredLocalIds,
+                localIds,
                 defaults,
                 issues);
             if (item is not null)
@@ -94,7 +87,7 @@ public static class ManifestValidator
             }
         }
 
-        ValidateParents(manifest, issues);
+        ValidateParents(resolved, issues);
 
         bool hasErrors = issues.Exists(static issue => issue.Severity == ValidationSeverity.Error);
         return new ValidationReport(issues, hasErrors ? [] : resolved);
@@ -105,10 +98,10 @@ public static class ManifestValidator
         PresetResolver presets,
         List<ValidationIssue> issues)
     {
-        PresetDocument? preset = null;
+        Preset? preset = null;
         if (manifest.Defaults.Presets.Count > 0)
         {
-            Result<PresetDocument> result = presets.Resolve(manifest.Defaults.Presets);
+            Result<Preset> result = presets.Resolve(manifest.Defaults.Presets);
             if (result.IsSuccess)
             {
                 preset = result.Value;
@@ -122,69 +115,144 @@ public static class ManifestValidator
             }
         }
 
-        FrozenDictionary<string, string> aliases = FieldAliasSupport.Merge(
+        FrozenDictionary<string, string> aliases = FieldAliasSupport.MergeWithBuiltIns(
         [
             preset?.FieldAliases ?? EmptyAliases,
             manifest.Defaults.FieldAliases,
         ]);
 
+        FrozenDictionary<string, string> linkAliases = LinkAliasSupport.MergeWithBuiltIns(
+        [
+            preset?.LinkAliases ?? EmptyAliases,
+            manifest.Defaults.LinkAliases,
+        ]);
+
         FieldAliasSupport.ReportCollisions("defaults", manifest.Defaults.Fields, aliases, issues);
         FieldAliasSupport.ReportReservedFields("defaults.fields", manifest.Defaults.Fields, issues);
+
+        InheritPolicy defaultsInherit = PolicySupport.Normalize(
+            manifest.Defaults.Inherit,
+            aliases,
+            linkAliases,
+            "defaults.inherit",
+            issues);
+
+        ReconcilePolicy defaultsReconcile = PolicySupport.Normalize(
+            manifest.Defaults.Reconcile,
+            aliases,
+            linkAliases,
+            "defaults.reconcile",
+            issues);
+
+        FrozenDictionary<string, FieldValue> normalizedFields =
+            FieldAliasSupport.NormalizeFields(manifest.Defaults.Fields, aliases);
+        FrozenDictionary<string, LinkValue> normalizedLinks =
+            NormalizeLinks(manifest.Defaults.Links, linkAliases, "defaults", issues);
 
         return new DefaultsContext(
             preset,
             aliases,
-            LinkAliasSupport.MergeWithBuiltIns(
-            [
-                preset?.LinkAliases ?? EmptyAliases,
-                manifest.Defaults.LinkAliases,
-            ]),
-            FieldAliasSupport.NormalizeFields(manifest.Defaults.Fields, aliases));
+            linkAliases,
+            new FieldLayer(normalizedFields, defaultsInherit),
+            new LinkLayer(normalizedLinks, defaultsInherit),
+            defaultsInherit,
+            defaultsReconcile);
+    }
+
+    private static Dictionary<string, string> CollectLocalIds(
+        ManifestDocument manifest,
+        List<ValidationIssue> issues)
+    {
+        Dictionary<string, string> declared = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        for (int index = 0; index < manifest.Items.Count; index++)
+        {
+            WorkItem item = manifest.Items[index];
+            string path = $"items[{index}].id";
+
+            if (item.Id.TfsId is <= 0)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.InvalidSchema,
+                    Message = $"Work item id '{item.Id.TfsId}' must be a positive integer TFS id.",
+                    Location = path,
+                });
+            }
+
+            if (item.Id.LocalId is not { } localId)
+            {
+                continue;
+            }
+
+            string normalized = localId.Trim();
+            if (normalized.Length == 0)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.InvalidSchema,
+                    Message = "A local work item id must not be empty.",
+                    Location = path,
+                });
+                continue;
+            }
+
+            if (IsNumeric(normalized))
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.AmbiguousNumericId,
+                    Message = $"Work item id '{localId}' is a quoted numeric string; use an unquoted integer for a TFS id or a non-numeric local id.",
+                    Location = path,
+                });
+            }
+
+            if (!seen.Add(normalized))
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.DuplicateWorkItemKey,
+                    Message = $"Work item id '{normalized}' is declared more than once.",
+                    Location = path,
+                });
+                continue;
+            }
+
+            declared.TryAdd(normalized, normalized);
+        }
+
+        return declared;
     }
 
     private static ResolvedWorkItem? ValidateItem(
         ManifestDocument manifest,
-        WorkItemNode node,
+        WorkItem node,
         string path,
         PresetResolver presets,
-        IReadOnlyDictionary<string, string> declaredKeys,
-        HashSet<string> keys,
+        IReadOnlyDictionary<string, string> declaredLocalIds,
+        HashSet<string> localIds,
         DefaultsContext defaults,
         List<ValidationIssue> issues)
     {
-        if (string.IsNullOrWhiteSpace(node.Key))
+        if (node.Id.LocalId is { } localId && !localIds.Add(localId))
         {
-            issues.Add(new ValidationIssue
-            {
-                Severity = ValidationSeverity.Error,
-                Code = ValidationCodes.MissingRequiredValue,
-                Message = "Every work item must declare a non-empty key.",
-                Location = path,
-            });
-            return null;
-        }
-
-        if (!keys.Add(node.Key))
-        {
-            issues.Add(new ValidationIssue
-            {
-                Severity = ValidationSeverity.Error,
-                Code = ValidationCodes.DuplicateWorkItemKey,
-                Message = $"Work item key '{node.Key}' is declared more than once.",
-                Location = $"{path}.key",
-            });
             return null;
         }
 
         bool usesItemPresets = node.Presets.Count > 0;
-        PresetDocument? preset;
+        Preset? preset;
         FrozenDictionary<string, string> aliases;
         FrozenDictionary<string, string> linkAliases;
 
         if (usesItemPresets)
         {
             preset = ResolveItemPresets(node.Presets, $"{path}.presets", presets, issues);
-            aliases = FieldAliasSupport.Merge(
+            aliases = FieldAliasSupport.MergeWithBuiltIns(
             [
                 preset?.FieldAliases ?? EmptyAliases,
                 manifest.Defaults.FieldAliases,
@@ -202,66 +270,73 @@ public static class ManifestValidator
             linkAliases = defaults.LinkAliases;
         }
 
-        if (node.Id is <= 0)
-        {
-            issues.Add(new ValidationIssue
-            {
-                Severity = ValidationSeverity.Error,
-                Code = ValidationCodes.MissingRequiredValue,
-                Message = $"Work item '{node.Key}' declares an invalid id '{node.Id}'.",
-                Location = $"{path}.id",
-            });
-        }
-
         string? workItemType = usesItemPresets
-            ? node.WorkItemType ?? preset?.Type ?? manifest.Defaults.Type
-            : node.WorkItemType ?? manifest.Defaults.Type ?? preset?.Type;
+            ? node.Type ?? preset?.Type ?? manifest.Defaults.Type
+            : node.Type ?? manifest.Defaults.Type ?? preset?.Type;
 
-        if (node.Id is null && string.IsNullOrWhiteSpace(workItemType))
+        string? title = usesItemPresets
+            ? node.Title ?? preset?.Title ?? manifest.Defaults.Title
+            : node.Title ?? manifest.Defaults.Title ?? preset?.Title;
+
+        string? description = usesItemPresets
+            ? node.Description ?? preset?.Description ?? manifest.Defaults.Description
+            : node.Description ?? manifest.Defaults.Description ?? preset?.Description;
+
+        string? descriptionFile = usesItemPresets
+            ? node.DescriptionFile ?? preset?.DescriptionFile ?? manifest.Defaults.DescriptionFile
+            : node.DescriptionFile ?? manifest.Defaults.DescriptionFile ?? preset?.DescriptionFile;
+
+        string? htmlProfile = usesItemPresets
+            ? node.HtmlProfile ?? preset?.HtmlProfile ?? manifest.Defaults.HtmlProfile
+            : node.HtmlProfile ?? manifest.Defaults.HtmlProfile ?? preset?.HtmlProfile;
+
+        bool creates = node.Id.TfsId is null;
+
+        if (creates && string.IsNullOrWhiteSpace(workItemType))
         {
             issues.Add(new ValidationIssue
             {
                 Severity = ValidationSeverity.Error,
                 Code = ValidationCodes.MissingRequiredValue,
-                Message = $"Work item '{node.Key}' must declare a type or use a preset or default that declares one.",
+                Message = $"Work item '{Describe(node.Id, path)}' must declare a type or use a preset or default that declares one.",
                 Location = $"{path}.type",
             });
         }
 
-        if (node.Id is null && string.IsNullOrWhiteSpace(node.Title))
+        if (creates && string.IsNullOrWhiteSpace(title))
         {
             issues.Add(new ValidationIssue
             {
                 Severity = ValidationSeverity.Error,
                 Code = ValidationCodes.MissingRequiredValue,
-                Message = $"Work item '{node.Key}' must declare a title when it is created.",
+                Message = $"Work item '{Describe(node.Id, path)}' must declare a title when it is created.",
                 Location = $"{path}.title",
             });
         }
 
-        string? descriptionFile = null;
-        if (!string.IsNullOrWhiteSpace(node.DescriptionFile))
+        string? resolvedDescriptionFile = null;
+        if (!string.IsNullOrWhiteSpace(descriptionFile))
         {
-            descriptionFile = ResolveDescriptionFile(manifest, node.DescriptionFile);
-            if (!File.Exists(descriptionFile))
+            resolvedDescriptionFile = ResolveDescriptionFile(manifest, descriptionFile);
+            if (!File.Exists(resolvedDescriptionFile))
             {
                 issues.Add(new ValidationIssue
                 {
                     Severity = ValidationSeverity.Error,
                     Code = ValidationCodes.MissingDescriptionFile,
-                    Message = $"Description file '{node.DescriptionFile}' does not exist.",
+                    Message = $"Description file '{descriptionFile}' does not exist.",
                     Location = $"{path}.descriptionFile",
                 });
             }
         }
 
-        if (node.HasConflictingDescriptionSources)
+        if (description is not null && descriptionFile is not null)
         {
             issues.Add(new ValidationIssue
             {
                 Severity = ValidationSeverity.Error,
                 Code = ValidationCodes.DescriptionConflict,
-                Message = $"Work item '{node.Key}' declares both descriptionMarkdown and descriptionFile; choose one.",
+                Message = $"Work item '{Describe(node.Id, path)}' declares both description and descriptionFile; choose one.",
                 Location = path,
             });
         }
@@ -269,53 +344,102 @@ public static class ManifestValidator
         FieldAliasSupport.ReportCollisions(path, node.Fields, aliases, issues);
         FieldAliasSupport.ReportReservedFields($"{path}.fields", node.Fields, issues);
 
-        List<WorkItemLink> links = ValidateLinks(node, path, linkAliases, declaredKeys, issues);
+        InheritPolicy itemInherit = PolicySupport.Normalize(
+            node.Inherit,
+            aliases,
+            linkAliases,
+            $"{path}.inherit",
+            issues);
+        ReconcilePolicy itemReconcile = PolicySupport.Normalize(
+            node.Reconcile,
+            aliases,
+            linkAliases,
+            $"{path}.reconcile",
+            issues);
 
-        FrozenDictionary<string, string> normalizedItemFields = FieldAliasSupport.NormalizeFields(node.Fields, aliases);
-        IReadOnlyDictionary<string, string> presetFields = preset?.Fields ?? EmptyFields;
-        FrozenDictionary<string, string> normalizedPresetFields = FieldAliasSupport.NormalizeFields(presetFields, aliases);
-        FrozenDictionary<string, string> fields = usesItemPresets
-            ? ValueMerger.MergeFields([defaults.Fields, normalizedPresetFields, normalizedItemFields])
-            : ValueMerger.MergeFields([normalizedPresetFields, defaults.Fields, normalizedItemFields]);
+        InheritPolicy effectiveItemInherit = ValueMerger.MergePolicies(itemInherit, defaults.Inherit);
+        ReconcilePolicy effectiveReconcile = ValueMerger.MergePolicies(itemReconcile, defaults.Reconcile);
 
-        IReadOnlyList<string> tags = usesItemPresets
-            ? ValueMerger.MergeTags([manifest.Defaults.Tags, preset?.Tags ?? [], node.Tags])
-            : ValueMerger.MergeTags([preset?.Tags ?? [], manifest.Defaults.Tags, node.Tags]);
+        FrozenDictionary<string, FieldValue> normalizedItemFields =
+            FieldAliasSupport.NormalizeFields(node.Fields, aliases);
+        FrozenDictionary<string, LinkValue> normalizedItemLinks =
+            NormalizeLinks(node.Links, linkAliases, path, issues);
 
-        string? htmlProfile = usesItemPresets
-            ? node.HtmlProfile ?? preset?.HtmlProfile ?? manifest.Defaults.HtmlProfile
-            : node.HtmlProfile ?? manifest.Defaults.HtmlProfile ?? preset?.HtmlProfile;
+        FrozenDictionary<string, FieldValue> normalizedPresetFields =
+            FieldAliasSupport.NormalizeFields(preset?.Fields ?? EmptyFields, aliases);
+
+        FrozenDictionary<string, FieldValue> fields = usesItemPresets
+            ? ValueMerger.MergeFields(
+            [
+                defaults.Fields,
+                new FieldLayer(normalizedPresetFields, new InheritPolicy()),
+                new FieldLayer(normalizedItemFields, effectiveItemInherit),
+            ])
+            : ValueMerger.MergeFields(
+            [
+                new FieldLayer(normalizedPresetFields, new InheritPolicy()),
+                defaults.Fields,
+                new FieldLayer(normalizedItemFields, effectiveItemInherit),
+            ]);
+
+        FrozenDictionary<string, LinkValue> links = usesItemPresets
+            ? ValueMerger.MergeLinks(
+            [
+                defaults.Links,
+                new LinkLayer(preset?.Links ?? EmptyLinks, new InheritPolicy()),
+                new LinkLayer(normalizedItemLinks, effectiveItemInherit),
+            ])
+            : ValueMerger.MergeLinks(
+            [
+                new LinkLayer(preset?.Links ?? EmptyLinks, new InheritPolicy()),
+                defaults.Links,
+                new LinkLayer(normalizedItemLinks, effectiveItemInherit),
+            ]);
+
+        IReadOnlyList<string> tags = ExtractTags(fields);
+        IReadOnlyDictionary<string, string> scalarFields = ExtractScalarFields(fields, $"{path}.fields", issues);
+
+        (LinkTarget? parent, bool clearsParent, List<WorkItemLink> resolvedLinks) = ResolveLinks(
+            links,
+            node.Id,
+            declaredLocalIds,
+            path,
+            issues);
 
         WorkItemSpec spec = new WorkItemSpec
         {
             WorkItemType = workItemType,
-            Title = node.Title,
-            DescriptionMarkdown = node.DescriptionMarkdown,
-            DescriptionFile = descriptionFile,
+            Title = title,
+            Description = description,
+            DescriptionFile = resolvedDescriptionFile,
             HtmlProfile = htmlProfile,
-            Fields = fields,
+            Fields = scalarFields,
             Tags = tags,
         };
 
         return new ResolvedWorkItem
         {
-            Key = node.Key,
-            Project = manifest.Tfs.Project,
             Id = node.Id,
+            Project = manifest.Tfs.Project,
             Spec = spec,
-            Links = links,
-            ParentKey = Normalize(node.ParentKey),
-            ParentId = node.ParentId,
+            Links = resolvedLinks,
+            Parent = parent,
+            ClearsParent = clearsParent,
+            DeclaresTags = fields.ContainsKey(WorkItemFields.Tags),
+            DeclaredLinkTypes = links.Keys
+                .Where(static key => !string.Equals(key, LinkAliasSupport.ParentKey, StringComparison.OrdinalIgnoreCase))
+                .ToFrozenSet(StringComparer.OrdinalIgnoreCase),
+            Reconcile = effectiveReconcile,
         };
     }
 
-    private static PresetDocument? ResolveItemPresets(
+    private static Preset? ResolveItemPresets(
         IReadOnlyList<string> presetNames,
         string location,
         PresetResolver presets,
         List<ValidationIssue> issues)
     {
-        Result<PresetDocument> result = presets.Resolve(presetNames);
+        Result<Preset> result = presets.Resolve(presetNames);
         if (result.IsSuccess)
         {
             return result.Value;
@@ -329,255 +453,406 @@ public static class ManifestValidator
         return null;
     }
 
-    private static List<WorkItemLink> ValidateLinks(
-        WorkItemNode node,
-        string path,
+    private static FrozenDictionary<string, LinkValue> NormalizeLinks(
+        IReadOnlyDictionary<string, LinkValue> links,
         IReadOnlyDictionary<string, string> aliases,
-        IReadOnlyDictionary<string, string> declaredKeys,
+        string path,
         List<ValidationIssue> issues)
     {
-        List<WorkItemLink> resolved = [];
-        if (node.Links.Count == 0)
+        LinkAliasSupport.ReportCollisions(path, links.Keys, aliases, issues);
+
+        Dictionary<string, LinkValue> normalized = new(StringComparer.OrdinalIgnoreCase);
+        foreach (KeyValuePair<string, LinkValue> pair in links)
         {
-            return resolved;
-        }
-
-        LinkAliasSupport.ReportCollisions(path, node.Links.Keys, aliases, issues);
-
-        HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (KeyValuePair<string, IReadOnlyList<WorkItemLinkTarget>> pair in
-            node.Links.OrderBy(static link => link.Key, StringComparer.Ordinal))
-        {
-            string declaredType = pair.Key.Trim();
-            string location = $"{path}.links.{declaredType}";
-
-            if (LinkAliasSupport.IsReserved(declaredType))
-            {
-                issues.Add(new ValidationIssue
-                {
-                    Severity = ValidationSeverity.Error,
-                    Code = ValidationCodes.ReservedLinkType,
-                    Message = $"Work item '{node.Key}' declares the reserved link type '{declaredType}'; declare parent links with parent or parentId instead.",
-                    Location = location,
-                });
-                continue;
-            }
-
-            string? relationType = LinkAliasSupport.Resolve(declaredType, aliases);
-            if (relationType is null)
+            string? canonical = LinkAliasSupport.ResolveCanonical(pair.Key, aliases);
+            if (canonical is null)
             {
                 issues.Add(new ValidationIssue
                 {
                     Severity = ValidationSeverity.Error,
                     Code = ValidationCodes.UnknownLinkType,
-                    Message = $"Link type '{declaredType}' is not a built-in alias, a declared linkAliases entry, or a reference name containing '.'.",
-                    Location = location,
+                    Message = $"Link type '{pair.Key}' is not a built-in alias, a declared linkAliases entry, or a reference name containing '.'.",
+                    Location = $"{path}.links.{pair.Key}",
                 });
                 continue;
             }
 
-            foreach (WorkItemLinkTarget target in pair.Value)
+            if (string.Equals(canonical, LinkAliasSupport.ParentKey, StringComparison.OrdinalIgnoreCase)
+                && pair.Value.Kind == LinkValueKind.Sequence)
             {
-                if (target.Id is { } targetId)
+                issues.Add(new ValidationIssue
                 {
-                    if (targetId <= 0)
-                    {
-                        issues.Add(new ValidationIssue
-                        {
-                            Severity = ValidationSeverity.Error,
-                            Code = ValidationCodes.InvalidLinkTargetId,
-                            Message = $"Work item '{node.Key}' declares link target id '{targetId}'; link ids must be positive integers.",
-                            Location = location,
-                        });
-                        continue;
-                    }
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.ParentLinkSequence,
+                    Message = "links.parent accepts a single work item id, local id, or null; a sequence is not allowed.",
+                    Location = $"{path}.links.{pair.Key}",
+                });
+                continue;
+            }
 
-                    if (node.Id is { } selfId && selfId == targetId)
-                    {
-                        issues.Add(new ValidationIssue
-                        {
-                            Severity = ValidationSeverity.Error,
-                            Code = ValidationCodes.SelfLink,
-                            Message = $"Work item '{node.Key}' links to itself through id '{targetId}'.",
-                            Location = location,
-                        });
-                        continue;
-                    }
+            if (!string.Equals(canonical, LinkAliasSupport.ParentKey, StringComparison.OrdinalIgnoreCase)
+                && pair.Value.IsNull)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.InvalidSchema,
+                    Message = $"Link '{pair.Key}' must declare targets; only links.parent accepts null.",
+                    Location = $"{path}.links.{pair.Key}",
+                });
+                continue;
+            }
 
-                    if (seen.Add($"id:{relationType}:{targetId.ToString(CultureInfo.InvariantCulture)}"))
-                    {
-                        resolved.Add(new WorkItemLink { RelationType = relationType, TargetId = targetId });
-                    }
+            normalized[canonical] = pair.Value;
+        }
 
+        return normalized.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static (LinkTarget? Parent, bool ClearsParent, List<WorkItemLink> Links) ResolveLinks(
+        IReadOnlyDictionary<string, LinkValue> links,
+        WorkItemId id,
+        IReadOnlyDictionary<string, string> declaredLocalIds,
+        string path,
+        List<ValidationIssue> issues)
+    {
+        LinkTarget? parent = null;
+        bool clearsParent = false;
+        List<WorkItemLink> resolved = [];
+        HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (KeyValuePair<string, LinkValue> pair in links.OrderBy(static link => link.Key, StringComparer.Ordinal))
+        {
+            string location = $"{path}.links.{pair.Key}";
+
+            if (string.Equals(pair.Key, LinkAliasSupport.ParentKey, StringComparison.OrdinalIgnoreCase))
+            {
+                if (pair.Value.IsNull)
+                {
+                    clearsParent = true;
                     continue;
                 }
 
-                string? targetKey = Normalize(target.Key);
-                if (targetKey is null)
+                if (pair.Value.Target is not { } parentTarget)
                 {
                     issues.Add(new ValidationIssue
                     {
                         Severity = ValidationSeverity.Error,
                         Code = ValidationCodes.InvalidSchema,
-                        Message = $"Work item '{node.Key}' declares a link target without a work item key or positive id.",
+                        Message = "links.parent must declare a work item id, a local id, or null.",
                         Location = location,
                     });
                     continue;
                 }
 
-                if (string.Equals(targetKey, node.Key, StringComparison.OrdinalIgnoreCase))
+                if (ResolveParentTarget(parentTarget, id, declaredLocalIds, location, issues) is { } resolvedParent)
                 {
-                    issues.Add(new ValidationIssue
-                    {
-                        Severity = ValidationSeverity.Error,
-                        Code = ValidationCodes.SelfLink,
-                        Message = $"Work item '{node.Key}' links to itself through key '{targetKey}'.",
-                        Location = location,
-                    });
+                    parent = resolvedParent;
+                }
+
+                continue;
+            }
+
+            string relationType = pair.Key;
+            foreach (LinkTarget target in pair.Value.ToTargets())
+            {
+                if (ResolveLinkTarget(target, id, declaredLocalIds, relationType, location, issues) is not { } resolvedTarget)
+                {
                     continue;
                 }
 
-                if (!declaredKeys.TryGetValue(targetKey, out string? canonicalKey))
-                {
-                    issues.Add(new ValidationIssue
-                    {
-                        Severity = ValidationSeverity.Error,
-                        Code = ValidationCodes.UnknownLinkTarget,
-                        Message = $"Work item '{node.Key}' references unknown link target key '{targetKey}'.",
-                        Location = location,
-                    });
-                    continue;
-                }
+                string key = resolvedTarget.TargetId is { } targetId
+                    ? $"{relationType}:id:{targetId.ToString(CultureInfo.InvariantCulture)}"
+                    : $"{relationType}:local:{resolvedTarget.TargetLocalId}";
 
-                if (seen.Add($"key:{relationType}:{canonicalKey}"))
+                if (seen.Add(key))
                 {
-                    resolved.Add(new WorkItemLink { RelationType = relationType, TargetKey = canonicalKey });
+                    resolved.Add(resolvedTarget);
                 }
             }
         }
 
-        return resolved;
+        return (parent, clearsParent, resolved);
     }
 
-    private static void ValidateParents(ManifestDocument manifest, List<ValidationIssue> issues)
+    private static LinkTarget? ResolveParentTarget(
+        LinkTarget target,
+        WorkItemId id,
+        IReadOnlyDictionary<string, string> declaredLocalIds,
+        string location,
+        List<ValidationIssue> issues)
     {
-        Dictionary<string, WorkItemNode> declared = new Dictionary<string, WorkItemNode>(StringComparer.OrdinalIgnoreCase);
-        for (int index = 0; index < manifest.Items.Count; index++)
+        if (target.LocalId is { } localId)
         {
-            WorkItemNode node = manifest.Items[index];
-            if (string.IsNullOrWhiteSpace(node.Key))
+            if (id.LocalId is { } selfId && string.Equals(selfId, localId, StringComparison.OrdinalIgnoreCase))
             {
-                continue;
+                return new LinkTarget { LocalId = selfId };
             }
 
-            string path = $"items[{index}]";
-            string? parentKey = Normalize(node.ParentKey);
-
-            if (parentKey is not null && node.ParentId is not null)
-            {
-                issues.Add(new ValidationIssue
-                {
-                    Severity = ValidationSeverity.Error,
-                    Code = ValidationCodes.ParentConflict,
-                    Message = $"Work item '{node.Key}' declares both parent '{parentKey}' and parentId '{node.ParentId}'; choose one.",
-                    Location = path,
-                });
-            }
-
-            if (node.ParentId is <= 0)
-            {
-                issues.Add(new ValidationIssue
-                {
-                    Severity = ValidationSeverity.Error,
-                    Code = ValidationCodes.InvalidParentId,
-                    Message = $"Work item '{node.Key}' declares an invalid parentId '{node.ParentId}'; parentId must be a positive integer.",
-                    Location = $"{path}.parentId",
-                });
-            }
-
-            declared.TryAdd(node.Key, node);
-        }
-
-        foreach (WorkItemNode node in declared.Values)
-        {
-            if (node.ParentId is not null)
-            {
-                continue;
-            }
-
-            string? parentKey = Normalize(node.ParentKey);
-            if (parentKey is not null && !declared.ContainsKey(parentKey))
+            if (!declaredLocalIds.TryGetValue(localId, out string? canonical))
             {
                 issues.Add(new ValidationIssue
                 {
                     Severity = ValidationSeverity.Error,
                     Code = ValidationCodes.UnknownParent,
-                    Message = $"Work item '{node.Key}' references unknown parent key '{parentKey}'.",
-                    Location = $"{node.Key}.parent",
+                    Message = $"Work item references unknown parent local id '{localId}'.",
+                    Location = location,
+                });
+                return null;
+            }
+
+            return new LinkTarget { LocalId = canonical };
+        }
+
+        if (target.Id is { } parentId)
+        {
+            if (parentId <= 0)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.InvalidLinkTargetId,
+                    Message = $"links.parent declares id '{parentId}'; link ids must be positive integers.",
+                    Location = location,
+                });
+                return null;
+            }
+
+            if (id.TfsId is { } selfTfsId && selfTfsId == parentId)
+            {
+                return new LinkTarget { Id = parentId };
+            }
+
+            return new LinkTarget { Id = parentId };
+        }
+
+        issues.Add(new ValidationIssue
+        {
+            Severity = ValidationSeverity.Error,
+            Code = ValidationCodes.InvalidSchema,
+            Message = "links.parent must declare a work item id, a local id, or null.",
+            Location = location,
+        });
+        return null;
+    }
+
+    private static WorkItemLink? ResolveLinkTarget(
+        LinkTarget target,
+        WorkItemId id,
+        IReadOnlyDictionary<string, string> declaredLocalIds,
+        string relationType,
+        string location,
+        List<ValidationIssue> issues)
+    {
+        if (target.Id is { } targetId)
+        {
+            if (targetId <= 0)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.InvalidLinkTargetId,
+                    Message = $"Link target id '{targetId}' must be a positive integer.",
+                    Location = location,
+                });
+                return null;
+            }
+
+            if (id.TfsId is { } selfId && selfId == targetId)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.SelfLink,
+                    Message = $"Work item links to itself through id '{targetId}'.",
+                    Location = location,
+                });
+                return null;
+            }
+
+            return new WorkItemLink
+            {
+                RelationType = relationType,
+                TargetId = targetId,
+                Comment = target.Comment,
+            };
+        }
+
+        if (target.LocalId is not { } localId)
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = ValidationSeverity.Error,
+                Code = ValidationCodes.InvalidSchema,
+                Message = "A link target must declare a work item id or local id.",
+                Location = location,
+            });
+            return null;
+        }
+
+        if (id.LocalId is { } selfLocalId && string.Equals(selfLocalId, localId, StringComparison.OrdinalIgnoreCase))
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = ValidationSeverity.Error,
+                Code = ValidationCodes.SelfLink,
+                Message = $"Work item links to itself through local id '{localId}'.",
+                Location = location,
+            });
+            return null;
+        }
+
+        if (!declaredLocalIds.TryGetValue(localId, out string? canonical))
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = ValidationSeverity.Error,
+                Code = ValidationCodes.UnknownLinkTarget,
+                Message = $"Work item references unknown link target local id '{localId}'.",
+                Location = location,
+            });
+            return null;
+        }
+
+        return new WorkItemLink
+        {
+            RelationType = relationType,
+            TargetLocalId = canonical,
+            Comment = target.Comment,
+        };
+    }
+
+    private static List<string> ExtractTags(FrozenDictionary<string, FieldValue> fields)
+    {
+        if (!fields.TryGetValue(WorkItemFields.Tags, out FieldValue? tags))
+        {
+            return [];
+        }
+
+        List<string> result = [];
+        HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string value in tags.ToCollection())
+        {
+            string normalized = value.Trim();
+            if (normalized.Length > 0 && seen.Add(normalized))
+            {
+                result.Add(normalized);
+            }
+        }
+
+        return result;
+    }
+
+    private static FrozenDictionary<string, string> ExtractScalarFields(
+        FrozenDictionary<string, FieldValue> fields,
+        string location,
+        List<ValidationIssue> issues)
+    {
+        Dictionary<string, string> result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (KeyValuePair<string, FieldValue> pair in fields)
+        {
+            if (FieldAliasSupport.IsCollectionField(pair.Key))
+            {
+                continue;
+            }
+
+            if (pair.Value.IsList)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.InvalidSchema,
+                    Message = $"Field '{pair.Key}' must have a scalar value; only System.Tags accepts a list.",
+                    Location = $"{location}.{pair.Key}",
+                });
+                continue;
+            }
+
+            result[pair.Key] = pair.Value.Scalar ?? string.Empty;
+        }
+
+        return result.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static void ValidateParents(IReadOnlyList<ResolvedWorkItem> items, List<ValidationIssue> issues)
+    {
+        Dictionary<string, ResolvedWorkItem> byLocalId = new Dictionary<string, ResolvedWorkItem>(StringComparer.OrdinalIgnoreCase);
+        foreach (ResolvedWorkItem item in items)
+        {
+            if (item.Id.LocalId is { } localId)
+            {
+                byLocalId.TryAdd(localId, item);
+            }
+        }
+
+        Dictionary<string, int> state = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        List<string> chain = [];
+
+        foreach (ResolvedWorkItem item in items)
+        {
+            if (item.Parent?.Id is { } parentId
+                && item.Id.TfsId is { } selfId
+                && parentId == selfId)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    Severity = ValidationSeverity.Error,
+                    Code = ValidationCodes.ParentCycle,
+                    Message = $"Work item #{parentId.ToString(CultureInfo.InvariantCulture)} cannot link to itself as its parent.",
+                    Location = $"items.id:{parentId.ToString(CultureInfo.InvariantCulture)}",
                 });
             }
         }
 
-        ValidateParentCycles(declared, issues);
-    }
-
-    private static void ValidateParentCycles(
-        Dictionary<string, WorkItemNode> declared,
-        List<ValidationIssue> issues)
-    {
-        Dictionary<string, int> state = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        List<string> chain = [];
-
-        foreach (string key in declared.Keys)
+        foreach (ResolvedWorkItem item in items)
         {
-            Visit(key, declared, state, chain, issues);
+            if (item.Id.LocalId is { } localId)
+            {
+                Visit(localId, byLocalId, state, chain, issues);
+            }
         }
     }
 
     private static void Visit(
-        string key,
-        Dictionary<string, WorkItemNode> declared,
+        string localId,
+        Dictionary<string, ResolvedWorkItem> byLocalId,
         Dictionary<string, int> state,
         List<string> chain,
         List<ValidationIssue> issues)
     {
-        if (state.TryGetValue(key, out int status))
+        if (state.TryGetValue(localId, out int status))
         {
             if (status == Visiting)
             {
-                ReportCycle(key, chain, issues);
+                ReportCycle(localId, chain, issues);
             }
 
             return;
         }
 
-        state[key] = Visiting;
-        chain.Add(key);
+        state[localId] = Visiting;
+        chain.Add(localId);
 
-        string? parentKey = Normalize(declared[key].ParentKey);
-        if (parentKey is not null && declared[key].ParentId is null)
+        ResolvedWorkItem item = byLocalId[localId];
+        if (item.Parent is { } parent && parent.LocalId is { } parentLocalId)
         {
-            string canonicalParent = declared.TryGetValue(parentKey, out WorkItemNode? parent)
-                ? parent.Key
-                : parentKey;
-
-            if (string.Equals(canonicalParent, key, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(parentLocalId, localId, StringComparison.OrdinalIgnoreCase))
             {
-                ReportCycle(key, chain, issues);
+                ReportCycle(localId, chain, issues);
             }
-            else if (declared.ContainsKey(canonicalParent))
+            else if (byLocalId.ContainsKey(parentLocalId))
             {
-                Visit(canonicalParent, declared, state, chain, issues);
+                Visit(parentLocalId, byLocalId, state, chain, issues);
             }
         }
 
         chain.RemoveAt(chain.Count - 1);
-        state[key] = Visited;
+        state[localId] = Visited;
     }
 
-    private static void ReportCycle(string repeatedKey, List<string> chain, List<ValidationIssue> issues)
+    private static void ReportCycle(string repeatedId, List<string> chain, List<ValidationIssue> issues)
     {
-        int start = chain.FindIndex(item => string.Equals(item, repeatedKey, StringComparison.OrdinalIgnoreCase));
+        int start = chain.FindIndex(item => string.Equals(item, repeatedId, StringComparison.OrdinalIgnoreCase));
         if (start < 0)
         {
             return;
@@ -596,14 +871,30 @@ public static class ManifestValidator
         });
     }
 
-    private static string? Normalize(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private static bool IsNumeric(string value)
+    {
+        foreach (char character in value)
+        {
+            if (!char.IsAsciiDigit(character))
+            {
+                return false;
+            }
+        }
+
+        return value.Length > 0;
+    }
+
+    private static string Describe(WorkItemId id, string path) =>
+        id.LocalId ?? (id.TfsId is { } tfsId ? $"#{tfsId.ToString(CultureInfo.InvariantCulture)}" : path);
 
     private sealed record DefaultsContext(
-        PresetDocument? Preset,
+        Preset? Preset,
         FrozenDictionary<string, string> FieldAliases,
         FrozenDictionary<string, string> LinkAliases,
-        FrozenDictionary<string, string> Fields);
+        FieldLayer Fields,
+        LinkLayer Links,
+        InheritPolicy Inherit,
+        ReconcilePolicy Reconcile);
 
     private static string ResolveDescriptionFile(ManifestDocument manifest, string descriptionFile)
     {

@@ -7,10 +7,15 @@ internal static class FieldAliasSupport
 {
     private static readonly FrozenSet<string> ReservedFields = new[]
     {
-        "System.Title",
-        "System.Description",
-        "System.Tags",
+        WorkItemFields.Title,
+        WorkItemFields.Description,
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly FrozenDictionary<string, string> BuiltIns =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Tags"] = WorkItemFields.Tags,
+        }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Merges alias layers in order, comparing keys case-insensitively and letting later layers win.
@@ -33,24 +38,60 @@ internal static class FieldAliasSupport
     }
 
     /// <summary>
-    /// Rewrites field keys so aliases resolve to their target TFS field reference names.
+    /// Merges the built-in aliases with the supplied layers, letting later layers win.
+    /// </summary>
+    /// <param name="layers">The alias layers to merge above the built-ins, from lowest to highest precedence.</param>
+    /// <returns>A frozen alias map containing the built-ins and the supplied layers.</returns>
+    public static FrozenDictionary<string, string> MergeWithBuiltIns(
+        IEnumerable<IReadOnlyDictionary<string, string>> layers) =>
+        Merge([BuiltIns, .. layers]);
+
+    /// <summary>
+    /// Rewrites field keys so aliases and the short <c>Tags</c> alias resolve to their target TFS field reference names.
     /// </summary>
     /// <param name="fields">The raw field values.</param>
     /// <param name="aliases">The alias map applied to the fields.</param>
     /// <returns>The field values keyed by canonical reference names.</returns>
-    public static FrozenDictionary<string, string> NormalizeFields(
-        IReadOnlyDictionary<string, string> fields,
+    public static FrozenDictionary<string, FieldValue> NormalizeFields(
+        IReadOnlyDictionary<string, FieldValue> fields,
         IReadOnlyDictionary<string, string> aliases)
     {
-        Dictionary<string, string> normalized = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (KeyValuePair<string, string> pair in fields)
+        Dictionary<string, FieldValue> normalized = new Dictionary<string, FieldValue>(StringComparer.OrdinalIgnoreCase);
+        foreach (KeyValuePair<string, FieldValue> pair in fields)
         {
-            string key = aliases.TryGetValue(pair.Key, out string? target) ? target : pair.Key;
-            normalized[key] = pair.Value;
+            normalized[ResolveKey(pair.Key, aliases)] = pair.Value;
         }
 
         return normalized.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// Rewrites policy field keys so aliases resolve to their target TFS field reference names.
+    /// </summary>
+    /// <typeparam name="TMode">The policy value type.</typeparam>
+    /// <param name="policies">The raw policy entries.</param>
+    /// <param name="aliases">The alias map applied to the policy keys.</param>
+    /// <returns>The policy entries keyed by canonical reference names.</returns>
+    public static FrozenDictionary<string, TMode> NormalizePolicyFields<TMode>(
+        IReadOnlyDictionary<string, TMode> policies,
+        IReadOnlyDictionary<string, string> aliases)
+    {
+        Dictionary<string, TMode> normalized = new Dictionary<string, TMode>(StringComparer.OrdinalIgnoreCase);
+        foreach (KeyValuePair<string, TMode> pair in policies)
+        {
+            normalized[ResolveKey(pair.Key, aliases)] = pair.Value;
+        }
+
+        return normalized.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether a canonical field name is a collection field.
+    /// </summary>
+    /// <param name="field">The canonical field reference name.</param>
+    /// <returns><see langword="true"/> for <c>System.Tags</c>.</returns>
+    public static bool IsCollectionField(string field) =>
+        string.Equals(field, WorkItemFields.Tags, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Reports aliases that target a field owned by the work item top-level attributes.
@@ -71,7 +112,7 @@ internal static class FieldAliasSupport
                 {
                     Severity = ValidationSeverity.Error,
                     Code = ValidationCodes.ReservedFieldAlias,
-                    Message = $"Field alias '{pair.Key}' targets the reserved field '{pair.Value}'; use type, title, descriptionMarkdown, or tags instead.",
+                    Message = $"Field alias '{pair.Key}' targets the reserved field '{pair.Value}'; use title or description instead.",
                     Location = $"{location}.fieldAliases.{pair.Key}",
                 });
             }
@@ -79,14 +120,14 @@ internal static class FieldAliasSupport
     }
 
     /// <summary>
-    /// Reports a fields block that declares a reserved top-level field.
+    /// Reports a fields block that declares a field owned by a top-level attribute.
     /// </summary>
     /// <param name="location">The location of the <c>fields</c> block.</param>
     /// <param name="fields">The raw fields declared in one block.</param>
     /// <param name="issues">The issue list that receives validation errors.</param>
     public static void ReportReservedFields(
         string location,
-        IReadOnlyDictionary<string, string> fields,
+        IReadOnlyDictionary<string, FieldValue> fields,
         List<ValidationIssue> issues)
     {
         foreach (string field in fields.Keys)
@@ -101,8 +142,8 @@ internal static class FieldAliasSupport
             {
                 Severity = ValidationSeverity.Error,
                 Code = ValidationCodes.ReservedField,
-                Message = $"The reserved field '{normalized}' must not be declared in fields; "
-                    + "use title, descriptionMarkdown/descriptionFile, or tags instead.",
+                Message = $"The field '{normalized}' conflicts with the top-level title/description attribute; "
+                    + "use title or description/descriptionFile instead.",
                 Location = $"{location}.{normalized}",
             });
         }
@@ -117,7 +158,7 @@ internal static class FieldAliasSupport
     /// <param name="issues">The issue list that receives validation errors.</param>
     public static void ReportCollisions(
         string location,
-        IReadOnlyDictionary<string, string> fields,
+        IReadOnlyDictionary<string, FieldValue> fields,
         IReadOnlyDictionary<string, string> aliases,
         List<ValidationIssue> issues)
     {
@@ -142,5 +183,11 @@ internal static class FieldAliasSupport
                 });
             }
         }
+    }
+
+    private static string ResolveKey(string key, IReadOnlyDictionary<string, string> aliases)
+    {
+        string trimmed = key.Trim();
+        return aliases.TryGetValue(trimmed, out string? target) ? target.Trim() : trimmed;
     }
 }
