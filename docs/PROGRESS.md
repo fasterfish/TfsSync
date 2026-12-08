@@ -1,7 +1,8 @@
 # Project Progress
 
-- **Current Phase**: Phase 6 complete; docs synced to v0.6.0; `dotnet tool` packaging + OSS community files in place; Phase 7 (live E2E) next.
+- **Current Phase**: Phase 6 complete; docs synced to v0.6.0; ADR-0005 (`v0.8.0` manifest unification & collection policies) proposed and awaiting approval; Phase 7 (live E2E) backlogged behind it.
 - **Approved ADRs**: ADR-0001 Cascading YAML Presets; ADR-0002 Markdown-to-TFS-HTML; ADR-0003 Dual-Compatible REST Client; ADR-0004 Cross-OS Packaging & Releases — all Accepted (Autonomous - Pending Review).
+- **Pending ADR**: ADR-0005 Manifest v0.8.0 Unification & Collection Policies — Proposed; no code, test, or schema changes until approved.
 - **Last Verified Command**: `dotnet format` (clean), `build -c Release` (0 warnings), and the offline `test` suite pass; pack/install smoke (`tfssync --version`, `validate`) verified earlier.
 
 ## Completed
@@ -19,8 +20,7 @@
 - Docs sync: README reworked (~29% shorter) with a dedicated fields section (arbitrary/custom `fields:`, reserved `TFSSYNC1017`, `inspect` discovery, `fieldAliases`), compact links/presets guidance, real `apply --dry-run` output, and `--version`/diff/`defaults.type` fixes; SPEC/PLAN stale `extends`/`plan`/`examples/manifest.yaml` references and PLAN's Docker references replaced.
 - IDE schemas: `schemas/manifest.schema.json` + `schemas/preset.schema.json` (Draft 2020-12, self-contained `$defs`, `tfs.pat` excluded on purpose) with `# yaml-language-server` hints in every example manifest, a reflection-based schema-parity test, and an autocomplete note in `README.md`.
 - Open source readiness: `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, GitHub issue forms and PR template; `TfsSync.Cli` packs as a `dotnet tool` (`PackageId` `TfsSync`, command `tfssync`) with README/license metadata; CI packs and installs the tool for a smoke run; release packs the `.nupkg`, uploads it to the GitHub Release, and pushes to NuGet.org only when `NUGET_API_KEY` is configured.
-- Diffing tolerates server normalization without changing outgoing payloads: description HTML (unquoted `class`/`id`, trailing spaces) and identity fields (`DisplayName <uniqueName>` for `System.AssignedTo` and custom user fields compare by display name; different accounts, display names, or null/empty transitions still update).
-- Field patches are deduplicated (fixes `VS403691`): short names such as `Discipline` and reference names such as `Microsoft.VSTS.Common.Discipline` merge case-insensitively with last-source precedence, and `CREATE`/`UPDATE` payloads never repeat a `/fields/...` path.
+- Diffing tolerates server normalization without changing outgoing payloads (description HTML quoting/trailing spaces, identity fields compared by display name) and deduplicates field patches case-insensitively (fixes `VS403691`), so payloads never repeat a `/fields/...` path.
 - Preset discovery/loading is lazy: no implicit `./presets` scan, only referenced files plus transitive parents are loaded/validated, malformed unreferenced files are ignored, and a missing directory fails with a clear `TFSSYNC1006` message.
 
 ## Decisions & Notes
@@ -32,4 +32,4 @@
 - Integration tests stay offline unless `TFS_INTEGRATION_*` is set; xUnit v3 uses MTP (`--project` or `--solution`).
 
 ## Next Action
-Start Phase 7: opt-in live E2E tests against an Azure DevOps Services sandbox (auto-skip without `TFS_INTEGRATION_*`) and document sandbox setup in `README.md`.
+Approve ADR-0005, then implement its step 1 (Domain/YAML/preset unification: `WorkItemTemplate`/`WorkItem`, unified `id`, `FieldValue`, `links`, `inherit`/`reconcile` models) before Phase 7 live E2E.
