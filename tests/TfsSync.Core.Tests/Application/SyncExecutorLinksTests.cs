@@ -37,7 +37,7 @@ public sealed class SyncExecutorLinksTests
 
         SyncPlan plan = CreatePlan(
             Item("a"),
-            Item("b", links: [Link(Related, targetKey: "a")]));
+            Item("b", links: [Link(Related, targetLocalId: "a")]));
 
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
@@ -158,7 +158,7 @@ public sealed class SyncExecutorLinksTests
             });
 
         SyncPlan plan = CreatePlan(
-            Item("a", links: [Link(Related, targetKey: "b")]),
+            Item("a", links: [Link(Related, targetLocalId: "b")]),
             Item("b"));
 
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
@@ -212,8 +212,8 @@ public sealed class SyncExecutorLinksTests
             }));
 
         SyncPlan plan = CreatePlan(
-            Item("a", links: [Link(Related, targetKey: "b")]),
-            Item("b", links: [Link(Related, targetKey: "a")]));
+            Item("a", links: [Link(Related, targetLocalId: "b")]),
+            Item("b", links: [Link(Related, targetLocalId: "a")]));
 
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
@@ -267,7 +267,7 @@ public sealed class SyncExecutorLinksTests
                 return Task.FromResult(new TfsWorkItem { Id = 10, Rev = 2 });
             });
 
-        SyncPlan plan = CreatePlan(Item("root", id: 10, title: "New", links: [Link(Related, targetId: 42)]));
+        SyncPlan plan = CreatePlan(Item(id: 10, title: "New", links: [Link(Related, targetId: 42)]));
 
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
@@ -304,7 +304,7 @@ public sealed class SyncExecutorLinksTests
             .Returns(Task.FromResult(new TfsWorkItem { Id = 101 }));
 
         SyncPlan plan = CreatePlan(
-            Item("a", id: 10, links: [Link(Related, targetKey: "b")]),
+            Item(id: 10, links: [Link(Related, targetLocalId: "b")]),
             Item("b"));
 
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
@@ -336,7 +336,7 @@ public sealed class SyncExecutorLinksTests
             });
 
         SyncPlan plan = CreatePlan(
-            Item("a", links: [Link(Related, targetKey: "b")]),
+            Item("a", links: [Link(Related, targetLocalId: "b")]),
             Item("b"));
 
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
@@ -381,30 +381,39 @@ public sealed class SyncExecutorLinksTests
     }
 
     private static ResolvedWorkItem Item(
-        string key,
+        string? localId = null,
         int? id = null,
         string? title = null,
         string? parentKey = null,
         IReadOnlyList<WorkItemLink>? links = null) =>
         new()
         {
-            Key = key,
+            Id = BuildId(localId, id),
             Project = "P",
-            Id = id,
             Spec = new WorkItemSpec
             {
                 WorkItemType = "Task",
-                Title = title ?? (id is null ? key : null),
+                Title = title ?? localId,
             },
-            ParentKey = parentKey,
+            Parent = parentKey is null ? null : new LinkTarget { LocalId = parentKey },
             Links = links ?? [],
         };
 
-    private static WorkItemLink Link(string relationType, string? targetKey = null, int? targetId = null) =>
+    private static WorkItemId BuildId(string? localId, int? id)
+    {
+        if (id is { } tfsId)
+        {
+            return WorkItemId.FromTfsId(tfsId);
+        }
+
+        return localId is { } local ? WorkItemId.FromLocalId(local) : WorkItemId.None;
+    }
+
+    private static WorkItemLink Link(string relationType, string? targetLocalId = null, int? targetId = null) =>
         new()
         {
             RelationType = relationType,
-            TargetKey = targetKey,
+            TargetLocalId = targetLocalId,
             TargetId = targetId,
         };
 

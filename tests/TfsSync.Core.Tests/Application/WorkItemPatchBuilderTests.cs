@@ -11,7 +11,7 @@ public sealed class WorkItemPatchBuilderTests
         WorkItemSpec spec = new WorkItemSpec
         {
             Title = "Title",
-            DescriptionMarkdown = "ignored in favour of rendered HTML",
+            Description = "ignored in favour of rendered HTML",
             Fields = new Dictionary<string, string>(StringComparer.Ordinal)
             {
                 ["System.Title"] = "override",

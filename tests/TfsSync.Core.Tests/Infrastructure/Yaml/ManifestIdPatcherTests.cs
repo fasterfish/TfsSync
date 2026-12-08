@@ -181,7 +181,7 @@ public sealed class ManifestIdPatcherTests
         const string yaml = """
             items:
               - key: alpha
-                descriptionMarkdown: |
+                Description: |
                   id: this is prose, not a field
             """;
 
@@ -192,7 +192,7 @@ public sealed class ManifestIdPatcherTests
             items:
               - key: alpha
                 id: 8
-                descriptionMarkdown: |
+                Description: |
                   id: this is prose, not a field
             """);
     }

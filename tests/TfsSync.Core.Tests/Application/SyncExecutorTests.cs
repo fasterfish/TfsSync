@@ -81,8 +81,8 @@ public sealed partial class SyncExecutorTests
             .Returns(Task.FromResult(new TfsWorkItem { Id = 11 }));
 
         SyncPlan plan = CreatePlan(
-            Item("parent", id: 10, title: "Updated parent"),
-            Item("child", type: "Task", title: "New child", parentKey: "parent"));
+            Item(id: 10, title: "Updated parent"),
+            Item("child", type: "Task", title: "New child", parentId: 10));
 
         SyncExecutor executor = new SyncExecutor(client, BaseUrl);
         SyncExecutionResult result = await executor.ExecuteAsync(plan, TestContext.Current.CancellationToken);
@@ -162,7 +162,7 @@ public sealed partial class SyncExecutorTests
                 return Task.FromResult(new TfsWorkItem { Id = call.ArgAt<int>(0), Rev = 2 });
             });
 
-        SyncPlan plan = CreatePlan(Item("child", id: 6, title: "Child", parentId: 42));
+        SyncPlan plan = CreatePlan(Item(id: 6, title: "Child", parentId: 42));
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
 
@@ -200,7 +200,7 @@ public sealed partial class SyncExecutorTests
                 return Task.FromResult(new TfsWorkItem { Id = call.ArgAt<int>(0) });
             });
 
-        SyncPlan plan = CreatePlan(Item("child", id: 6, parentId: 42));
+        SyncPlan plan = CreatePlan(Item(id: 6, parentId: 42));
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
 
@@ -242,8 +242,8 @@ public sealed partial class SyncExecutorTests
             });
 
         SyncPlan plan = CreatePlan(
-            Item("parent", id: 5, title: "Parent"),
-            Item("child", id: 6, title: "Child", parentKey: "parent"));
+            Item(id: 5, title: "Parent"),
+            Item(id: 6, title: "Child", parentId: 5));
 
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
@@ -282,8 +282,8 @@ public sealed partial class SyncExecutorTests
             });
 
         SyncPlan plan = CreatePlan(
-            Item("parent", id: 5, title: "Parent"),
-            Item("child", id: 6, title: "Child", parentKey: "parent"));
+            Item(id: 5, title: "Parent"),
+            Item(id: 6, title: "Child", parentId: 5));
 
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
@@ -343,7 +343,7 @@ public sealed partial class SyncExecutorTests
     public async Task ExecuteAsync_UpdateWithoutChanges_DoesNotSendRequests()
     {
         ITfsClient client = Substitute.For<ITfsClient>();
-        SyncPlan plan = CreatePlan(Item("root", id: 3));
+        SyncPlan plan = CreatePlan(Item(id: 3));
 
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
@@ -368,7 +368,7 @@ public sealed partial class SyncExecutorTests
                 },
             }));
 
-        SyncPlan plan = CreatePlan(Item("root", id: 3, title: "Same"));
+        SyncPlan plan = CreatePlan(Item(id: 3, title: "Same"));
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
 
@@ -395,7 +395,7 @@ public sealed partial class SyncExecutorTests
                 },
             }));
 
-        SyncPlan plan = CreatePlan(Item("root", id: 3, tags: ["a", "b"]));
+        SyncPlan plan = CreatePlan(Item(id: 3, tags: ["a", "b"]));
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
 
@@ -421,7 +421,7 @@ public sealed partial class SyncExecutorTests
                 },
             }));
 
-        SyncPlan plan = CreatePlan(Item("root", id: 3, fields: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        SyncPlan plan = CreatePlan(Item(id: 3, fields: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["Microsoft.VSTS.Common.Priority"] = "3",
         }));
@@ -459,7 +459,7 @@ public sealed partial class SyncExecutorTests
                 },
             }));
 
-        SyncPlan plan = CreatePlan(Item("root", id: 3, description: Markdown, htmlProfile: htmlProfile));
+        SyncPlan plan = CreatePlan(Item(id: 3, description: Markdown, htmlProfile: htmlProfile));
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
 
@@ -500,7 +500,7 @@ public sealed partial class SyncExecutorTests
                 Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new TfsWorkItem { Id = 3, Rev = 2 }));
 
-        SyncPlan plan = CreatePlan(Item("root", id: 3, description: Markdown));
+        SyncPlan plan = CreatePlan(Item(id: 3, description: Markdown));
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
 
@@ -539,7 +539,7 @@ public sealed partial class SyncExecutorTests
                 return Task.FromResult(new TfsWorkItem { Id = 3, Rev = 2 });
             });
 
-        SyncPlan plan = CreatePlan(Item("root", id: 3, title: "New", tags: ["a", "b"]));
+        SyncPlan plan = CreatePlan(Item(id: 3, title: "New", tags: ["a", "b"]));
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
 
@@ -567,7 +567,7 @@ public sealed partial class SyncExecutorTests
                 Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(new TfsWorkItem { Id = 3, Rev = 5 }));
 
-        SyncPlan plan = CreatePlan(Item("root", id: 3, title: "New"));
+        SyncPlan plan = CreatePlan(Item(id: 3, title: "New"));
         SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
 
@@ -641,7 +641,6 @@ public sealed partial class SyncExecutorTests
             .Returns(Task.FromResult(new TfsWorkItem { Id = 3, Rev = 5 }));
 
         SyncPlan plan = CreatePlan(Item(
-            "root",
             id: 3,
             title: "New",
             fields: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -679,7 +678,6 @@ public sealed partial class SyncExecutorTests
             .Returns(Task.FromResult(new TfsWorkItem { Id = 3, Rev = 2 }));
 
         SyncPlan plan = CreatePlan(Item(
-            "root",
             id: 3,
             fields: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -722,7 +720,7 @@ public sealed partial class SyncExecutorTests
             .Returns(Task.FromResult(new TfsWorkItem { Id = 100, Rev = 1 }));
 
         SyncPlan plan = CreatePlan(
-            Item("task-api", id: 3, title: "New"),
+            Item(id: 3, title: "New"),
             Item("feat", type: "Feature", title: "Feature"));
 
         RecordingDiagnosticLogger logger = new();
@@ -731,11 +729,11 @@ public sealed partial class SyncExecutorTests
 
         logger.Entries.ShouldAllBe(static entry => entry.Stage == "sync");
         logger.Entries.ShouldContain(static entry =>
-            entry.Message == "[1/2] task-api: UPDATE #3 — fetching current state");
+            entry.Message == "[1/2] #3: UPDATE #3 — fetching current state");
         logger.Entries.ShouldContain(static entry =>
-            entry.Message == "[1/2] task-api: diff -> 1 field(s) changed [System.Title], parent link needed: false");
+            entry.Message == "[1/2] #3: diff -> 1 field(s) changed [System.Title], parent link needed: false");
         logger.Entries.ShouldContain(static entry =>
-            entry.Message == "[1/2] task-api: UPDATED #3 — rev 1 -> 2: Title");
+            entry.Message == "[1/2] #3: UPDATED #3 — rev 1 -> 2: Title");
         logger.Entries.ShouldContain(static entry => entry.Message == "[2/2] feat: CREATE Feature in P");
         logger.Entries.ShouldContain(static entry =>
             entry.Message == "[2/2] feat: CREATED #100 — Feature (rev 1)");
@@ -788,7 +786,7 @@ public sealed partial class SyncExecutorTests
     }
 
     private static ResolvedWorkItem Item(
-        string key,
+        string? localId = null,
         int? id = null,
         string? type = "Task",
         string? title = null,
@@ -800,21 +798,39 @@ public sealed partial class SyncExecutorTests
         string? htmlProfile = null) =>
         new()
         {
-            Key = key,
+            Id = BuildId(localId, id),
             Project = "P",
-            Id = id,
             Spec = new WorkItemSpec
             {
                 WorkItemType = type,
                 Title = title,
                 Tags = tags ?? [],
                 Fields = fields ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-                DescriptionMarkdown = description,
+                Description = description,
                 HtmlProfile = htmlProfile,
             },
-            ParentKey = parentKey,
-            ParentId = parentId,
+            Parent = ParentLink(parentKey, parentId),
         };
+
+    private static WorkItemId BuildId(string? localId, int? id)
+    {
+        if (id is { } tfsId)
+        {
+            return WorkItemId.FromTfsId(tfsId);
+        }
+
+        return localId is { } local ? WorkItemId.FromLocalId(local) : WorkItemId.None;
+    }
+
+    private static LinkTarget? ParentLink(string? parentKey, int? parentId)
+    {
+        if (parentKey is { } localId)
+        {
+            return new LinkTarget { LocalId = localId };
+        }
+
+        return parentId is { } externalId ? new LinkTarget { Id = externalId } : null;
+    }
 
     private static string TfsNormalize(string html)
     {

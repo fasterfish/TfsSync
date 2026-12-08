@@ -60,3 +60,9 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
   - Test full lifecycle against free Azure DevOps Services using `api-version=6.0`: create Feature -> Task hierarchy with Markdown table/code, inspect both via API, verify HTML & `Hierarchy-Reverse` parent link, update Task title/tags, and clean up created items in `DisposeAsync()`.
 - [ ] Document sandbox setup (Agile process template, least-privilege PAT scope) in `README.md`.
 - [ ] Verify format, Release build (0 warnings), offline tests, and (if env vars are configured) live integration tests.
+
+## Phase 8: Manifest v0.8.0 Unification & Collection Policies (ADR-0005) `[ADR-REQUIRED]`
+- [x] Step 1 — Domain/YAML/presets: `WorkItemTemplate`/`Preset`/`WorkItem`, unified `id`, `FieldValue`, dictionary `links` + `LinkTarget.Comment`, `inherit`/`reconcile` models, legacy-property rejection, recursive preset inheritance/cycles, and collection merge policies.
+- [ ] Step 2 — Planner/Diff/Reconcile: local-id graph edges, parent detach, append/replace field and per-link-type reconciliation.
+- [ ] Step 3 — CLI/JSON schema/docs: regenerate `schemas/*.json`, migrate README and `docs/validation-codes.md`, retire 1011/1012/1018, and implement v0.8 `ManifestIdPatcher` write-back.
+- [ ] Verify format, Release build (0 warnings), and all offline tests.

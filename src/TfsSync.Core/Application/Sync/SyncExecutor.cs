@@ -404,7 +404,7 @@ public sealed class SyncExecutor
                     .ConfigureAwait(false);
                 targetId = externalTargetId;
             }
-            else if (link.TargetKey is { } targetKey && ids.TryGetValue(targetKey, out int knownTargetId))
+            else if (link.TargetLocalId is { } targetKey && ids.TryGetValue(targetKey, out int knownTargetId))
             {
                 targetId = knownTargetId;
             }
@@ -482,9 +482,9 @@ public sealed class SyncExecutor
                 string? missingTarget = null;
                 foreach (WorkItemLink link in batch.Links)
                 {
-                    if (link.TargetKey is not { } candidateKey || !ids.ContainsKey(candidateKey))
+                    if (link.TargetLocalId is not { } candidateKey || !ids.ContainsKey(candidateKey))
                     {
-                        missingTarget = link.TargetKey ?? "(unknown)";
+                        missingTarget = link.TargetLocalId ?? "(unknown)";
                         break;
                     }
                 }
@@ -508,7 +508,7 @@ public sealed class SyncExecutor
                 List<WorkItemPatchOperation> operations = [];
                 foreach (WorkItemLink link in batch.Links)
                 {
-                    int targetId = ids[link.TargetKey!];
+                    int targetId = ids[link.TargetLocalId!];
                     if (!HasRelation(existing, link.RelationType, targetId))
                     {
                         operations.Add(WorkItemPatchBuilder.BuildRelationLink(link.RelationType, targetId, _baseUrl));

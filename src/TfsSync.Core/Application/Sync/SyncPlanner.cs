@@ -9,7 +9,6 @@ namespace TfsSync.Core.Application.Sync;
 public static class SyncPlanner
 {
     private const int Visiting = 1;
-    private const int Visited = 2;
 
     /// <summary>
     /// Creates a sync plan for <paramref name="items"/>.
@@ -34,35 +33,32 @@ public static class SyncPlanner
 
         string? projectOverride = string.IsNullOrWhiteSpace(project) ? null : project.Trim();
         List<ValidationIssue> issues = [];
-        Dictionary<string, ResolvedWorkItem> byKey = new Dictionary<string, ResolvedWorkItem>(StringComparer.OrdinalIgnoreCase);
-        List<ResolvedWorkItem> declarationOrder = new List<ResolvedWorkItem>(items.Count);
+        Dictionary<string, ResolvedWorkItem> byLocalId = new Dictionary<string, ResolvedWorkItem>(StringComparer.OrdinalIgnoreCase);
+        List<(ResolvedWorkItem Item, string Key)> declarationOrder = new List<(ResolvedWorkItem, string)>(items.Count);
 
-        foreach (ResolvedWorkItem item in items)
+        for (int index = 0; index < items.Count; index++)
         {
-            if (string.IsNullOrWhiteSpace(item.Key))
-            {
-                issues.Add(CreateIssue("A work item key must not be blank.", "items"));
-                continue;
-            }
+            ResolvedWorkItem item = items[index];
+            string key = CreateDisplayKey(item, index);
 
-            if (!byKey.TryAdd(item.Key, item))
+            if (item.Id.LocalId is { } localId && !byLocalId.TryAdd(localId, item))
             {
                 issues.Add(new ValidationIssue
                 {
                     Severity = ValidationSeverity.Error,
                     Code = ValidationCodes.DuplicateWorkItemKey,
-                    Message = $"Work item key '{item.Key}' is declared more than once.",
-                    Location = item.Key,
+                    Message = $"Work item id '{localId}' is declared more than once.",
+                    Location = localId,
                 });
                 continue;
             }
 
-            declarationOrder.Add(item);
+            declarationOrder.Add((item, key));
         }
 
-        foreach (ResolvedWorkItem item in declarationOrder)
+        foreach ((ResolvedWorkItem item, string key) in declarationOrder)
         {
-            ValidateParentConfiguration(item, byKey, issues);
+            ValidateParentConfiguration(item, key, byLocalId, issues);
         }
 
         if (issues.Count > 0)
@@ -75,16 +71,16 @@ public static class SyncPlanner
         Dictionary<string, int> state = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         List<string> chain = [];
 
-        foreach (ResolvedWorkItem item in declarationOrder)
+        foreach ((ResolvedWorkItem item, string key) in declarationOrder)
         {
-            Visit(item.Key);
+            Visit(item, key);
         }
 
         return issues.Count == 0
             ? Result.Ok(new SyncPlan(planItems))
             : Result.Fail<SyncPlan>(issues);
 
-        int Visit(string key)
+        int Visit(ResolvedWorkItem item, string key)
         {
             if (depths.TryGetValue(key, out int knownDepth))
             {
@@ -104,74 +100,73 @@ public static class SyncPlanner
             state[key] = Visiting;
             chain.Add(key);
 
-            ResolvedWorkItem item = byKey[key];
-            string? parentKey = Normalize(item.ParentKey);
-            string? canonicalParent = null;
+            string? parentKey = null;
             int depth = 0;
 
-            if (parentKey is not null)
+            if (item.Parent?.LocalId is { } parentLocalId)
             {
-                if (string.Equals(parentKey, key, StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(parentLocalId, key, StringComparison.OrdinalIgnoreCase))
                 {
                     ReportCycle(key);
                 }
-                else if (byKey.TryGetValue(parentKey, out ResolvedWorkItem? parent))
+                else if (byLocalId.TryGetValue(parentLocalId, out ResolvedWorkItem? parent))
                 {
-                    canonicalParent = parent.Key;
-                    depth = Visit(parent.Key) + 1;
+                    parentKey = parent.Id.LocalId;
+                    depth = Visit(parent, parentKey!) + 1;
                 }
             }
 
             chain.RemoveAt(chain.Count - 1);
-            state[key] = Visited;
+            state[key] = 2;
             depths[key] = depth;
-            AddPlanItem(item, depth, canonicalParent);
+            AddPlanItem(item, key, depth, parentKey);
             return depth;
         }
 
-        void AddPlanItem(ResolvedWorkItem item, int depth, string? parentKey)
+        void AddPlanItem(ResolvedWorkItem item, string key, int depth, string? parentKey)
         {
             string? effectiveProject = projectOverride ?? Normalize(item.Project);
             string? workItemType = Normalize(item.Spec.WorkItemType);
             string? title = Normalize(item.Spec.Title);
+            int? tfsId = item.Id.TfsId;
 
-            if (item.Id is null)
+            if (tfsId is null)
             {
                 if (effectiveProject is null)
                 {
                     issues.Add(CreateIssue(
-                        $"Work item '{item.Key}' must resolve a project before it can be created.",
-                        $"{item.Key}.project"));
+                        $"Work item '{key}' must resolve a project before it can be created.",
+                        $"{key}.project"));
                 }
 
                 if (workItemType is null)
                 {
                     issues.Add(CreateIssue(
-                        $"Work item '{item.Key}' must resolve a type before it can be created.",
-                        $"{item.Key}.type"));
+                        $"Work item '{key}' must resolve a type before it can be created.",
+                        $"{key}.type"));
                 }
 
                 if (title is null)
                 {
                     issues.Add(CreateIssue(
-                        $"Work item '{item.Key}' must declare a title before it can be created.",
-                        $"{item.Key}.title"));
+                        $"Work item '{key}' must declare a title before it can be created.",
+                        $"{key}.title"));
                 }
             }
 
             string? descriptionHtml = RenderDescription(item, canonicalizer, issues);
-            IReadOnlyList<WorkItemPatchOperation> operations = item.Id is null
+            IReadOnlyList<WorkItemPatchOperation> operations = tfsId is null
                 ? WorkItemPatchBuilder.BuildCreate(item.Spec, descriptionHtml)
                 : WorkItemPatchBuilder.BuildUpdate(item.Spec, descriptionHtml);
 
             planItems.Add(new SyncPlanItem
             {
-                Key = item.Key,
+                Key = key,
                 Depth = depth,
                 ParentKey = parentKey,
-                ParentId = item.ParentId,
+                ParentId = item.Parent?.Id,
                 Project = effectiveProject,
-                Id = item.Id,
+                Id = tfsId,
                 WorkItemType = workItemType,
                 Title = title,
                 DescriptionHtml = descriptionHtml,
@@ -204,51 +199,43 @@ public static class SyncPlanner
 
     private static void ValidateParentConfiguration(
         ResolvedWorkItem item,
-        Dictionary<string, ResolvedWorkItem> byKey,
+        string key,
+        Dictionary<string, ResolvedWorkItem> byLocalId,
         List<ValidationIssue> issues)
     {
-        string? parentKey = Normalize(item.ParentKey);
-
-        if (parentKey is not null && item.ParentId is not null)
-        {
-            issues.Add(new ValidationIssue
-            {
-                Severity = ValidationSeverity.Error,
-                Code = ValidationCodes.ParentConflict,
-                Message = $"Work item '{item.Key}' declares both parent '{parentKey}' and parentId '{item.ParentId}'; choose one.",
-                Location = $"{item.Key}.parent",
-            });
-        }
-
-        if (item.ParentId is <= 0)
-        {
-            issues.Add(new ValidationIssue
-            {
-                Severity = ValidationSeverity.Error,
-                Code = ValidationCodes.InvalidParentId,
-                Message = $"Work item '{item.Key}' declares an invalid parentId '{item.ParentId}'.",
-                Location = $"{item.Key}.parentId",
-            });
-        }
-
-        if (parentKey is not null && !byKey.ContainsKey(parentKey))
+        if (item.Parent?.LocalId is { } parentLocalId && !byLocalId.ContainsKey(parentLocalId))
         {
             issues.Add(new ValidationIssue
             {
                 Severity = ValidationSeverity.Error,
                 Code = ValidationCodes.UnknownParent,
-                Message = $"Work item '{item.Key}' references unknown parent key '{parentKey}'.",
-                Location = $"{item.Key}.parent",
+                Message = $"Work item '{key}' references unknown parent local id '{parentLocalId}'.",
+                Location = $"{key}.links.parent",
+            });
+        }
+
+        if (item.Parent?.Id is <= 0)
+        {
+            issues.Add(new ValidationIssue
+            {
+                Severity = ValidationSeverity.Error,
+                Code = ValidationCodes.InvalidLinkTargetId,
+                Message = $"Work item '{key}' declares an invalid parent id '{item.Parent.Id}'.",
+                Location = $"{key}.links.parent",
             });
         }
     }
+
+    private static string CreateDisplayKey(ResolvedWorkItem item, int index) =>
+        item.Id.LocalId
+            ?? (item.Id.TfsId is { } tfsId ? $"#{tfsId}" : $"item[{index}]");
 
     private static string? RenderDescription(
         ResolvedWorkItem item,
         IDescriptionCanonicalizer canonicalizer,
         List<ValidationIssue> issues)
     {
-        string? markdown = item.Spec.DescriptionMarkdown;
+        string? markdown = item.Spec.Description;
         if (markdown is null && !string.IsNullOrWhiteSpace(item.Spec.DescriptionFile))
         {
             try
@@ -257,12 +244,12 @@ public static class SyncPlanner
             }
             catch (IOException exception)
             {
-                issues.Add(CreateDescriptionIssue(item.Key, item.Spec.DescriptionFile, exception.Message));
+                issues.Add(CreateDescriptionIssue(CreateDisplayKey(item, 0), item.Spec.DescriptionFile, exception.Message));
                 return null;
             }
             catch (UnauthorizedAccessException exception)
             {
-                issues.Add(CreateDescriptionIssue(item.Key, item.Spec.DescriptionFile, exception.Message));
+                issues.Add(CreateDescriptionIssue(CreateDisplayKey(item, 0), item.Spec.DescriptionFile, exception.Message));
                 return null;
             }
         }

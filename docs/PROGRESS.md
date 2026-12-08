@@ -1,15 +1,13 @@
 # Project Progress
 
-- **Current Phase**: Phase 6 complete; docs synced to v0.6.0; ADR-0005 (`v0.8.0` manifest unification & collection policies) proposed and awaiting approval; Phase 7 (live E2E) backlogged behind it.
-- **Approved ADRs**: ADR-0001 Cascading YAML Presets; ADR-0002 Markdown-to-TFS-HTML; ADR-0003 Dual-Compatible REST Client; ADR-0004 Cross-OS Packaging & Releases — all Accepted (Autonomous - Pending Review).
-- **Pending ADR**: ADR-0005 Manifest v0.8.0 Unification & Collection Policies — Proposed; no code, test, or schema changes until approved.
-- **Last Verified Command**: `dotnet format` (clean), `build -c Release` (0 warnings), and the offline `test` suite pass; pack/install smoke (`tfssync --version`, `validate`) verified earlier.
+- **Current Phase**: Phase 8 / ADR-0005 step 1 complete (`v0.8.0` Domain/YAML/preset unification); step 2 planner/reconcile remains.
+- **Approved ADRs**: ADR-0001 Cascading YAML Presets; ADR-0002 Markdown-to-TFS-HTML; ADR-0003 Dual-Compatible REST Client; ADR-0004 Cross-OS Packaging & Releases; ADR-0005 Manifest v0.8.0 Unification & Collection Policies — all Accepted.
+- **Last Verified Command**: `dotnet format TfsSync.slnx --verify-no-changes`, `dotnet build TfsSync.slnx -c Release` (0 warnings), and `dotnet test --solution TfsSync.slnx -c Release --filter "Category!=Integration"` (526 passed).
 
 ## Completed
 - Phases 0–2: solution tooling, CPM, strict analyzers/editorconfig, immutable domain, loaders, preset resolver, validator with stable `TFSSYNC1xxx`/`2xxx` codes.
 - Phases 3–5: HTML profiles/transformer, dual Server/Cloud REST client, patch builder, `SyncPlanner`/`SyncExecutor`, and Spectre CLI.
 - Phase 6: ADR-0004; single-file `win-x64`/`linux-x64`/`osx-arm64` releases, CI/release workflows, `LICENSE`.
-- Flat manifest hierarchy (`parent`/`parentId`), field aliases, reserved-field validation (`TFSSYNC1015`–`1017`), item-level `htmlProfile`.
 - Work item links: `linkAliases` on `defaults`/presets, `links` maps validated as `TFSSYNC1018`–`1023`; dry-run tree and `--json` include key and integer-id targets.
 - CLI consolidation: `plan` removed; `apply --dry-run` is offline without a URL and validates settings without HTTP when one is configured.
 - Apply options: `--write-back`/`--no-write-back` with line-preserving `ManifestIdPatcher`, and `--json` source-generated output for dry-run and live runs.
@@ -22,14 +20,16 @@
 - Open source readiness: `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`, GitHub issue forms and PR template; `TfsSync.Cli` packs as a `dotnet tool` (`PackageId` `TfsSync`, command `tfssync`) with README/license metadata; CI packs and installs the tool for a smoke run; release packs the `.nupkg`, uploads it to the GitHub Release, and pushes to NuGet.org only when `NUGET_API_KEY` is configured.
 - Diffing tolerates server normalization without changing outgoing payloads (description HTML quoting/trailing spaces, identity fields compared by display name) and deduplicates field patches case-insensitively (fixes `VS403691`), so payloads never repeat a `/fields/...` path.
 - Preset discovery/loading is lazy: no implicit `./presets` scan, only referenced files plus transitive parents are loaded/validated, malformed unreferenced files are ignored, and a missing directory fails with a clear `TFSSYNC1006` message.
+- ADR-0005 step 1: `WorkItemTemplate`/`Preset`/`WorkItem`, unified `id` (TFS/local/anonymous + `TFSSYNC1024`), `FieldValue` (tags list or `;` string), dictionary `links` with scalar `parent`/`null`/`[]`, `LinkTarget.Comment`, `inherit`/`reconcile` models, legacy-property rejection, recursive preset cycle detection, and collection merge policies. Examples and IDE schemas were migrated minimally; README/validation-code docs and v0.8 write-back remain for step 3.
 
 ## Decisions & Notes
-- Merge precedence: no item `presets` → `defaults.presets` → `defaults` → `item`; item `presets` → `defaults` → `item.presets` → `item`.
-- Type resolution: no item `presets` → `item.type` → `defaults.type` → `defaults.presets` type; item `presets` → `item.type` → `item.presets` type → `defaults.type`; tags merge deduplicated case-insensitively.
-- `ManifestIdPatcher` edits raw lines, preserving comments, quoting, key order, and CRLF/LF line endings.
+- Identifier: unquoted positive integer = existing TFS item (`UPDATE`); non-numeric string = local `CREATE` and targetable; omitted/`null` = anonymous `CREATE`; quoted numeric string = `TFSSYNC1024`.
+- Merge precedence: no item `presets` → `defaults.presets` → `defaults` → `item`; item `presets` → `defaults` → `item.presets` → `item`. Tags are `fields.System.Tags`/`Tags`.
+- Collection policies bind to the declaring node: `inherit` (`extend`/`override`) and `reconcile` (`append`/`replace`) apply only to `System.Tags` and multi-target link types; `links.default` is the fallback.
+- Hierarchy is `links.parent` (scalar `int | string | null`; explicit `null` clears an inherited parent); link targets are unquoted integers (external ids) or strings (local ids), optionally `{ target, comment }`.
+- `ManifestIdPatcher` still edits legacy `key:` lines; v0.8 local-id write-back is part of step 3.
 - Connection precedence: flags > environment > `tfs` > built-ins; dry-run validates only when a URL is configured.
-- Link targets: unquoted integer = external id (verified/cached on live apply); string/quoted = manifest key; `parent` stays reserved.
 - Integration tests stay offline unless `TFS_INTEGRATION_*` is set; xUnit v3 uses MTP (`--project` or `--solution`).
 
 ## Next Action
-Approve ADR-0005, then implement its step 1 (Domain/YAML/preset unification: `WorkItemTemplate`/`WorkItem`, unified `id`, `FieldValue`, `links`, `inherit`/`reconcile` models) before Phase 7 live E2E.
+Implement ADR-0005 step 2 (planner/diff/reconcile: local-id graph edges, parent detach, append/replace fields and link types), then step 3 (schemas, examples/docs, 1011/1012/1018 retirement, v0.8 write-back).

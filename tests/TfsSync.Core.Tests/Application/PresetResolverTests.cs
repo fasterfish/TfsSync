@@ -10,54 +10,48 @@ public sealed class PresetResolverTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
+            new Preset
             {
                 Name = "base",
                 Type = "Feature",
                 HtmlProfile = "default",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["System.AreaPath"] = "A",
-                    ["System.IterationPath"] = "I",
-                },
-                Tags = ["tfssync"],
+                Fields = F(
+                    ("System.AreaPath", S("A")),
+                    ("System.IterationPath", S("I")),
+                    ("System.Tags", L("tfssync"))),
             },
-            new PresetDocument
+            new Preset
             {
                 Name = "backend-task",
                 Presets = ["base"],
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["System.AreaPath"] = "B",
-                    ["Microsoft.VSTS.Common.Priority"] = "2",
-                },
-                Tags = ["backend"],
+                Fields = F(
+                    ("System.AreaPath", S("B")),
+                    ("Microsoft.VSTS.Common.Priority", S("2")),
+                    ("System.Tags", L("backend"))),
             },
-            new PresetDocument
+            new Preset
             {
                 Name = "leaf",
                 Presets = ["backend-task"],
                 Type = "Task",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["Microsoft.VSTS.Common.Priority"] = "1",
-                },
-                Tags = ["TFSSYNC", "dotnet"],
+                Fields = F(
+                    ("Microsoft.VSTS.Common.Priority", S("1")),
+                    ("System.Tags", L("TFSSYNC", "dotnet"))),
             },
         ]);
 
-        Result<PresetDocument> result = new PresetResolver(catalog).Resolve("leaf");
+        Result<Preset> result = new PresetResolver(catalog).Resolve("leaf");
 
         result.IsSuccess.ShouldBeTrue();
-        PresetDocument preset = result.Value;
+        Preset preset = result.Value;
         preset.Name.ShouldBe("leaf");
         preset.Presets.ShouldBeEmpty();
         preset.Type.ShouldBe("Task");
         preset.HtmlProfile.ShouldBe("default");
-        preset.Fields["System.AreaPath"].ShouldBe("B");
-        preset.Fields["System.IterationPath"].ShouldBe("I");
-        preset.Fields["Microsoft.VSTS.Common.Priority"].ShouldBe("1");
-        preset.Tags.ShouldBe(["tfssync", "backend", "dotnet"], ignoreOrder: false);
+        preset.Fields["System.AreaPath"].Scalar.ShouldBe("B");
+        preset.Fields["System.IterationPath"].Scalar.ShouldBe("I");
+        preset.Fields["Microsoft.VSTS.Common.Priority"].Scalar.ShouldBe("1");
+        preset.Fields["System.Tags"].Values.ShouldBe(["tfssync", "backend", "dotnet"], ignoreOrder: false);
     }
 
     [Fact]
@@ -65,46 +59,42 @@ public sealed class PresetResolverTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
+            new Preset
             {
                 Name = "base",
                 Type = "Feature",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["a"] = "base", ["b"] = "base" },
-                Tags = ["base"],
+                Fields = F(("a", S("base")), ("b", S("base")), ("System.Tags", L("base"))),
             },
-            new PresetDocument
+            new Preset
             {
                 Name = "left",
                 Presets = ["base"],
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["b"] = "left", ["c"] = "left" },
-                Tags = ["left"],
+                Fields = F(("b", S("left")), ("c", S("left")), ("System.Tags", L("left"))),
             },
-            new PresetDocument
+            new Preset
             {
                 Name = "right",
                 Presets = ["base"],
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["c"] = "right", ["d"] = "right" },
-                Tags = ["right"],
+                Fields = F(("c", S("right")), ("d", S("right")), ("System.Tags", L("right"))),
             },
-            new PresetDocument
+            new Preset
             {
                 Name = "leaf",
                 Presets = ["left", "right"],
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["d"] = "leaf" },
-                Tags = ["leaf"],
+                Fields = F(("d", S("leaf")), ("System.Tags", L("leaf"))),
             },
         ]);
 
-        Result<PresetDocument> result = new PresetResolver(catalog).Resolve("leaf");
+        Result<Preset> result = new PresetResolver(catalog).Resolve("leaf");
 
         result.IsSuccess.ShouldBeTrue();
-        PresetDocument preset = result.Value;
+        Preset preset = result.Value;
         preset.Type.ShouldBe("Feature");
-        preset.Fields["a"].ShouldBe("base");
-        preset.Fields["b"].ShouldBe("left");
-        preset.Fields["c"].ShouldBe("right");
-        preset.Fields["d"].ShouldBe("leaf");
-        preset.Tags.ShouldBe(["base", "left", "right", "leaf"], ignoreOrder: false);
+        preset.Fields["a"].Scalar.ShouldBe("base");
+        preset.Fields["b"].Scalar.ShouldBe("left");
+        preset.Fields["c"].Scalar.ShouldBe("right");
+        preset.Fields["d"].Scalar.ShouldBe("leaf");
+        preset.Fields["System.Tags"].Values.ShouldBe(["base", "left", "right", "leaf"], ignoreOrder: false);
     }
 
     [Fact]
@@ -112,25 +102,16 @@ public sealed class PresetResolverTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
-            {
-                Name = "base",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Custom.Field"] = "base" },
-            },
-            new PresetDocument
-            {
-                Name = "leaf",
-                Presets = ["base"],
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["custom.field"] = "leaf" },
-            },
+            new Preset { Name = "base", Fields = F(("Custom.Field", S("base"))) },
+            new Preset { Name = "leaf", Presets = ["base"], Fields = F(("custom.field", S("leaf"))) },
         ]);
 
-        Result<PresetDocument> result = new PresetResolver(catalog).Resolve("leaf");
+        Result<Preset> result = new PresetResolver(catalog).Resolve("leaf");
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.Fields.Count.ShouldBe(1);
         result.Value.Fields.ContainsKey("Custom.Field").ShouldBeTrue();
-        result.Value.Fields["CUSTOM.FIELD"].ShouldBe("leaf");
+        result.Value.Fields["CUSTOM.FIELD"].Scalar.ShouldBe("leaf");
     }
 
     [Fact]
@@ -138,37 +119,31 @@ public sealed class PresetResolverTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
+            new Preset
             {
                 Name = "base",
                 FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["priority"] = "Microsoft.VSTS.Common.Priority",
                 },
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["priority"] = "2",
-                },
+                Fields = F(("priority", S("2"))),
             },
-            new PresetDocument
+            new Preset
             {
                 Name = "leaf",
                 Presets = ["base"],
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["Microsoft.VSTS.Common.Priority"] = "1",
-                },
+                Fields = F(("Microsoft.VSTS.Common.Priority", S("1"))),
             },
         ]);
 
-        Result<PresetDocument> result = new PresetResolver(catalog).Resolve("leaf");
+        Result<Preset> result = new PresetResolver(catalog).Resolve("leaf");
 
         result.IsSuccess.ShouldBeTrue();
-        PresetDocument preset = result.Value;
+        Preset preset = result.Value;
         preset.FieldAliases["PRIORITY"].ShouldBe("Microsoft.VSTS.Common.Priority");
         preset.Fields.Count.ShouldBe(1);
         preset.Fields.ContainsKey("priority").ShouldBeFalse();
-        preset.Fields["Microsoft.VSTS.Common.Priority"].ShouldBe("1");
+        preset.Fields["Microsoft.VSTS.Common.Priority"].Scalar.ShouldBe("1");
     }
 
     [Fact]
@@ -176,31 +151,17 @@ public sealed class PresetResolverTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
-            {
-                Name = "backend",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["Discipline"] = "Architecture",
-                },
-            },
-            new PresetDocument
-            {
-                Name = "frontend",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["microsoft.vsts.common.discipline"] = "Frontend",
-                },
-            },
+            new Preset { Name = "backend", Fields = F(("Discipline", S("Architecture"))) },
+            new Preset { Name = "frontend", Fields = F(("microsoft.vsts.common.discipline", S("Frontend"))) },
         ]);
 
-        Result<PresetDocument> result = new PresetResolver(catalog).Resolve(["backend", "frontend"]);
+        Result<Preset> result = new PresetResolver(catalog).Resolve(["backend", "frontend"]);
 
         result.IsSuccess.ShouldBeTrue();
-        PresetDocument preset = result.Value;
+        Preset preset = result.Value;
         preset.Fields.Count.ShouldBe(1);
         preset.Fields.ContainsKey("Discipline").ShouldBeFalse();
-        preset.Fields["Microsoft.VSTS.Common.Discipline"].ShouldBe("Frontend");
+        preset.Fields["Microsoft.VSTS.Common.Discipline"].Scalar.ShouldBe("Frontend");
     }
 
     [Fact]
@@ -208,30 +169,16 @@ public sealed class PresetResolverTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
-            {
-                Name = "frontend",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["Microsoft.VSTS.Common.Discipline"] = "Frontend",
-                },
-            },
-            new PresetDocument
-            {
-                Name = "backend",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["Discipline"] = "Architecture",
-                },
-            },
+            new Preset { Name = "frontend", Fields = F(("Microsoft.VSTS.Common.Discipline", S("Frontend"))) },
+            new Preset { Name = "backend", Fields = F(("Discipline", S("Architecture"))) },
         ]);
 
-        Result<PresetDocument> result = new PresetResolver(catalog).Resolve(["frontend", "backend"]);
+        Result<Preset> result = new PresetResolver(catalog).Resolve(["frontend", "backend"]);
 
         result.IsSuccess.ShouldBeTrue();
-        PresetDocument preset = result.Value;
+        Preset preset = result.Value;
         preset.Fields.Count.ShouldBe(1);
-        preset.Fields["Microsoft.VSTS.Common.Discipline"].ShouldBe("Architecture");
+        preset.Fields["Microsoft.VSTS.Common.Discipline"].Scalar.ShouldBe("Architecture");
     }
 
     [Fact]
@@ -239,19 +186,16 @@ public sealed class PresetResolverTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
+            new Preset
             {
                 Name = "base",
                 FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["priority"] = "Custom.BasePriority",
                 },
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["priority"] = "2",
-                },
+                Fields = F(("priority", S("2"))),
             },
-            new PresetDocument
+            new Preset
             {
                 Name = "leaf",
                 Presets = ["base"],
@@ -259,21 +203,18 @@ public sealed class PresetResolverTests
                 {
                     ["PRIORITY"] = "Custom.LeafPriority",
                 },
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["PRIORITY"] = "3",
-                },
+                Fields = F(("PRIORITY", S("3"))),
             },
         ]);
 
-        Result<PresetDocument> result = new PresetResolver(catalog).Resolve("leaf");
+        Result<Preset> result = new PresetResolver(catalog).Resolve("leaf");
 
         result.IsSuccess.ShouldBeTrue();
-        PresetDocument preset = result.Value;
-        preset.FieldAliases.Count.ShouldBe(1);
+        Preset preset = result.Value;
         preset.FieldAliases["priority"].ShouldBe("Custom.LeafPriority");
-        preset.Fields["Custom.BasePriority"].ShouldBe("2");
-        preset.Fields["Custom.LeafPriority"].ShouldBe("3");
+        preset.FieldAliases.ShouldContainKey("Tags");
+        preset.Fields["Custom.BasePriority"].Scalar.ShouldBe("2");
+        preset.Fields["Custom.LeafPriority"].Scalar.ShouldBe("3");
     }
 
     [Fact]
@@ -281,22 +222,20 @@ public sealed class PresetResolverTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
+            new Preset
             {
                 Name = "base",
                 FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["priority"] = "Microsoft.VSTS.Common.Priority",
                 },
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["priority"] = "2",
-                    ["Microsoft.VSTS.Common.Priority"] = "1",
-                },
+                Fields = F(
+                    ("priority", S("2")),
+                    ("Microsoft.VSTS.Common.Priority", S("1"))),
             },
         ]);
 
-        Result<PresetDocument> result = new PresetResolver(catalog).Resolve("base");
+        Result<Preset> result = new PresetResolver(catalog).Resolve("base");
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.FieldAliasCollision);
@@ -307,7 +246,7 @@ public sealed class PresetResolverTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
+            new Preset
             {
                 Name = "base",
                 FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -317,7 +256,7 @@ public sealed class PresetResolverTests
             },
         ]);
 
-        Result<PresetDocument> result = new PresetResolver(catalog).Resolve("base");
+        Result<Preset> result = new PresetResolver(catalog).Resolve("base");
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.ReservedFieldAlias);
@@ -328,11 +267,11 @@ public sealed class PresetResolverTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument { Name = "a", Presets = ["b"] },
-            new PresetDocument { Name = "b", Presets = ["a"] },
+            new Preset { Name = "a", Presets = ["b"] },
+            new Preset { Name = "b", Presets = ["a"] },
         ]);
 
-        Result<PresetDocument> result = new PresetResolver(catalog).Resolve("a");
+        Result<Preset> result = new PresetResolver(catalog).Resolve("a");
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue =>
@@ -343,9 +282,9 @@ public sealed class PresetResolverTests
     [Fact]
     public void Resolve_SelfCycle_ReportsCycle()
     {
-        PresetCatalog catalog = new PresetCatalog([new PresetDocument { Name = "loop", Presets = ["loop"] }]);
+        PresetCatalog catalog = new PresetCatalog([new Preset { Name = "loop", Presets = ["loop"] }]);
 
-        Result<PresetDocument> result = new PresetResolver(catalog).Resolve("loop");
+        Result<Preset> result = new PresetResolver(catalog).Resolve("loop");
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.PresetCycle);
@@ -356,7 +295,7 @@ public sealed class PresetResolverTests
     {
         PresetResolver resolver = new PresetResolver(new PresetCatalog([]));
 
-        Result<PresetDocument> result = resolver.Resolve("ghost");
+        Result<Preset> result = resolver.Resolve("ghost");
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue =>
@@ -369,45 +308,42 @@ public sealed class PresetResolverTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
+            new Preset
             {
                 Name = "shared",
                 Type = "Feature",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["a"] = "shared", ["b"] = "shared" },
-                Tags = ["shared"],
+                Fields = F(("a", S("shared")), ("b", S("shared")), ("System.Tags", L("shared"))),
             },
-            new PresetDocument
+            new Preset
             {
                 Name = "p1",
                 Presets = ["shared"],
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["b"] = "p1", ["c"] = "p1" },
-                Tags = ["p1"],
+                Fields = F(("b", S("p1")), ("c", S("p1")), ("System.Tags", L("p1"))),
             },
-            new PresetDocument
+            new Preset
             {
                 Name = "p2",
                 Presets = ["shared"],
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["c"] = "p2", ["d"] = "p2" },
-                Tags = ["p2"],
+                Fields = F(("c", S("p2")), ("d", S("p2")), ("System.Tags", L("p2"))),
             },
         ]);
 
-        Result<PresetDocument> result = new PresetResolver(catalog).Resolve(["p1", "p2"]);
+        Result<Preset> result = new PresetResolver(catalog).Resolve(["p1", "p2"]);
 
         result.IsSuccess.ShouldBeTrue();
-        PresetDocument preset = result.Value;
+        Preset preset = result.Value;
         preset.Type.ShouldBe("Feature");
-        preset.Fields["a"].ShouldBe("shared");
-        preset.Fields["b"].ShouldBe("p1");
-        preset.Fields["c"].ShouldBe("p2");
-        preset.Fields["d"].ShouldBe("p2");
-        preset.Tags.ShouldBe(["shared", "p1", "p2"], ignoreOrder: false);
+        preset.Fields["a"].Scalar.ShouldBe("shared");
+        preset.Fields["b"].Scalar.ShouldBe("p1");
+        preset.Fields["c"].Scalar.ShouldBe("p2");
+        preset.Fields["d"].Scalar.ShouldBe("p2");
+        preset.Fields["System.Tags"].Values.ShouldBe(["shared", "p1", "p2"], ignoreOrder: false);
     }
 
     [Fact]
     public void Resolve_EmptyPresetList_ReportsSchemaError()
     {
-        Result<PresetDocument> result = new PresetResolver(new PresetCatalog([])).Resolve([]);
+        Result<Preset> result = new PresetResolver(new PresetCatalog([])).Resolve([]);
 
         result.IsFailure.ShouldBeTrue();
         result.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidSchema);
@@ -416,11 +352,72 @@ public sealed class PresetResolverTests
     [Fact]
     public void Resolve_IsCaseInsensitive()
     {
-        PresetCatalog catalog = new PresetCatalog([new PresetDocument { Name = "Base", Type = "Feature" }]);
+        PresetCatalog catalog = new PresetCatalog([new Preset { Name = "Base", Type = "Feature" }]);
 
-        Result<PresetDocument> result = new PresetResolver(catalog).Resolve("base");
+        Result<Preset> result = new PresetResolver(catalog).Resolve("base");
 
         result.IsSuccess.ShouldBeTrue();
         result.Value.Type.ShouldBe("Feature");
     }
+
+    [Fact]
+    public void Resolve_TagsOverridePolicy_ReplacesInheritedCollection()
+    {
+        PresetCatalog catalog = new PresetCatalog(
+        [
+            new Preset
+            {
+                Name = "base",
+                Fields = F(("System.Tags", L("alpha", "beta"))),
+            },
+            new Preset
+            {
+                Name = "leaf",
+                Presets = ["base"],
+                Fields = F(("System.Tags", L("gamma"))),
+                Inherit = new InheritPolicy
+                {
+                    Fields = new Dictionary<string, InheritMode>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["System.Tags"] = InheritMode.Override,
+                    },
+                },
+            },
+        ]);
+
+        Result<Preset> result = new PresetResolver(catalog).Resolve("leaf");
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Fields["System.Tags"].Values.ShouldBe(["gamma"], ignoreOrder: false);
+    }
+
+    [Fact]
+    public void Resolve_ExplicitEmptyTagsWithExtend_KeepsInheritedCollection()
+    {
+        PresetCatalog catalog = new PresetCatalog(
+        [
+            new Preset { Name = "base", Fields = F(("System.Tags", L("alpha"))) },
+            new Preset { Name = "leaf", Presets = ["base"], Fields = F(("System.Tags", L())) },
+        ]);
+
+        Result<Preset> result = new PresetResolver(catalog).Resolve("leaf");
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Fields["System.Tags"].Values.ShouldBe(["alpha"], ignoreOrder: false);
+    }
+
+    private static Dictionary<string, FieldValue> F(params (string Key, FieldValue Value)[] values)
+    {
+        Dictionary<string, FieldValue> result = new(StringComparer.OrdinalIgnoreCase);
+        foreach ((string key, FieldValue value) in values)
+        {
+            result[key] = value;
+        }
+
+        return result;
+    }
+
+    private static FieldValue S(string value) => FieldValue.FromScalar(value);
+
+    private static FieldValue L(params string[] values) => FieldValue.FromList(values);
 }

@@ -122,7 +122,7 @@ public sealed class CliCommandTests
             tfs:
               project: P
             items:
-              - key: root
+              - id: root
                 title: "Missing type"
             """);
 
@@ -171,10 +171,11 @@ public sealed class CliCommandTests
             tfs:
               project: P
             items:
-              - key: child
+              - id: child
                 type: Task
                 title: "Child"
-                parentId: 1234
+                links:
+                  parent: 1234
             """);
 
         (int exitCode, string output) = CliRunner.Run("apply", manifest, "--dry-run");
@@ -194,12 +195,16 @@ public sealed class CliCommandTests
             tfs:
               project: P
             items:
-              - key: a
-                id: 1
-                parent: b
-              - key: b
-                id: 2
-                parent: a
+              - id: a
+                type: Task
+                title: "A"
+                links:
+                  parent: b
+              - id: b
+                type: Task
+                title: "B"
+                links:
+                  parent: a
             """);
 
         (int exitCode, string output) = CliRunner.Run("validate", manifest);
@@ -218,7 +223,7 @@ public sealed class CliCommandTests
             """
             version: "1"
             items:
-              - key: root
+              - id: root
                 title: "Missing type"
             """);
 
@@ -353,8 +358,7 @@ public sealed class CliCommandTests
               project: P
               url: "https://dev.azure.com/org/project"
             items:
-              - key: root
-                id: 1
+              - id: 1
             """);
 
         (int exitCode, string output) = CliRunner.Run("apply", manifest, "--dry-run");
@@ -374,7 +378,7 @@ public sealed class CliCommandTests
             tfs:
               project: P
             items:
-              - key: root
+              - id: root
                 type: Task
                 title: "Offline"
             """);
@@ -442,8 +446,8 @@ public sealed class CliCommandTests
         relatedLink.GetProperty("targetKey").ValueKind.ShouldBe(JsonValueKind.Null);
 
         JsonElement existing = items.EnumerateArray()
-            .Single(item => item.GetProperty("key").GetString() == "task-existing-follow-up");
-        existing.GetProperty("operation").GetString().ShouldBe("update");
+            .Single(item => item.GetProperty("operation").GetString() == "update");
+        existing.GetProperty("key").GetString().ShouldBe("#4242");
         existing.GetProperty("parentId").GetInt32().ShouldBe(1234);
         existing.GetProperty("id").GetInt32().ShouldBe(4242);
     }
@@ -457,7 +461,7 @@ public sealed class CliCommandTests
             """
             version: "1"
             items:
-              - key: root
+              - id: root
                 type: Task
                 title: "Root"
             """);
@@ -540,7 +544,7 @@ public sealed class CliCommandTests
               presets: [base]
               type: Task
             items:
-              - key: from-defaults
+              - id: from-defaults
                 title: "Uses defaults.presets and defaults.type"
             """);
 
@@ -582,10 +586,9 @@ public sealed class CliCommandTests
               presets: [base]
               fields:
                 iteration: 'P\Sprint 1'
-              tags:
-                - sprint-1
+                System.Tags: [sprint-1]
             items:
-              - key: inline-task
+              - id: inline-task
                 title: "Uses inline presets and defaults"
             """);
 

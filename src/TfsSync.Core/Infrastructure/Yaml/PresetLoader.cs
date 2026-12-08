@@ -28,7 +28,7 @@ public sealed class PresetLoader
     /// </summary>
     /// <param name="path">The path of a YAML preset file that may contain multiple <c>---</c> documents.</param>
     /// <returns>A successful result with the presets, or a failed result with parsing issues.</returns>
-    public Result<IReadOnlyList<PresetDocument>> LoadFile(string path)
+    public Result<IReadOnlyList<Preset>> LoadFile(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
@@ -40,11 +40,11 @@ public sealed class PresetLoader
         }
         catch (IOException exception)
         {
-            return Result.Fail<IReadOnlyList<PresetDocument>>([CreateReadIssue(fullPath, exception.Message)]);
+            return Result.Fail<IReadOnlyList<Preset>>([CreateReadIssue(fullPath, exception.Message)]);
         }
         catch (UnauthorizedAccessException exception)
         {
-            return Result.Fail<IReadOnlyList<PresetDocument>>([CreateReadIssue(fullPath, exception.Message)]);
+            return Result.Fail<IReadOnlyList<Preset>>([CreateReadIssue(fullPath, exception.Message)]);
         }
 
         return Parse(yaml, fullPath);
@@ -56,7 +56,7 @@ public sealed class PresetLoader
     /// <param name="yaml">The YAML stream.</param>
     /// <param name="sourcePath">An optional source path used in issue locations.</param>
     /// <returns>A successful result with the presets, or a failed result with parsing issues.</returns>
-    public Result<IReadOnlyList<PresetDocument>> Parse(string yaml, string? sourcePath = null)
+    public Result<IReadOnlyList<Preset>> Parse(string yaml, string? sourcePath = null)
     {
         ArgumentNullException.ThrowIfNull(yaml);
 
@@ -80,13 +80,13 @@ public sealed class PresetLoader
         }
         catch (YamlException exception)
         {
-            return Result.Fail<IReadOnlyList<PresetDocument>>(
+            return Result.Fail<IReadOnlyList<Preset>>(
                 [YamlDocumentSupport.CreateParseIssue(normalizedSource, exception)]);
         }
 
         if (documents.Count == 0)
         {
-            return Result.Fail<IReadOnlyList<PresetDocument>>(
+            return Result.Fail<IReadOnlyList<Preset>>(
             [
                 YamlDocumentSupport.CreateSchemaIssue(
                     ValidationCodes.InvalidSchema,
@@ -97,13 +97,13 @@ public sealed class PresetLoader
 
         bool multipleDocuments = documents.Count > 1;
         List<ValidationIssue> issues = [];
-        List<PresetDocument> presets = new List<PresetDocument>(documents.Count);
+        List<Preset> presets = new List<Preset>(documents.Count);
         foreach ((PresetYaml model, long line) in documents)
         {
             string? documentSource = multipleDocuments
                 ? YamlDocumentSupport.FormatLocation(normalizedSource, line)
                 : normalizedSource;
-            PresetDocument? preset = BuildDocument(model, documentSource, issues);
+            Preset? preset = BuildDocument(model, documentSource, issues);
             if (preset is not null)
             {
                 presets.Add(preset);
@@ -112,13 +112,13 @@ public sealed class PresetLoader
 
         if (issues.Count > 0)
         {
-            return Result.Fail<IReadOnlyList<PresetDocument>>(issues);
+            return Result.Fail<IReadOnlyList<Preset>>(issues);
         }
 
-        return Result.Ok<IReadOnlyList<PresetDocument>>(presets);
+        return Result.Ok<IReadOnlyList<Preset>>(presets);
     }
 
-    private static PresetDocument? BuildDocument(
+    private static Preset? BuildDocument(
         PresetYaml model,
         string? documentSource,
         List<ValidationIssue> issues)
@@ -134,7 +134,7 @@ public sealed class PresetLoader
                 YamlDocumentSupport.CombineLocation(documentSource, "name")));
         }
 
-        if (!YamlDocumentSupport.TryBuildPresetBody(model, documentSource, issues, out PresetBody? body))
+        if (!YamlDocumentSupport.TryBuildTemplateBody(model, documentSource, issues, out TemplateBody? body))
         {
             return null;
         }
@@ -144,16 +144,21 @@ public sealed class PresetLoader
             return null;
         }
 
-        return new PresetDocument
+        return new Preset
         {
             Name = name,
             Presets = body.Presets,
             Type = body.Type,
+            Title = body.Title,
+            Description = body.Description,
+            DescriptionFile = body.DescriptionFile,
             HtmlProfile = body.HtmlProfile,
             Fields = body.Fields,
+            Links = body.Links,
             FieldAliases = body.FieldAliases,
             LinkAliases = body.LinkAliases,
-            Tags = body.Tags,
+            Inherit = body.Inherit,
+            Reconcile = body.Reconcile,
         };
     }
 
@@ -175,21 +180,21 @@ public sealed class PresetLoader
 
         List<ValidationIssue> issues = [];
         List<string> resolvedDirectories = ResolveDirectories(directories, issues);
-        List<PresetDocument> presets = [];
+        List<Preset> presets = [];
         Dictionary<string, string> names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (string directory in resolvedDirectories)
         {
             foreach (string file in FindPresetFiles(directory, issues))
             {
-                Result<IReadOnlyList<PresetDocument>> result = LoadFile(file);
+                Result<IReadOnlyList<Preset>> result = LoadFile(file);
                 if (result.IsFailure)
                 {
                     issues.AddRange(result.Issues);
                     continue;
                 }
 
-                foreach (PresetDocument preset in result.Value)
+                foreach (Preset preset in result.Value)
                 {
                     MergePreset(preset, file, presets, names, issues);
                 }
@@ -224,13 +229,13 @@ public sealed class PresetLoader
         ArgumentNullException.ThrowIfNull(manifest);
 
         List<ValidationIssue> issues = [];
-        List<PresetDocument> presets = [];
+        List<Preset> presets = [];
         Dictionary<string, string> names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        Dictionary<string, PresetDocument> inlinePresets = new Dictionary<string, PresetDocument>(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, Preset> inlinePresets = new Dictionary<string, Preset>(StringComparer.OrdinalIgnoreCase);
 
         for (int index = 0; index < manifest.InlinePresets.Count; index++)
         {
-            PresetDocument preset = manifest.InlinePresets[index];
+            Preset preset = manifest.InlinePresets[index];
             string source = YamlDocumentSupport.CombineLocation(manifest.SourcePath, $"inlinePresets[{index}]");
             inlinePresets.TryAdd(preset.Name, preset);
             MergePreset(preset, source, presets, names, issues);
@@ -253,9 +258,9 @@ public sealed class PresetLoader
 
     private void ResolveReferencedPresets(
         HashSet<string> referenced,
-        Dictionary<string, PresetDocument> inlinePresets,
+        Dictionary<string, Preset> inlinePresets,
         List<string> directories,
-        List<PresetDocument> presets,
+        List<Preset> presets,
         Dictionary<string, string> names,
         List<ValidationIssue> issues)
     {
@@ -272,7 +277,7 @@ public sealed class PresetLoader
                 continue;
             }
 
-            if (inlinePresets.TryGetValue(presetName, out PresetDocument? inlinePreset))
+            if (inlinePresets.TryGetValue(presetName, out Preset? inlinePreset))
             {
                 EnqueueAll(pending, inlinePreset.Presets);
             }
@@ -300,14 +305,14 @@ public sealed class PresetLoader
                     continue;
                 }
 
-                Result<IReadOnlyList<PresetDocument>> result = LoadFile(file);
+                Result<IReadOnlyList<Preset>> result = LoadFile(file);
                 if (result.IsFailure)
                 {
                     issues.AddRange(result.Issues);
                     continue;
                 }
 
-                foreach (PresetDocument preset in result.Value)
+                foreach (Preset preset in result.Value)
                 {
                     MergePreset(preset, file, presets, names, issues);
                     EnqueueAll(pending, preset.Presets);
@@ -332,7 +337,7 @@ public sealed class PresetLoader
             referenced.Add(name);
         }
 
-        foreach (WorkItemNode item in manifest.Items)
+        foreach (WorkItem item in manifest.Items)
         {
             foreach (string name in item.Presets)
             {
@@ -444,9 +449,9 @@ public sealed class PresetLoader
     }
 
     private static void MergePreset(
-        PresetDocument preset,
+        Preset preset,
         string source,
-        List<PresetDocument> presets,
+        List<Preset> presets,
         Dictionary<string, string> names,
         List<ValidationIssue> issues)
     {

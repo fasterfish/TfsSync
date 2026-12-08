@@ -8,7 +8,7 @@ namespace TfsSync.Cli.Tests;
 public sealed class ApplyJsonLiveTests
 {
     [Fact]
-    public async Task Apply_Json_Live_WritesJsonAndPatchesManifest()
+    public async Task Apply_Json_Live_WritesJsonAndKeepsLocalIdManifest()
     {
         using TemporaryDirectory directory = new TemporaryDirectory();
         string manifest = directory.WriteFile(
@@ -20,7 +20,7 @@ public sealed class ApplyJsonLiveTests
             tfs:
               project: P
             items:
-              - key: alpha
+              - id: alpha
                 type: Task
                 title: "Created"
             """);
@@ -54,8 +54,7 @@ public sealed class ApplyJsonLiveTests
 
         string patched = await File.ReadAllTextAsync(manifest, TestContext.Current.CancellationToken);
         patched.ShouldContain("# keep this comment");
-        patched.ShouldContain("  - key: alpha");
-        patched.ShouldContain("    id: 501");
+        patched.ShouldContain("  - id: alpha");
         patched.ShouldContain("    type: Task");
     }
 
@@ -71,7 +70,7 @@ public sealed class ApplyJsonLiveTests
             tfs:
               project: P
             items:
-              - key: alpha
+              - id: alpha
                 type: Task
                 title: "Created"
             """);
@@ -107,7 +106,7 @@ public sealed class ApplyJsonLiveTests
             tfs:
               project: P
             items:
-              - key: alpha
+              - id: alpha
                 type: Task
                 title: "Created"
             """);
@@ -123,7 +122,7 @@ public sealed class ApplyJsonLiveTests
     }
 
     [Fact]
-    public async Task Apply_CreatedItemWithForwardLink_StaysCreatedAndIsWrittenBack()
+    public async Task Apply_CreatedItemWithForwardLink_StaysCreated()
     {
         using TemporaryDirectory directory = new TemporaryDirectory();
         string manifest = directory.WriteFile(
@@ -134,12 +133,12 @@ public sealed class ApplyJsonLiveTests
             tfs:
               project: P
             items:
-              - key: alpha
+              - id: alpha
                 type: Task
                 title: "Links forward"
                 links:
                   related: beta
-              - key: beta
+              - id: beta
                 type: Task
                 title: "Forward target"
             """);
@@ -181,14 +180,12 @@ public sealed class ApplyJsonLiveTests
         alpha.GetProperty("message").GetString().ShouldBe("Task (rev 1); 1 relation link added");
 
         string patched = await File.ReadAllTextAsync(manifest, TestContext.Current.CancellationToken);
-        patched.ShouldContain("  - key: alpha");
-        patched.ShouldContain("    id: 501");
-        patched.ShouldContain("  - key: beta");
-        patched.ShouldContain("    id: 502");
+        patched.ShouldContain("  - id: alpha");
+        patched.ShouldContain("  - id: beta");
     }
 
     [Fact]
-    public async Task Apply_DeferredLinkFails_StillWritesBackCreatedId()
+    public async Task Apply_DeferredLinkFails_StillReportsCreatedId()
     {
         using TemporaryDirectory directory = new TemporaryDirectory();
         string manifest = directory.WriteFile(
@@ -199,12 +196,12 @@ public sealed class ApplyJsonLiveTests
             tfs:
               project: P
             items:
-              - key: alpha
+              - id: alpha
                 type: Task
                 title: "Links forward"
                 links:
                   related: beta
-              - key: beta
+              - id: beta
                 type: Task
                 title: "Fails"
             """);
@@ -236,8 +233,7 @@ public sealed class ApplyJsonLiveTests
         alpha.GetProperty("id").GetInt32().ShouldBe(501);
 
         string patched = await File.ReadAllTextAsync(manifest, TestContext.Current.CancellationToken);
-        patched.ShouldContain("  - key: alpha");
-        patched.ShouldContain("    id: 501");
+        patched.ShouldContain("  - id: alpha");
     }
 
     private sealed class LoopbackHttpServer : IAsyncDisposable

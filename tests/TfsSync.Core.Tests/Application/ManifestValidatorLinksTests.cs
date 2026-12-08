@@ -6,18 +6,18 @@ namespace TfsSync.Core.Tests.Application;
 public sealed class ManifestValidatorLinksTests
 {
     [Fact]
-    public void Validate_BuiltInAlias_ResolvesRelationTypeAndCanonicalTargetKey()
+    public void Validate_BuiltInAlias_ResolvesRelationTypeAndCanonicalTargetLocalId()
     {
         ManifestDocument manifest = CreateManifest(
-            Item("root", id: 1, links: Links("related", Key("other"))),
-            Item("other", id: 2));
+            Item("root", links: Links(("related", Targets(Local("other"))))),
+            Item("other"));
 
         ValidationReport report = Validate(manifest);
 
         report.HasErrors.ShouldBeFalse();
-        WorkItemLink link = report.Items.Single(item => item.Key == "root").Links.ShouldHaveSingleItem();
+        WorkItemLink link = report.Items.Single(item => item.Id.LocalId == "root").Links.ShouldHaveSingleItem();
         link.RelationType.ShouldBe("System.LinkTypes.Related");
-        link.TargetKey.ShouldBe("other");
+        link.TargetLocalId.ShouldBe("other");
         link.TargetId.ShouldBeNull();
     }
 
@@ -26,7 +26,7 @@ public sealed class ManifestValidatorLinksTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
+            new Preset
             {
                 Name = "base",
                 LinkAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -34,7 +34,7 @@ public sealed class ManifestValidatorLinksTests
                     ["blocks"] = "Custom.Base.Blocks",
                 },
             },
-            new PresetDocument
+            new Preset
             {
                 Name = "leaf",
                 Presets = ["base"],
@@ -45,13 +45,13 @@ public sealed class ManifestValidatorLinksTests
             },
         ]);
         ManifestDocument manifest = CreateManifest(
-            Item("root", id: 1, presets: ["leaf"], links: Links("blocks", Key("other"))),
-            Item("other", id: 2));
+            Item("root", presets: ["leaf"], links: Links(("blocks", Targets(Local("other"))))),
+            Item("other"));
 
         ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
 
         report.HasErrors.ShouldBeFalse();
-        report.Items.Single(item => item.Key == "root").Links.ShouldHaveSingleItem()
+        report.Items.Single(item => item.Id.LocalId == "root").Links.ShouldHaveSingleItem()
             .RelationType.ShouldBe("Custom.Leaf.Blocks");
     }
 
@@ -60,7 +60,7 @@ public sealed class ManifestValidatorLinksTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
+            new Preset
             {
                 Name = "base",
                 LinkAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -70,10 +70,10 @@ public sealed class ManifestValidatorLinksTests
             },
         ]);
         ManifestDocument manifest = CreateManifest(
-            Item("root", id: 1, presets: ["base"], links: Links("blocks", Key("other"))),
-            Item("other", id: 2)) with
+            Item("root", presets: ["base"], links: Links(("blocks", Targets(Local("other"))))),
+            Item("other")) with
         {
-            Defaults = new ManifestDefaults
+            Defaults = new WorkItemTemplate
             {
                 LinkAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
@@ -85,7 +85,7 @@ public sealed class ManifestValidatorLinksTests
         ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
 
         report.HasErrors.ShouldBeFalse();
-        report.Items.Single(item => item.Key == "root").Links.ShouldHaveSingleItem()
+        report.Items.Single(item => item.Id.LocalId == "root").Links.ShouldHaveSingleItem()
             .RelationType.ShouldBe("Custom.Manifest.Blocks");
     }
 
@@ -93,35 +93,66 @@ public sealed class ManifestValidatorLinksTests
     public void Validate_CustomReferenceNameWithDot_IsUsedDirectly()
     {
         ManifestDocument manifest = CreateManifest(
-            Item("root", id: 1, links: Links("Custom.Link.Reviewed", Key("other"))),
-            Item("other", id: 2));
+            Item("root", links: Links(("Custom.Link.Reviewed", Targets(Local("other"))))),
+            Item("other"));
 
         ValidationReport report = Validate(manifest);
 
         report.HasErrors.ShouldBeFalse();
-        report.Items.Single(item => item.Key == "root").Links.ShouldHaveSingleItem()
+        report.Items.Single(item => item.Id.LocalId == "root").Links.ShouldHaveSingleItem()
             .RelationType.ShouldBe("Custom.Link.Reviewed");
     }
 
     [Fact]
-    public void Validate_ReservedParentLinkTypes_ReportReservedLinkType()
+    public void Validate_ParentAlias_ResolvesIntoParentAndNotLinks()
     {
         ManifestDocument manifest = CreateManifest(
-            Item("root", id: 1, links: Links("parent", Key("other"))),
-            Item("other", id: 2, links: Links("System.LinkTypes.Hierarchy-Reverse", Key("root"))));
+            Item("child", links: Links(("parent", Target(Local("root"))))),
+            Item("root"));
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeFalse();
+        ResolvedWorkItem child = report.Items.Single(item => item.Id.LocalId == "child");
+        LinkTarget parent = child.Parent.ShouldNotBeNull();
+        parent.LocalId.ShouldBe("root");
+        parent.Id.ShouldBeNull();
+        child.Links.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Validate_HierarchyReverseReference_ResolvesIntoParent()
+    {
+        ManifestDocument manifest = CreateManifest(
+            Item("child", links: Links(("System.LinkTypes.Hierarchy-Reverse", Target(Id(77))))));
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeFalse();
+        report.Items[0].Parent!.Id.ShouldBe(77);
+        report.Items[0].Links.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Validate_ParentDeclaredAsSequence_ReportsParentLinkSequence()
+    {
+        ManifestDocument manifest = CreateManifest(
+            Item("child", links: Links(("parent", Targets(Local("root"), Local("second"))))),
+            Item("root"),
+            Item("second"));
 
         ValidationReport report = Validate(manifest);
 
         report.HasErrors.ShouldBeTrue();
-        report.Issues.Count(issue => issue.Code == ValidationCodes.ReservedLinkType).ShouldBe(2);
+        report.Issues.ShouldContain(issue => issue.Code == ValidationCodes.ParentLinkSequence);
     }
 
     [Fact]
     public void Validate_ReservedManifestLinkAlias_ReportsReservedLinkType()
     {
-        ManifestDocument manifest = CreateManifest(Item("root", id: 1)) with
+        ManifestDocument manifest = CreateManifest(Item("root")) with
         {
-            Defaults = new ManifestDefaults
+            Defaults = new WorkItemTemplate
             {
                 LinkAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
@@ -141,7 +172,7 @@ public sealed class ManifestValidatorLinksTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
+            new Preset
             {
                 Name = "base",
                 LinkAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -151,8 +182,8 @@ public sealed class ManifestValidatorLinksTests
             },
         ]);
         ManifestDocument manifest = CreateManifest(
-            Item("root", id: 1, presets: ["base"], links: Links("related", Key("other"))),
-            Item("other", id: 2));
+            Item("root", presets: ["base"], links: Links(("related", Targets(Local("other"))))),
+            Item("other"));
 
         ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
 
@@ -164,8 +195,7 @@ public sealed class ManifestValidatorLinksTests
     public void Validate_NonPositiveLinkTargetIds_ReportInvalidLinkTargetId()
     {
         ManifestDocument manifest = CreateManifest(
-            Item("root", id: 1, links: Links("related", Id(0), Id(-3))),
-            Item("other", id: 2));
+            Item("root", links: Links(("related", Targets(Id(0), Id(-3))))));
 
         ValidationReport report = Validate(manifest);
 
@@ -174,10 +204,10 @@ public sealed class ManifestValidatorLinksTests
     }
 
     [Fact]
-    public void Validate_UnknownLinkTargetKey_ReportsUnknownLinkTarget()
+    public void Validate_UnknownLinkTargetLocalId_ReportsUnknownLinkTarget()
     {
         ManifestDocument manifest = CreateManifest(
-            Item("root", id: 1, links: Links("related", Key("ghost"))));
+            Item("root", links: Links(("related", Targets(Local("ghost"))))));
 
         ValidationReport report = Validate(manifest);
 
@@ -186,10 +216,11 @@ public sealed class ManifestValidatorLinksTests
     }
 
     [Fact]
-    public void Validate_SelfLinkByKeyAndId_ReportsSelfLink()
+    public void Validate_SelfLinkByLocalIdAndId_ReportsSelfLink()
     {
         ManifestDocument manifest = CreateManifest(
-            Item("root", id: 5, links: Links("related", Key("root"), Id(5))));
+            Item("root", links: Links(("related", Targets(Local("root"))))),
+            Item("other", tfsId: 5, links: Links(("related", Targets(Id(5))))));
 
         ValidationReport report = Validate(manifest);
 
@@ -201,8 +232,8 @@ public sealed class ManifestValidatorLinksTests
     public void Validate_UnknownLinkTypeWithoutDot_ReportsUnknownLinkType()
     {
         ManifestDocument manifest = CreateManifest(
-            Item("root", id: 1, links: Links("blocks", Key("other"))),
-            Item("other", id: 2));
+            Item("root", links: Links(("blocks", Targets(Local("other"))))),
+            Item("other"));
 
         ValidationReport report = Validate(manifest);
 
@@ -216,13 +247,12 @@ public sealed class ManifestValidatorLinksTests
         ManifestDocument manifest = CreateManifest(
             Item(
                 "root",
-                id: 1,
-                links: new Dictionary<string, IReadOnlyList<WorkItemLinkTarget>>(StringComparer.OrdinalIgnoreCase)
+                links: new Dictionary<string, LinkValue>(StringComparer.OrdinalIgnoreCase)
                 {
-                    ["related"] = [Key("other")],
-                    ["System.LinkTypes.Related"] = [Key("other")],
+                    ["related"] = Targets(Local("other")),
+                    ["System.LinkTypes.Related"] = Targets(Local("other")),
                 }),
-            Item("other", id: 2));
+            Item("other"));
 
         ValidationReport report = Validate(manifest);
 
@@ -234,47 +264,56 @@ public sealed class ManifestValidatorLinksTests
     public void Validate_DuplicateAndCaseVariantTargets_DeduplicateResolvedLinks()
     {
         ManifestDocument manifest = CreateManifest(
-            Item("root", id: 1, links: Links("related", Key("other"), Key("OTHER"))),
-            Item("other", id: 2));
+            Item("root", links: Links(("related", Targets(Local("other"), Local("OTHER"))))),
+            Item("other"));
 
         ValidationReport report = Validate(manifest);
 
         report.HasErrors.ShouldBeFalse();
-        WorkItemLink link = report.Items.Single(item => item.Key == "root").Links.ShouldHaveSingleItem();
-        link.TargetKey.ShouldBe("other");
+        WorkItemLink link = report.Items.Single(item => item.Id.LocalId == "root").Links.ShouldHaveSingleItem();
+        link.TargetLocalId.ShouldBe("other");
     }
 
     private static ValidationReport Validate(ManifestDocument manifest) =>
         ManifestValidator.Validate(manifest, new PresetResolver(new PresetCatalog([])));
 
-    private static ManifestDocument CreateManifest(params WorkItemNode[] items) => new()
+    private static ManifestDocument CreateManifest(params WorkItem[] items) => new()
     {
         Version = "1",
         Tfs = new TfsSettings { Project = "P" },
         Items = items,
     };
 
-    private static WorkItemNode Item(
-        string key,
-        int? id = null,
-        IReadOnlyDictionary<string, IReadOnlyList<WorkItemLinkTarget>>? links = null,
+    private static WorkItem Item(
+        string localId,
+        int? tfsId = null,
+        IReadOnlyDictionary<string, LinkValue>? links = null,
         IReadOnlyList<string>? presets = null) => new()
         {
-            Key = key,
-            Id = id,
+            Id = tfsId is { } id ? WorkItemId.FromTfsId(id) : WorkItemId.FromLocalId(localId),
+            Type = "Task",
+            Title = localId,
             Presets = presets ?? [],
-            Links = links ?? new Dictionary<string, IReadOnlyList<WorkItemLinkTarget>>(StringComparer.OrdinalIgnoreCase),
+            Links = links ?? new Dictionary<string, LinkValue>(StringComparer.OrdinalIgnoreCase),
         };
 
-    private static Dictionary<string, IReadOnlyList<WorkItemLinkTarget>> Links(
-        string linkType,
-        params WorkItemLinkTarget[] targets) =>
-        new Dictionary<string, IReadOnlyList<WorkItemLinkTarget>>(StringComparer.OrdinalIgnoreCase)
+    private static Dictionary<string, LinkValue> Links(
+        params (string LinkType, LinkValue Value)[] links)
+    {
+        Dictionary<string, LinkValue> result = new(StringComparer.OrdinalIgnoreCase);
+        foreach ((string linkType, LinkValue value) in links)
         {
-            [linkType] = targets,
-        };
+            result[linkType] = value;
+        }
 
-    private static WorkItemLinkTarget Key(string key) => new() { Key = key };
+        return result;
+    }
 
-    private static WorkItemLinkTarget Id(int id) => new() { Id = id };
+    private static LinkValue Target(LinkTarget target) => LinkValue.FromScalar(target);
+
+    private static LinkValue Targets(params LinkTarget[] targets) => LinkValue.FromSequence(targets);
+
+    private static LinkTarget Local(string localId) => new() { LocalId = localId };
+
+    private static LinkTarget Id(int id) => new() { Id = id };
 }

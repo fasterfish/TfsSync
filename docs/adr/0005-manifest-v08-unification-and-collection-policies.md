@@ -1,6 +1,6 @@
 # ADR-0005: Manifest v0.8.0 Unification & Collection Policies
 
-- **Status**: Proposed
+- **Status**: Accepted
 - **Date**: 2026-12-08
 - **Phase**: Phase 8 (Manifest v0.8.0)
 

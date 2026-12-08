@@ -42,7 +42,7 @@ internal static class ApplyJsonWriter
                         .. item.Links.Select(static link => new ApplyDryRunLinkJson
                         {
                             Rel = link.RelationType,
-                            TargetKey = link.TargetKey,
+                            TargetKey = link.TargetLocalId,
                             TargetId = link.TargetId,
                         })
                     ],

@@ -1,23 +1,33 @@
 namespace TfsSync.Core.Domain;
 
 /// <summary>
-/// Represents a link target declared in a manifest before presets and item keys are resolved.
+/// Represents a link target declared in a manifest before local ids and external ids are resolved.
 /// </summary>
 /// <remarks>
-/// <see cref="Key"/> and <see cref="Id"/> are mutually exclusive: a key references another item in the
-/// same manifest, while an identifier references an existing external work item.
+/// <see cref="LocalId"/> and <see cref="Id"/> are mutually exclusive: a local id references another
+/// item in the same manifest, while an identifier references an existing external work item.
 /// </remarks>
-public sealed record WorkItemLinkTarget
+public sealed record LinkTarget
 {
     /// <summary>
-    /// Gets the manifest key of the target item, or <see langword="null"/> when <see cref="Id"/> is used.
+    /// Gets the local manifest id of the target item, or <see langword="null"/> when <see cref="Id"/> is used.
     /// </summary>
-    public string? Key { get; init; }
+    public string? LocalId { get; init; }
 
     /// <summary>
-    /// Gets the identifier of an external target work item, or <see langword="null"/> when <see cref="Key"/> is used.
+    /// Gets the identifier of an external target work item, or <see langword="null"/> when <see cref="LocalId"/> is used.
     /// </summary>
     public int? Id { get; init; }
+
+    /// <summary>
+    /// Gets the optional TFS relation comment attached to the link.
+    /// </summary>
+    public string? Comment { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the target declares neither a local id nor an external id.
+    /// </summary>
+    public bool IsEmpty => LocalId is null && Id is null;
 }
 
 /// <summary>
@@ -31,12 +41,17 @@ public sealed record WorkItemLink
     public required string RelationType { get; init; }
 
     /// <summary>
-    /// Gets the manifest key of the target item, or <see langword="null"/> when <see cref="TargetId"/> is used.
+    /// Gets the local manifest id of the target item, or <see langword="null"/> when <see cref="TargetId"/> is used.
     /// </summary>
-    public string? TargetKey { get; init; }
+    public string? TargetLocalId { get; init; }
 
     /// <summary>
-    /// Gets the identifier of the external target work item, or <see langword="null"/> when <see cref="TargetKey"/> is used.
+    /// Gets the identifier of the external target work item, or <see langword="null"/> when <see cref="TargetLocalId"/> is used.
     /// </summary>
     public int? TargetId { get; init; }
+
+    /// <summary>
+    /// Gets the optional TFS relation comment attached to the link.
+    /// </summary>
+    public string? Comment { get; init; }
 }

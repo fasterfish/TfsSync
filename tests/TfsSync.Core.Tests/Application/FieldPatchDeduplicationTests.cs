@@ -20,29 +20,28 @@ public sealed class FieldPatchDeduplicationTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
+            new Preset
             {
                 Name = "backend",
                 Type = "Task",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                Fields = new Dictionary<string, FieldValue>(StringComparer.OrdinalIgnoreCase)
                 {
-                    ["Discipline"] = "Architecture",
+                    ["Discipline"] = FieldValue.FromScalar("Architecture"),
                 },
             },
-            new PresetDocument
+            new Preset
             {
                 Name = "frontend",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                Fields = new Dictionary<string, FieldValue>(StringComparer.OrdinalIgnoreCase)
                 {
-                    ["microsoft.vsts.common.discipline"] = "Frontend",
+                    ["microsoft.vsts.common.discipline"] = FieldValue.FromScalar("Frontend"),
                 },
             },
         ]);
         ManifestDocument manifest = CreateManifest(
-            new WorkItemNode
+            new WorkItem
             {
-                Key = "task",
-                Id = create ? null : 42,
+                Id = create ? WorkItemId.FromLocalId("task") : WorkItemId.FromTfsId(42),
                 Presets = ["backend", "frontend"],
                 Title = "Task",
             });
@@ -65,34 +64,33 @@ public sealed class FieldPatchDeduplicationTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
+            new Preset
             {
                 Name = "team",
                 Type = "Task",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                Fields = new Dictionary<string, FieldValue>(StringComparer.OrdinalIgnoreCase)
                 {
-                    [Discipline] = "Named",
+                    [Discipline] = FieldValue.FromScalar("Named"),
                 },
             },
-            new PresetDocument
+            new Preset
             {
                 Name = "delivery",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                Fields = new Dictionary<string, FieldValue>(StringComparer.OrdinalIgnoreCase)
                 {
-                    ["Discipline"] = "Inline",
+                    ["Discipline"] = FieldValue.FromScalar("Inline"),
                 },
             },
         ]);
         ManifestDocument manifest = CreateManifest(
-            new WorkItemNode
+            new WorkItem
             {
-                Key = "task",
-                Id = create ? null : 42,
+                Id = create ? WorkItemId.FromLocalId("task") : WorkItemId.FromTfsId(42),
                 Presets = ["team", "delivery"],
                 Title = "Task",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                Fields = new Dictionary<string, FieldValue>(StringComparer.OrdinalIgnoreCase)
                 {
-                    ["microsoft.vsts.common.discipline"] = "Item",
+                    ["microsoft.vsts.common.discipline"] = FieldValue.FromScalar("Item"),
                 },
             });
 
@@ -121,7 +119,7 @@ public sealed class FieldPatchDeduplicationTests
         ];
     }
 
-    private static ManifestDocument CreateManifest(params WorkItemNode[] items) => new()
+    private static ManifestDocument CreateManifest(params WorkItem[] items) => new()
     {
         Version = "1",
         Tfs = new TfsSettings { Project = "TestProject" },

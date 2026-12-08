@@ -12,27 +12,28 @@ tfs:
   project: TfsSyncSandbox
 
 items:
-  - key: feat-composition
+  - id: feat-composition
     presets: [base, aliases]
     type: Feature
     title: "Modular preset composition"
-    descriptionMarkdown: |
+    description: |
       ## Goal
       Compose reusable presets from separate files without duplicating fields.
-    tags:
-      - architecture
+    fields:
+      System.Tags: [architecture]
 
-  - key: task-schema
-    parent: feat-composition
+  - id: task-schema
     presets: [backend-task]
     title: "Design database schema"
+    links:
+      parent: feat-composition
 
-  - key: task-api
-    parent: feat-composition
+  - id: task-api
     presets: [backend-task]
     title: "Implement REST endpoint"
     fields:
       priority: 1
     links:
+      parent: feat-composition
       dependsOn: [task-schema, 1234]
       related: 5678

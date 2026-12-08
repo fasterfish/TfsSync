@@ -68,7 +68,7 @@ internal static class PlanRenderer
 
     private static string FormatTarget(WorkItemLink link)
     {
-        if (link.TargetKey is { } targetKey)
+        if (link.TargetLocalId is { } targetKey)
         {
             return Markup.Escape(targetKey);
         }

@@ -17,13 +17,14 @@ defaults:
     valueArea: System.ValueArea
   fields:
     iteration: 'TfsSyncSandbox\Sprint 42'
+    System.Tags: [sprint-42]
 
 items:
-  - key: feat-yaml-sync
+  - id: feat-yaml-sync
     presets: [base, aliases]
     type: Feature
     title: "YAML-based Work Item Sync"
-    descriptionMarkdown: |
+    description: |
       ## Goal
       Automate work item decomposition for TFS / Azure DevOps via YAML presets.
 
@@ -31,32 +32,32 @@ items:
       | :--- | :--- |
       | Core | Domain, Presets, Markdown, REST |
       | CLI | Spectre.Console Commands |
-    tags:
-      - automation
+    fields:
+      System.Tags: [automation]
 
-  - key: task-preset-engine
-    parent: feat-yaml-sync
+  - id: task-preset-engine
     title: "Implement cascading YAML preset resolver"
-    descriptionMarkdown: |
+    description: |
       Support multi-level `presets`, cycle detection, and deterministic field merges.
+    links:
+      parent: feat-yaml-sync
 
-  - key: task-tfs-client
-    parent: feat-yaml-sync
+  - id: task-tfs-client
     htmlProfile: plain
     title: "Implement Server/Cloud compatible REST client"
     fields:
       priority: 1
-    tags:
-      - rest-api
+      System.Tags: [rest-api]
     links:
+      parent: feat-yaml-sync
       predecessor: [task-preset-engine]
       related: 1234
 
-  - key: task-existing-follow-up
-    id: 4242
-    parentId: 1234
+  - id: 4242
     presets: [base]
     type: Task
     title: "Follow up on an existing work item"
     fields:
       valueArea: Business
+    links:
+      parent: 1234

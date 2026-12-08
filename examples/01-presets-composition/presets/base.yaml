@@ -5,5 +5,4 @@ htmlProfile: inline-styled
 fields:
   area: TfsSyncSandbox
   iteration: TfsSyncSandbox
-tags:
-  - tfssync
+  System.Tags: [tfssync]

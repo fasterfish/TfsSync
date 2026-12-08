@@ -28,16 +28,42 @@ public sealed class ManifestValidatorTests
     }
 
     [Fact]
-    public void Validate_DuplicateWorkItemKeys_ReportsError()
+    public void Validate_DuplicateWorkItemIds_ReportsError()
     {
         ManifestDocument manifest = CreateManifest(
-            new WorkItemNode { Key = "same", WorkItemType = "Task", Title = "One" },
-            new WorkItemNode { Key = "SAME", WorkItemType = "Task", Title = "Two" });
+            new WorkItem { Id = WorkItemId.FromLocalId("same"), Type = "Task", Title = "One" },
+            new WorkItem { Id = WorkItemId.FromLocalId("SAME"), Type = "Task", Title = "Two" });
 
         ValidationReport report = Validate(manifest);
 
         report.HasErrors.ShouldBeTrue();
         report.Issues.ShouldContain(issue => issue.Code == ValidationCodes.DuplicateWorkItemKey);
+    }
+
+    [Fact]
+    public void Validate_QuotedNumericLocalId_ReportsAmbiguousNumericId()
+    {
+        ManifestDocument manifest = CreateManifest(
+            new WorkItem { Id = WorkItemId.FromLocalId("12345"), Type = "Task", Title = "Root" });
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeTrue();
+        ValidationIssue issue = report.Issues.Single(candidate => candidate.Code == ValidationCodes.AmbiguousNumericId);
+        issue.Location.ShouldBe("items[0].id");
+    }
+
+    [Fact]
+    public void Validate_NonPositiveTfsId_ReportsInvalidSchema()
+    {
+        ManifestDocument manifest = CreateManifest(new WorkItem { Id = WorkItemId.FromTfsId(0) });
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeTrue();
+        report.Issues.ShouldContain(issue =>
+            issue.Code == ValidationCodes.InvalidSchema &&
+            issue.Location == "items[0].id");
     }
 
     [Fact]
@@ -47,12 +73,11 @@ public sealed class ManifestValidatorTests
         directory.WriteFile("description.md", "# Body");
         ManifestDocument manifest = CreateManifest(
             Path.Combine(directory.Path, "manifest.yaml"),
-            new WorkItemNode
+            new WorkItem
             {
-                Key = "root",
-                WorkItemType = "Task",
+                Id = WorkItemId.FromTfsId(1),
                 Title = "Root",
-                DescriptionMarkdown = "# Inline",
+                Description = "# Inline",
                 DescriptionFile = "description.md",
             });
 
@@ -68,10 +93,9 @@ public sealed class ManifestValidatorTests
         using TemporaryDirectory directory = new TemporaryDirectory();
         ManifestDocument manifest = CreateManifest(
             Path.Combine(directory.Path, "manifest.yaml"),
-            new WorkItemNode
+            new WorkItem
             {
-                Key = "root",
-                WorkItemType = "Task",
+                Id = WorkItemId.FromTfsId(1),
                 Title = "Root",
                 DescriptionFile = "missing.md",
             });
@@ -89,10 +113,9 @@ public sealed class ManifestValidatorTests
         string descriptionPath = directory.WriteFile("docs/description.md", "# Body");
         ManifestDocument manifest = CreateManifest(
             Path.Combine(directory.Path, "manifest.yaml"),
-            new WorkItemNode
+            new WorkItem
             {
-                Key = "root",
-                WorkItemType = "Task",
+                Id = WorkItemId.FromTfsId(1),
                 Title = "Root",
                 DescriptionFile = "docs/description.md",
             });
@@ -104,9 +127,9 @@ public sealed class ManifestValidatorTests
     }
 
     [Fact]
-    public void Validate_CreateWithoutTypeOrTitle_ReportsMissingValues()
+    public void Validate_AnonymousCreateWithoutTypeOrTitle_ReportsMissingValues()
     {
-        ManifestDocument manifest = CreateManifest(new WorkItemNode { Key = "root" });
+        ManifestDocument manifest = CreateManifest(new WorkItem());
 
         ValidationReport report = Validate(manifest);
 
@@ -115,60 +138,117 @@ public sealed class ManifestValidatorTests
     }
 
     [Fact]
-    public void Validate_UpdateWithId_DoesNotRequireTypeOrTitle()
+    public void Validate_AnonymousCreateWithTypeAndTitle_ResolvesWithoutId()
     {
-        ManifestDocument manifest = CreateManifest(new WorkItemNode { Key = "root", Id = 42 });
+        ManifestDocument manifest = CreateManifest(new WorkItem { Type = "Task", Title = "Root" });
 
         ValidationReport report = Validate(manifest);
 
         report.HasErrors.ShouldBeFalse();
-        report.Items[0].Id.ShouldBe(42);
+        report.Items[0].Id.IsPresent.ShouldBeFalse();
+        report.Items[0].Spec.WorkItemType.ShouldBe("Task");
+    }
+
+    [Fact]
+    public void Validate_UpdateWithTfsId_DoesNotRequireTypeOrTitle()
+    {
+        ManifestDocument manifest = CreateManifest(new WorkItem { Id = WorkItemId.FromTfsId(42) });
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeFalse();
+        report.Items[0].Id.TfsId.ShouldBe(42);
+        report.Items[0].Id.LocalId.ShouldBeNull();
     }
 
     [Fact]
     public void Validate_ChildDeclaredBeforeParent_ResolvesParentReference()
     {
         ManifestDocument manifest = CreateManifest(
-            new WorkItemNode { Key = "child", Id = 2, ParentKey = "root" },
-            new WorkItemNode { Key = "root", Id = 1 });
+            new WorkItem
+            {
+                Id = WorkItemId.FromLocalId("child"),
+                Type = "Task",
+                Title = "Child",
+                Links = Links(("parent", LinkValue.FromScalar(new LinkTarget { LocalId = "root" }))),
+            },
+            new WorkItem { Id = WorkItemId.FromLocalId("root"), Type = "Task", Title = "Root" });
 
         ValidationReport report = Validate(manifest);
 
         report.HasErrors.ShouldBeFalse();
-        report.Items.Single(item => item.Key == "child").ParentKey.ShouldBe("root");
-        report.Items.Single(item => item.Key == "child").ParentId.ShouldBeNull();
+        ResolvedWorkItem child = report.Items.Single(item => item.Id.LocalId == "child");
+        LinkTarget parent = child.Parent.ShouldNotBeNull();
+        parent.LocalId.ShouldBe("root");
+        parent.Id.ShouldBeNull();
+        child.Links.ShouldBeEmpty();
     }
 
     [Fact]
-    public void Validate_BothParentAndParentId_ReportsConflict()
+    public void Validate_ParentDeclaredAsAliasAndReference_ResolvesSingleParent()
     {
         ManifestDocument manifest = CreateManifest(
-            new WorkItemNode { Key = "root", Id = 1 },
-            new WorkItemNode { Key = "child", Id = 2, ParentKey = "root", ParentId = 1 });
+            new WorkItem
+            {
+                Id = WorkItemId.FromLocalId("child"),
+                Type = "Task",
+                Title = "Child",
+                Links = Links(
+                    ("parent", LinkValue.FromScalar(new LinkTarget { LocalId = "root" })),
+                    ("System.LinkTypes.Hierarchy-Reverse", LinkValue.FromScalar(new LinkTarget { LocalId = "root" }))),
+            },
+            new WorkItem { Id = WorkItemId.FromLocalId("root"), Type = "Task", Title = "Root" });
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeFalse();
+        ResolvedWorkItem child = report.Items.Single(item => item.Id.LocalId == "child");
+        child.Parent!.LocalId.ShouldBe("root");
+        child.Links.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Validate_ParentDeclaredNull_ClearsParent()
+    {
+        ManifestDocument manifest = CreateManifest(
+            new WorkItem { Id = WorkItemId.FromTfsId(1), Links = Links(("parent", LinkValue.ExplicitNull())) });
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeFalse();
+        report.Items[0].Parent.ShouldBeNull();
+        report.Items[0].ClearsParent.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Validate_NonPositiveParentLinkId_ReportsInvalidLinkTargetId()
+    {
+        ManifestDocument manifest = CreateManifest(
+            new WorkItem
+            {
+                Id = WorkItemId.FromLocalId("child"),
+                Type = "Task",
+                Title = "Child",
+                Links = Links(("parent", LinkValue.FromScalar(new LinkTarget { Id = 0 }))),
+            });
 
         ValidationReport report = Validate(manifest);
 
         report.HasErrors.ShouldBeTrue();
-        report.Issues.ShouldContain(issue => issue.Code == ValidationCodes.ParentConflict);
-    }
-
-    [Fact]
-    public void Validate_NonPositiveParentId_ReportsInvalidParentId()
-    {
-        ManifestDocument manifest = CreateManifest(
-            new WorkItemNode { Key = "child", Id = 2, ParentId = 0 });
-
-        ValidationReport report = Validate(manifest);
-
-        report.HasErrors.ShouldBeTrue();
-        report.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidParentId);
+        report.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidLinkTargetId);
     }
 
     [Fact]
     public void Validate_UnknownParent_ReportsError()
     {
         ManifestDocument manifest = CreateManifest(
-            new WorkItemNode { Key = "child", Id = 2, ParentKey = "ghost" });
+            new WorkItem
+            {
+                Id = WorkItemId.FromLocalId("child"),
+                Type = "Task",
+                Title = "Child",
+                Links = Links(("parent", LinkValue.FromScalar(new LinkTarget { LocalId = "ghost" }))),
+            });
 
         ValidationReport report = Validate(manifest);
 
@@ -180,7 +260,13 @@ public sealed class ManifestValidatorTests
     public void Validate_SelfParent_ReportsCycle()
     {
         ManifestDocument manifest = CreateManifest(
-            new WorkItemNode { Key = "a", Id = 1, ParentKey = "a" });
+            new WorkItem
+            {
+                Id = WorkItemId.FromLocalId("a"),
+                Type = "Task",
+                Title = "A",
+                Links = Links(("parent", LinkValue.FromScalar(new LinkTarget { LocalId = "a" }))),
+            });
 
         ValidationReport report = Validate(manifest);
 
@@ -193,9 +279,27 @@ public sealed class ManifestValidatorTests
     public void Validate_ParentCycle_ReportsClearChain()
     {
         ManifestDocument manifest = CreateManifest(
-            new WorkItemNode { Key = "a", Id = 1, ParentKey = "b" },
-            new WorkItemNode { Key = "b", Id = 2, ParentKey = "c" },
-            new WorkItemNode { Key = "c", Id = 3, ParentKey = "a" });
+            new WorkItem
+            {
+                Id = WorkItemId.FromLocalId("a"),
+                Type = "Task",
+                Title = "A",
+                Links = Links(("parent", LinkValue.FromScalar(new LinkTarget { LocalId = "b" }))),
+            },
+            new WorkItem
+            {
+                Id = WorkItemId.FromLocalId("b"),
+                Type = "Task",
+                Title = "B",
+                Links = Links(("parent", LinkValue.FromScalar(new LinkTarget { LocalId = "c" }))),
+            },
+            new WorkItem
+            {
+                Id = WorkItemId.FromLocalId("c"),
+                Type = "Task",
+                Title = "C",
+                Links = Links(("parent", LinkValue.FromScalar(new LinkTarget { LocalId = "a" }))),
+            });
 
         ValidationReport report = Validate(manifest);
 
@@ -208,7 +312,13 @@ public sealed class ManifestValidatorTests
     public void Validate_MissingPreset_ReportsError()
     {
         ManifestDocument manifest = CreateManifest(
-            new WorkItemNode { Key = "root", Presets = ["ghost"], WorkItemType = "Task", Title = "Root" });
+            new WorkItem
+            {
+                Id = WorkItemId.FromLocalId("root"),
+                Presets = ["ghost"],
+                Type = "Task",
+                Title = "Root",
+            });
 
         ValidationReport report = Validate(manifest);
 
@@ -222,14 +332,19 @@ public sealed class ManifestValidatorTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument { Name = "base", Type = "Task", Tags = ["default"] },
+            new Preset
+            {
+                Name = "base",
+                Type = "Task",
+                Fields = Fields(("System.Tags", FieldValue.FromList(["default"]))),
+            },
         ]);
         ManifestDocument manifest = new()
         {
             Version = "1",
             Tfs = new TfsSettings { Project = "P" },
-            Defaults = new ManifestDefaults { Presets = ["base"], Type = "Task" },
-            Items = [new WorkItemNode { Key = "root", Title = "Root" }],
+            Defaults = new WorkItemTemplate { Presets = ["base"], Type = "Task" },
+            Items = [new WorkItem { Id = WorkItemId.FromLocalId("root"), Title = "Root" }],
         };
 
         ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
@@ -246,8 +361,8 @@ public sealed class ManifestValidatorTests
         {
             Version = "1",
             Tfs = new TfsSettings { Project = "P" },
-            Defaults = new ManifestDefaults { Type = "Bug" },
-            Items = [new WorkItemNode { Key = "root", Title = "Root" }],
+            Defaults = new WorkItemTemplate { Type = "Bug" },
+            Items = [new WorkItem { Id = WorkItemId.FromLocalId("root"), Title = "Root" }],
         };
 
         ValidationReport report = ManifestValidator.Validate(
@@ -263,25 +378,25 @@ public sealed class ManifestValidatorTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
+            new Preset
             {
                 Name = "base",
                 Type = "Feature",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["a"] = "base" },
+                Fields = Fields(("a", FieldValue.FromScalar("base"))),
             },
-            new PresetDocument
+            new Preset
             {
                 Name = "other",
                 Type = "Task",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["b"] = "other" },
+                Fields = Fields(("b", FieldValue.FromScalar("other"))),
             },
         ]);
         ManifestDocument manifest = new()
         {
             Version = "1",
             Tfs = new TfsSettings { Project = "P" },
-            Defaults = new ManifestDefaults { Presets = ["base"] },
-            Items = [new WorkItemNode { Key = "root", Presets = ["other"], Title = "Root" }],
+            Defaults = new WorkItemTemplate { Presets = ["base"] },
+            Items = [new WorkItem { Id = WorkItemId.FromLocalId("root"), Presets = ["other"], Title = "Root" }],
         };
 
         ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
@@ -299,8 +414,8 @@ public sealed class ManifestValidatorTests
         {
             Version = "1",
             Tfs = new TfsSettings { Project = "P" },
-            Defaults = new ManifestDefaults { Presets = ["ghost"] },
-            Items = [new WorkItemNode { Key = "root", Id = 1 }],
+            Defaults = new WorkItemTemplate { Presets = ["ghost"] },
+            Items = [new WorkItem { Id = WorkItemId.FromTfsId(1) }],
         };
 
         ValidationReport report = ManifestValidator.Validate(
@@ -318,16 +433,20 @@ public sealed class ManifestValidatorTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument { Name = "base", Tags = ["Alpha", "beta"] },
+            new Preset
+            {
+                Name = "base",
+                Fields = Fields(("System.Tags", FieldValue.FromList(["Alpha", "beta"]))),
+            },
         ]);
         ManifestDocument manifest = CreateManifest(
-            new WorkItemNode
+            new WorkItem
             {
-                Key = "root",
+                Id = WorkItemId.FromLocalId("root"),
                 Presets = ["base"],
-                WorkItemType = "Task",
+                Type = "Task",
                 Title = "Root",
-                Tags = ["alpha", "gamma"],
+                Fields = Fields(("System.Tags", FieldValue.FromList(["alpha", "gamma"]))),
             });
 
         ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
@@ -342,7 +461,7 @@ public sealed class ManifestValidatorTests
         ManifestDocument manifest = new()
         {
             Version = "2",
-            Defaults = new ManifestDefaults(),
+            Defaults = new WorkItemTemplate(),
             Items = [],
         };
 
@@ -362,14 +481,14 @@ public sealed class ManifestValidatorTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument { Name = "base", Type = "Task", HtmlProfile = "inline-styled" },
+            new Preset { Name = "base", Type = "Task", HtmlProfile = "inline-styled" },
         ]);
         ManifestDocument manifest = new()
         {
             Version = "1",
             Tfs = new TfsSettings { Project = "P" },
-            Defaults = new ManifestDefaults { HtmlProfile = "plain" },
-            Items = [new WorkItemNode { Key = "root", Presets = ["base"], Title = "Root" }],
+            Defaults = new WorkItemTemplate { HtmlProfile = "plain" },
+            Items = [new WorkItem { Id = WorkItemId.FromLocalId("root"), Presets = ["base"], Title = "Root" }],
         };
 
         ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
@@ -383,7 +502,7 @@ public sealed class ManifestValidatorTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
+            new Preset
             {
                 Name = "base",
                 Type = "Task",
@@ -391,25 +510,19 @@ public sealed class ManifestValidatorTests
                 {
                     ["area"] = "System.AreaPath",
                 },
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["area"] = "PresetArea",
-                },
+                Fields = Fields(("area", FieldValue.FromScalar("PresetArea"))),
             },
         ]);
         ManifestDocument manifest = CreateManifest(
-            new WorkItemNode
+            new WorkItem
             {
-                Key = "root",
+                Id = WorkItemId.FromLocalId("root"),
                 Presets = ["base"],
                 Title = "Root",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["area"] = "ItemArea",
-                },
+                Fields = Fields(("area", FieldValue.FromScalar("ItemArea"))),
             }) with
         {
-            Defaults = new ManifestDefaults
+            Defaults = new WorkItemTemplate
             {
                 FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
@@ -432,7 +545,7 @@ public sealed class ManifestValidatorTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
+            new Preset
             {
                 Name = "base",
                 Type = "Task",
@@ -440,22 +553,16 @@ public sealed class ManifestValidatorTests
                 {
                     ["priority"] = "Microsoft.VSTS.Common.Priority",
                 },
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["priority"] = "2",
-                },
+                Fields = Fields(("priority", FieldValue.FromScalar("2"))),
             },
         ]);
         ManifestDocument manifest = CreateManifest(
-            new WorkItemNode
+            new WorkItem
             {
-                Key = "root",
+                Id = WorkItemId.FromLocalId("root"),
                 Presets = ["base"],
                 Title = "Root",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["Microsoft.VSTS.Common.Priority"] = "1",
-                },
+                Fields = Fields(("Microsoft.VSTS.Common.Priority", FieldValue.FromScalar("1"))),
             });
 
         ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
@@ -471,18 +578,15 @@ public sealed class ManifestValidatorTests
     public void Validate_ItemAliasAndTargetInSameFieldsBlock_ReportsCollision()
     {
         ManifestDocument manifest = CreateManifest(
-            new WorkItemNode
+            new WorkItem
             {
-                Key = "root",
-                Id = 1,
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["priority"] = "2",
-                    ["Microsoft.VSTS.Common.Priority"] = "1",
-                },
+                Id = WorkItemId.FromTfsId(1),
+                Fields = Fields(
+                    ("priority", FieldValue.FromScalar("2")),
+                    ("Microsoft.VSTS.Common.Priority", FieldValue.FromScalar("1"))),
             }) with
         {
-            Defaults = new ManifestDefaults
+            Defaults = new WorkItemTemplate
             {
                 FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
@@ -500,13 +604,13 @@ public sealed class ManifestValidatorTests
     [Fact]
     public void Validate_ReservedDefaultsFieldAlias_ReportsError()
     {
-        ManifestDocument manifest = CreateManifest(new WorkItemNode { Key = "root", Id = 1 }) with
+        ManifestDocument manifest = CreateManifest(new WorkItem { Id = WorkItemId.FromTfsId(1) }) with
         {
-            Defaults = new ManifestDefaults
+            Defaults = new WorkItemTemplate
             {
                 FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
-                    ["tags"] = "System.Tags",
+                    ["title"] = "System.Title",
                 },
             },
         };
@@ -515,7 +619,7 @@ public sealed class ManifestValidatorTests
 
         report.HasErrors.ShouldBeTrue();
         ValidationIssue issue = report.Issues.Single(candidate => candidate.Code == ValidationCodes.ReservedFieldAlias);
-        issue.Location!.ShouldContain("defaults.fieldAliases.tags");
+        issue.Location!.ShouldContain("defaults.fieldAliases.title");
     }
 
     [Fact]
@@ -525,25 +629,20 @@ public sealed class ManifestValidatorTests
         {
             Version = "1",
             Tfs = new TfsSettings { Project = "P" },
-            Defaults = new ManifestDefaults
+            Defaults = new WorkItemTemplate
             {
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["Custom.Priority"] = "2",
-                    ["System.AreaPath"] = "Area",
-                },
+                Fields = Fields(
+                    ("Custom.Priority", FieldValue.FromScalar("2")),
+                    ("System.AreaPath", FieldValue.FromScalar("Area"))),
             },
             Items =
             [
-                new WorkItemNode
+                new WorkItem
                 {
-                    Key = "root",
-                    WorkItemType = "Task",
+                    Id = WorkItemId.FromLocalId("root"),
+                    Type = "Task",
                     Title = "Root",
-                    Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                    {
-                        ["Custom.Priority"] = "1",
-                    },
+                    Fields = Fields(("Custom.Priority", FieldValue.FromScalar("1"))),
                 },
             ],
         };
@@ -563,28 +662,22 @@ public sealed class ManifestValidatorTests
         {
             Version = "1",
             Tfs = new TfsSettings { Project = "P" },
-            Defaults = new ManifestDefaults
+            Defaults = new WorkItemTemplate
             {
                 FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["priority"] = "Microsoft.VSTS.Common.Priority",
                 },
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["priority"] = "2",
-                },
+                Fields = Fields(("priority", FieldValue.FromScalar("2"))),
             },
             Items =
             [
-                new WorkItemNode
+                new WorkItem
                 {
-                    Key = "root",
-                    WorkItemType = "Task",
+                    Id = WorkItemId.FromLocalId("root"),
+                    Type = "Task",
                     Title = "Root",
-                    Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                    {
-                        ["priority"] = "3",
-                    },
+                    Fields = Fields(("priority", FieldValue.FromScalar("3"))),
                 },
             ],
         };
@@ -602,33 +695,37 @@ public sealed class ManifestValidatorTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
+            new Preset
             {
                 Name = "base",
                 Type = "Task",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["Preset.Only"] = "preset",
-                    ["Shared"] = "preset",
-                },
-                Tags = ["preset"],
+                Fields = Fields(
+                    ("Preset.Only", FieldValue.FromScalar("preset")),
+                    ("Shared", FieldValue.FromScalar("preset")),
+                    ("System.Tags", FieldValue.FromList(["preset"]))),
             },
         ]);
         ManifestDocument manifest = new()
         {
             Version = "1",
             Tfs = new TfsSettings { Project = "P" },
-            Defaults = new ManifestDefaults
+            Defaults = new WorkItemTemplate
             {
                 Presets = ["base"],
                 Type = "Bug",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["Shared"] = "defaults",
-                },
-                Tags = ["defaults"],
+                Fields = Fields(
+                    ("Shared", FieldValue.FromScalar("defaults")),
+                    ("System.Tags", FieldValue.FromList(["defaults"]))),
             },
-            Items = [new WorkItemNode { Key = "root", Title = "Root", Tags = ["item"] }],
+            Items =
+            [
+                new WorkItem
+                {
+                    Id = WorkItemId.FromLocalId("root"),
+                    Title = "Root",
+                    Fields = Fields(("System.Tags", FieldValue.FromList(["item"]))),
+                },
+            ],
         };
 
         ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
@@ -645,31 +742,27 @@ public sealed class ManifestValidatorTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
+            new Preset
             {
                 Name = "base",
                 Type = "Feature",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["Preset.Base"] = "base",
-                },
-                Tags = ["base"],
+                Fields = Fields(
+                    ("Preset.Base", FieldValue.FromScalar("base")),
+                    ("System.Tags", FieldValue.FromList(["base"]))),
             },
-            new PresetDocument
+            new Preset
             {
                 Name = "other",
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["Preset.Other"] = "other",
-                },
-                Tags = ["other"],
+                Fields = Fields(
+                    ("Preset.Other", FieldValue.FromScalar("other")),
+                    ("System.Tags", FieldValue.FromList(["other"]))),
             },
         ]);
         ManifestDocument manifest = new()
         {
             Version = "1",
             Tfs = new TfsSettings { Project = "P" },
-            Defaults = new ManifestDefaults
+            Defaults = new WorkItemTemplate
             {
                 Presets = ["base"],
                 Type = "Bug",
@@ -678,23 +771,18 @@ public sealed class ManifestValidatorTests
                 {
                     ["area"] = "System.AreaPath",
                 },
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["Defaults.Only"] = "defaults",
-                },
-                Tags = ["defaults"],
+                Fields = Fields(
+                    ("Defaults.Only", FieldValue.FromScalar("defaults")),
+                    ("System.Tags", FieldValue.FromList(["defaults"]))),
             },
             Items =
             [
-                new WorkItemNode
+                new WorkItem
                 {
-                    Key = "root",
+                    Id = WorkItemId.FromLocalId("root"),
                     Presets = ["other"],
                     Title = "Root",
-                    Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                    {
-                        ["area"] = "ItemArea",
-                    },
+                    Fields = Fields(("area", FieldValue.FromScalar("ItemArea"))),
                 },
             ],
         };
@@ -717,14 +805,14 @@ public sealed class ManifestValidatorTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument { Name = "other", Type = "Task" },
+            new Preset { Name = "other", Type = "Task" },
         ]);
         ManifestDocument manifest = new()
         {
             Version = "1",
             Tfs = new TfsSettings { Project = "P" },
-            Defaults = new ManifestDefaults { Type = "Bug" },
-            Items = [new WorkItemNode { Key = "root", Presets = ["other"], Title = "Root" }],
+            Defaults = new WorkItemTemplate { Type = "Bug" },
+            Items = [new WorkItem { Id = WorkItemId.FromLocalId("root"), Presets = ["other"], Title = "Root" }],
         };
 
         ValidationReport report = ManifestValidator.Validate(manifest, new PresetResolver(catalog));
@@ -740,7 +828,7 @@ public sealed class ManifestValidatorTests
         {
             Version = "1",
             Tfs = new TfsSettings { Project = "P" },
-            Defaults = new ManifestDefaults
+            Defaults = new WorkItemTemplate
             {
                 LinkAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
@@ -749,24 +837,28 @@ public sealed class ManifestValidatorTests
             },
             Items =
             [
-                new WorkItemNode { Key = "root", Id = 1, Links = Links("blocks", "other") },
-                new WorkItemNode { Key = "other", Id = 2 },
+                new WorkItem
+                {
+                    Id = WorkItemId.FromTfsId(1),
+                    Links = Links(("blocks", LinkValue.FromScalar(new LinkTarget { Id = 2 }))),
+                },
+                new WorkItem { Id = WorkItemId.FromTfsId(2) },
             ],
         };
 
         ValidationReport report = Validate(manifest);
 
         report.HasErrors.ShouldBeFalse();
-        report.Items.Single(item => item.Key == "root").Links.ShouldHaveSingleItem()
+        report.Items.Single(item => item.Id.TfsId == 1).Links.ShouldHaveSingleItem()
             .RelationType.ShouldBe("Custom.Link.Blocks");
     }
 
     [Fact]
     public void Validate_ReservedDefaultsLinkAlias_ReportsReservedLinkType()
     {
-        ManifestDocument manifest = CreateManifest(new WorkItemNode { Key = "root", Id = 1 }) with
+        ManifestDocument manifest = CreateManifest(new WorkItem { Id = WorkItemId.FromTfsId(1) }) with
         {
-            Defaults = new ManifestDefaults
+            Defaults = new WorkItemTemplate
             {
                 LinkAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
@@ -785,19 +877,17 @@ public sealed class ManifestValidatorTests
     [Fact]
     public void Validate_DefaultsFieldsWithAliasAndTarget_ReportsCollision()
     {
-        ManifestDocument manifest = CreateManifest(new WorkItemNode { Key = "root", Id = 1 }) with
+        ManifestDocument manifest = CreateManifest(new WorkItem { Id = WorkItemId.FromTfsId(1) }) with
         {
-            Defaults = new ManifestDefaults
+            Defaults = new WorkItemTemplate
             {
                 FieldAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["priority"] = "Microsoft.VSTS.Common.Priority",
                 },
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["priority"] = "2",
-                    ["Microsoft.VSTS.Common.Priority"] = "1",
-                },
+                Fields = Fields(
+                    ("priority", FieldValue.FromScalar("2")),
+                    ("Microsoft.VSTS.Common.Priority", FieldValue.FromScalar("1"))),
             },
         };
 
@@ -811,14 +901,11 @@ public sealed class ManifestValidatorTests
     [Fact]
     public void Validate_ReservedFieldInDefaultsFields_ReportsReservedField()
     {
-        ManifestDocument manifest = CreateManifest(new WorkItemNode { Key = "root", Id = 1 }) with
+        ManifestDocument manifest = CreateManifest(new WorkItem { Id = WorkItemId.FromTfsId(1) }) with
         {
-            Defaults = new ManifestDefaults
+            Defaults = new WorkItemTemplate
             {
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["System.Title"] = "Reserved",
-                },
+                Fields = Fields(("System.Title", FieldValue.FromScalar("Reserved"))),
             },
         };
 
@@ -836,11 +923,11 @@ public sealed class ManifestValidatorTests
         {
             Version = "1",
             Tfs = new TfsSettings { Project = "P" },
-            Defaults = new ManifestDefaults { Presets = ["ghost"] },
+            Defaults = new WorkItemTemplate { Presets = ["ghost"] },
             Items =
             [
-                new WorkItemNode { Key = "one", Id = 1 },
-                new WorkItemNode { Key = "two", Id = 2 },
+                new WorkItem { Id = WorkItemId.FromTfsId(1) },
+                new WorkItem { Id = WorkItemId.FromTfsId(2) },
             ],
         };
 
@@ -851,21 +938,115 @@ public sealed class ManifestValidatorTests
         report.Issues.ShouldContain(issue => issue.Location == "defaults.presets");
     }
 
-    private static Dictionary<string, IReadOnlyList<WorkItemLinkTarget>> Links(
-        string linkType,
-        string targetKey) =>
-        new Dictionary<string, IReadOnlyList<WorkItemLinkTarget>>(StringComparer.OrdinalIgnoreCase)
+    [Fact]
+    public void Validate_InheritPolicyOnScalarField_ReportsPolicyOnScalar()
+    {
+        ManifestDocument manifest = CreateManifest(
+            new WorkItem
+            {
+                Id = WorkItemId.FromTfsId(1),
+                Inherit = new InheritPolicy
+                {
+                    Fields = new Dictionary<string, InheritMode>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["System.AreaPath"] = InheritMode.Override,
+                    },
+                },
+            });
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeTrue();
+        ValidationIssue issue = report.Issues.Single(candidate => candidate.Code == ValidationCodes.PolicyOnScalar);
+        issue.Location.ShouldBe("items[0].inherit.fields.System.AreaPath");
+    }
+
+    [Fact]
+    public void Validate_ReconcilePolicyOnParentLink_ReportsPolicyOnScalar()
+    {
+        ManifestDocument manifest = CreateManifest(
+            new WorkItem
+            {
+                Id = WorkItemId.FromTfsId(1),
+                Reconcile = new ReconcilePolicy
+                {
+                    Links = new Dictionary<string, ReconcileMode>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["parent"] = ReconcileMode.Replace,
+                    },
+                },
+            });
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeTrue();
+        ValidationIssue issue = report.Issues.Single(candidate => candidate.Code == ValidationCodes.PolicyOnScalar);
+        issue.Location.ShouldBe("items[0].reconcile.links.parent");
+    }
+
+    [Fact]
+    public void Validate_PoliciesOnTagsFieldAndMultiTargetLinks_AreAllowed()
+    {
+        ManifestDocument manifest = CreateManifest(
+            new WorkItem
+            {
+                Id = WorkItemId.FromTfsId(1),
+                Inherit = new InheritPolicy
+                {
+                    Fields = new Dictionary<string, InheritMode>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["Tags"] = InheritMode.Override,
+                    },
+                },
+                Reconcile = new ReconcilePolicy
+                {
+                    Fields = new Dictionary<string, ReconcileMode>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["System.Tags"] = ReconcileMode.Replace,
+                    },
+                    Links = new Dictionary<string, ReconcileMode>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["related"] = ReconcileMode.Replace,
+                    },
+                },
+            });
+
+        ValidationReport report = Validate(manifest);
+
+        report.HasErrors.ShouldBeFalse();
+    }
+
+    private static Dictionary<string, FieldValue> Fields(
+        params (string Key, FieldValue Value)[] fields)
+    {
+        Dictionary<string, FieldValue> result = new(StringComparer.OrdinalIgnoreCase);
+        foreach ((string key, FieldValue value) in fields)
         {
-            [linkType] = [new WorkItemLinkTarget { Key = targetKey }],
-        };
+            result[key] = value;
+        }
+
+        return result;
+    }
+
+    private static Dictionary<string, LinkValue> Links(
+        params (string Key, LinkValue Value)[] links)
+    {
+        Dictionary<string, LinkValue> result = new(StringComparer.OrdinalIgnoreCase);
+        foreach ((string key, LinkValue value) in links)
+        {
+            result[key] = value;
+        }
+
+        return result;
+    }
 
     private static ValidationReport Validate(ManifestDocument manifest) => ManifestValidator.Validate(manifest, new PresetResolver(new PresetCatalog([])));
 
-    private static ManifestDocument CreateManifest(params WorkItemNode[] items) => CreateManifest(null, items);
+    private static ManifestDocument CreateManifest(params WorkItem[] items) => CreateManifest(null, items);
 
     private static ManifestDocument CreateManifest(
         string? sourcePath,
-        params WorkItemNode[] items)
+        params WorkItem[] items)
     {
         return new ManifestDocument
         {

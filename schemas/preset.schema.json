@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/fasterfish/TfsSync/main/schemas/preset.schema.json",
   "title": "TfsSync preset",
-  "description": "A reusable preset file or a single document inside a multi-document preset file. Presets contribute type, HTML profile, fields, aliases, and tags to the items that reference them.",
+  "description": "A reusable preset file or a single document inside a multi-document preset file. Presets are work item templates with a name.",
   "type": "object",
   "additionalProperties": false,
   "required": ["name"],
@@ -19,13 +19,28 @@
       "description": "Default TFS work item type (for example `Task` or `Feature`) contributed by this preset.",
       "$ref": "#/$defs/nonEmptyString"
     },
+    "title": {
+      "description": "Work item title contributed by this preset.",
+      "type": "string"
+    },
+    "description": {
+      "description": "Inline Markdown rendered to canonical TFS HTML; mutually exclusive with `descriptionFile`.",
+      "type": "string"
+    },
+    "descriptionFile": {
+      "description": "Preset-relative Markdown file rendered to canonical TFS HTML; mutually exclusive with `description`.",
+      "type": "string"
+    },
     "htmlProfile": {
       "description": "HTML rendering profile applied to `System.Description` unless an item overrides it.",
       "$ref": "#/$defs/htmlProfile"
     },
     "fields": {
-      "description": "TFS field reference names (or declared field aliases) mapped to scalar values.",
+      "description": "TFS field reference names (or declared field aliases) mapped to scalar values; `System.Tags` also accepts a list or a `;`-delimited string.",
       "$ref": "#/$defs/fieldValues"
+    },
+    "links": {
+      "$ref": "#/$defs/links"
     },
     "fieldAliases": {
       "description": "Readable field aliases mapped to exact TFS field reference names.",
@@ -35,9 +50,13 @@
       "description": "Readable link aliases mapped to TFS relation reference names.",
       "$ref": "#/$defs/aliasMap"
     },
-    "tags": {
-      "description": "Tags combined into `System.Tags`. Accepts one tag or a non-empty list of tags.",
-      "$ref": "#/$defs/nameOrNames"
+    "inherit": {
+      "description": "Local composition policies for `System.Tags` and multi-target link types.",
+      "$ref": "#/$defs/inheritPolicy"
+    },
+    "reconcile": {
+      "description": "Server reconciliation policies for `System.Tags` and multi-target link types.",
+      "$ref": "#/$defs/reconcilePolicy"
     }
   },
   "$defs": {
@@ -64,16 +83,123 @@
       "type": "string",
       "enum": ["plain", "default", "inline-styled"]
     },
+    "fieldValue": {
+      "oneOf": [
+        {
+          "type": ["string", "number", "boolean"]
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": ["string", "number", "boolean"]
+          }
+        }
+      ]
+    },
     "fieldValues": {
       "type": "object",
       "additionalProperties": {
-        "type": ["string", "number", "boolean"]
+        "$ref": "#/$defs/fieldValue"
       }
     },
     "aliasMap": {
       "type": "object",
       "additionalProperties": {
         "$ref": "#/$defs/nonEmptyString"
+      }
+    },
+    "linkTarget": {
+      "oneOf": [
+        {
+          "description": "Local manifest id (quote numeric-looking values so they stay strings).",
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        {
+          "description": "Existing TFS work item id (an unquoted integer).",
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["target"],
+          "properties": {
+            "target": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/nonEmptyString"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ]
+            },
+            "comment": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "linkTargets": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/linkTarget"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/linkTarget"
+          }
+        }
+      ]
+    },
+    "links": {
+      "description": "Links keyed by built-in alias, `linkAliases` alias, or full TFS relation reference name. `parent` is scalar-only.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/linkTargets"
+      }
+    },
+    "inheritPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "enum": ["extend", "override"]
+          }
+        },
+        "links": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "enum": ["extend", "override"]
+          }
+        }
+      }
+    },
+    "reconcilePolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fields": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "enum": ["append", "replace"]
+          }
+        },
+        "links": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "enum": ["append", "replace"]
+          }
+        }
       }
     }
   }

@@ -5,6 +5,4 @@ type: Task
 fields:
   priority: 2
   storyPoints: 3
-tags:
-  - backend
-  - dotnet
+  System.Tags: [backend, dotnet]

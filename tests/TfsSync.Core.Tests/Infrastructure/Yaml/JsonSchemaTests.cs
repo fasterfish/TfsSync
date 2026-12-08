@@ -34,11 +34,11 @@ public sealed class JsonSchemaTests
         JsonElement root = document.RootElement;
         JsonElement properties = root.GetProperty("properties");
 
-        AssertAliasesAreDeclared(typeof(ManifestYaml), root);
-        AssertAliasesAreDeclared(typeof(TfsSettingsYaml), Resolve(properties.GetProperty("tfs"), root), excludedAlias: "pat");
-        AssertAliasesAreDeclared(typeof(ManifestDefaultsYaml), Resolve(properties.GetProperty("defaults"), root));
-        AssertAliasesAreDeclared(typeof(PresetYaml), Resolve(properties.GetProperty("inlinePresets").GetProperty("items"), root));
-        AssertAliasesAreDeclared(typeof(WorkItemYaml), Resolve(properties.GetProperty("items").GetProperty("items"), root));
+        AssertAliasesAreDeclared(typeof(ManifestYaml), root, root);
+        AssertAliasesAreDeclared(typeof(TfsSettingsYaml), Resolve(properties.GetProperty("tfs"), root), root, excludedAlias: "pat");
+        AssertAliasesAreDeclared(typeof(WorkItemTemplateYaml), Resolve(properties.GetProperty("defaults"), root), root);
+        AssertAliasesAreDeclared(typeof(PresetYaml), Resolve(properties.GetProperty("inlinePresets").GetProperty("items"), root), root);
+        AssertAliasesAreDeclared(typeof(WorkItemYaml), Resolve(properties.GetProperty("items").GetProperty("items"), root), root);
 
         Resolve(properties.GetProperty("tfs"), root).GetProperty("properties").TryGetProperty("pat", out _)
             .ShouldBeFalse("tfs.pat must stay undeclared so IDEs flag it; PATs come only from TFS_PAT.");
@@ -49,14 +49,15 @@ public sealed class JsonSchemaTests
     {
         using JsonDocument document = JsonDocument.Parse(File.ReadAllText(SchemaPath("preset.schema.json")));
 
-        AssertAliasesAreDeclared(typeof(PresetYaml), document.RootElement);
+        AssertAliasesAreDeclared(typeof(PresetYaml), document.RootElement, document.RootElement);
     }
 
     private static string SchemaPath(string fileName) => Path.Combine(RepositoryPaths.Root, "schemas", fileName);
 
-    private static void AssertAliasesAreDeclared(Type yamlType, JsonElement schemaObject, string? excludedAlias = null)
+    private static void AssertAliasesAreDeclared(Type yamlType, JsonElement schemaObject, JsonElement schemaRoot, string? excludedAlias = null)
     {
-        HashSet<string> declared = [.. schemaObject.GetProperty("properties").EnumerateObject().Select(static property => property.Name)];
+        HashSet<string> declared = [];
+        CollectDeclaredProperties(schemaObject, schemaRoot, declared);
         string[] missing =
         [
             .. YamlAliases(yamlType).Where(alias =>
@@ -64,6 +65,25 @@ public sealed class JsonSchemaTests
         ];
 
         missing.ShouldBeEmpty($"{yamlType.Name} properties missing from the JSON Schema: {string.Join(", ", missing)}.");
+    }
+
+    private static void CollectDeclaredProperties(JsonElement schemaObject, JsonElement schemaRoot, HashSet<string> declared)
+    {
+        if (schemaObject.TryGetProperty("properties", out JsonElement properties))
+        {
+            foreach (JsonProperty property in properties.EnumerateObject())
+            {
+                declared.Add(property.Name);
+            }
+        }
+
+        if (schemaObject.TryGetProperty("allOf", out JsonElement allOf))
+        {
+            foreach (JsonElement part in allOf.EnumerateArray())
+            {
+                CollectDeclaredProperties(Resolve(part, schemaRoot), schemaRoot, declared);
+            }
+        }
     }
 
     private static string[] YamlAliases(Type yamlType) =>

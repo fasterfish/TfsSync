@@ -19,7 +19,7 @@ public sealed class SyncPlanLinksTests
         };
         ResolvedWorkItem child = Item("child", parentKey: "root") with
         {
-            Links = [new WorkItemLink { RelationType = "System.LinkTypes.Dependency-Forward", TargetKey = "root" }],
+            Links = [new WorkItemLink { RelationType = "System.LinkTypes.Dependency-Forward", TargetLocalId = "root" }],
         };
 
         Result<SyncPlan> result = SyncPlanner.Create([root, child], "P", Canonicalizer);
@@ -33,9 +33,9 @@ public sealed class SyncPlanLinksTests
 
     private static ResolvedWorkItem Item(string key, string? parentKey = null) => new()
     {
-        Key = key,
+        Id = WorkItemId.FromLocalId(key),
         Project = "P",
         Spec = new WorkItemSpec { WorkItemType = "Task", Title = key },
-        ParentKey = parentKey,
+        Parent = parentKey is null ? null : new LinkTarget { LocalId = parentKey },
     };
 }

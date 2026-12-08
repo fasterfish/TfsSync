@@ -13,8 +13,7 @@ htmlProfile: inline-styled
 fields:
   area: TfsSyncSandbox
   iteration: TfsSyncSandbox
-tags:
-  - tfssync
+  System.Tags: [tfssync]
 
 ---
 name: backend-task
@@ -23,6 +22,4 @@ type: Task
 fields:
   priority: 2
   storyPoints: 3
-tags:
-  - backend
-  - dotnet
+  System.Tags: [backend, dotnet]

@@ -92,8 +92,8 @@ public sealed class SyncPlannerTests
     {
         Result<SyncPlan> result = SyncPlanner.Create(
             [
-                Item("parent", id: 10, title: "Updated parent"),
-                Item("child", type: "Task", title: "New child", parentKey: "parent"),
+                Item(id: 10, title: "Updated parent"),
+                Item("child", type: "Task", title: "New child", parentId: 10),
             ],
             "P",
             Canonicalizer);
@@ -107,7 +107,9 @@ public sealed class SyncPlannerTests
         plan.Items[0].Operations.ShouldContain(static operation => operation.Path == "/fields/System.Title");
 
         plan.Items[1].Operation.ShouldBe(SyncOperationKind.Create);
-        plan.Items[1].ParentKey.ShouldBe("parent");
+        plan.Items[1].ParentKey.ShouldBeNull();
+        plan.Items[1].ParentId.ShouldBe(10);
+        plan.Items[1].RequiresParentLink.ShouldBeTrue();
         plan.Items[1].Operations.ShouldAllBe(static operation => operation.Kind == PatchOperationKind.Add);
     }
 
@@ -116,7 +118,7 @@ public sealed class SyncPlannerTests
     {
         PresetCatalog catalog = new PresetCatalog(
         [
-            new PresetDocument
+            new Preset
             {
                 Name = "base",
                 Type = "Task",
@@ -124,9 +126,9 @@ public sealed class SyncPlannerTests
                 {
                     ["priority"] = "Microsoft.VSTS.Common.Priority",
                 },
-                Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                Fields = new Dictionary<string, FieldValue>(StringComparer.OrdinalIgnoreCase)
                 {
-                    ["priority"] = "2",
+                    ["priority"] = FieldValue.FromScalar("2"),
                 },
             },
         ]);
@@ -136,14 +138,14 @@ public sealed class SyncPlannerTests
             Tfs = new TfsSettings { Project = "P" },
             Items =
             [
-                new WorkItemNode
+                new WorkItem
                 {
-                    Key = "root",
+                    Id = WorkItemId.FromLocalId("root"),
                     Presets = ["base"],
                     Title = "Root",
-                    Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                    Fields = new Dictionary<string, FieldValue>(StringComparer.OrdinalIgnoreCase)
                     {
-                        ["priority"] = "1",
+                        ["priority"] = FieldValue.FromScalar("1"),
                     },
                 },
             ],
@@ -247,7 +249,7 @@ public sealed class SyncPlannerTests
     [Fact]
     public void Create_UpdateWithoutProject_Succeeds()
     {
-        ResolvedWorkItem item = Item("root", id: 5, title: "Root", project: null);
+        ResolvedWorkItem item = Item(id: 5, title: "Root", project: null);
 
         Result<SyncPlan> result = SyncPlanner.Create([item], project: null, Canonicalizer);
 
@@ -324,7 +326,7 @@ public sealed class SyncPlannerTests
     }
 
     private static ResolvedWorkItem Item(
-        string key,
+        string? localId = null,
         int? id = null,
         string? type = "Task",
         string? title = null,
@@ -335,17 +337,35 @@ public sealed class SyncPlannerTests
         int? parentId = null) =>
         new()
         {
-            Key = key,
+            Id = BuildId(localId, id),
             Project = project,
-            Id = id,
             Spec = new WorkItemSpec
             {
                 WorkItemType = type,
                 Title = title,
-                DescriptionMarkdown = markdown,
+                Description = markdown,
                 HtmlProfile = profile,
             },
-            ParentKey = parentKey,
-            ParentId = parentId,
+            Parent = ParentLink(parentKey, parentId),
         };
+
+    private static WorkItemId BuildId(string? localId, int? id)
+    {
+        if (id is { } tfsId)
+        {
+            return WorkItemId.FromTfsId(tfsId);
+        }
+
+        return localId is { } local ? WorkItemId.FromLocalId(local) : WorkItemId.None;
+    }
+
+    private static LinkTarget? ParentLink(string? parentKey, int? parentId)
+    {
+        if (parentKey is { } localId)
+        {
+            return new LinkTarget { LocalId = localId };
+        }
+
+        return parentId is { } externalId ? new LinkTarget { Id = externalId } : null;
+    }
 }
