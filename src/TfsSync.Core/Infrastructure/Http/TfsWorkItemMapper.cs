@@ -57,8 +57,30 @@ internal static class TfsWorkItemMapper
     {
         JsonValueKind.String => value.GetString() ?? string.Empty,
         JsonValueKind.Null or JsonValueKind.Undefined => string.Empty,
+        JsonValueKind.Object => ToObjectText(value),
         _ => value.GetRawText(),
     };
+
+    // Identity fields such as System.AssignedTo and arbitrary user fields arrive as objects; render
+    // them as "DisplayName <uniqueName>" so client-side diffing sees one canonical identity format.
+    private static string ToObjectText(JsonElement value)
+    {
+        string? displayName = ReadStringProperty(value, "displayName");
+        string? uniqueName = ReadStringProperty(value, "uniqueName");
+
+        if (string.IsNullOrEmpty(displayName))
+        {
+            return string.IsNullOrEmpty(uniqueName) ? value.GetRawText() : uniqueName;
+        }
+
+        return string.IsNullOrEmpty(uniqueName) ? displayName : $"{displayName} <{uniqueName}>";
+    }
+
+    private static string? ReadStringProperty(JsonElement value, string propertyName) =>
+        value.TryGetProperty(propertyName, out JsonElement property)
+        && property.ValueKind == JsonValueKind.String
+            ? property.GetString()
+            : null;
 
     private static Uri? ToUri(string? value) =>
         Uri.TryCreate(value, UriKind.Absolute, out Uri? uri) ? uri : null;

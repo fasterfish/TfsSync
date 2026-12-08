@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Idempotent `apply` runs no longer report false-positive updates for identity fields such as
+  `System.AssignedTo`, `Microsoft.VSTS.Common.ResolvedBy`, or custom user fields when the manifest
+  names a user by display name and TFS returns `DisplayName <uniqueName>`; different display names,
+  account changes, and empty/non-empty transitions still produce updates. Target: `0.7.2`.
 - Preset discovery is lazy: manifests without `presetsPaths` no longer scan an implicit `./presets`
   folder, and only preset files referenced by `defaults` or work items (plus their transitive
   parents) are loaded and validated. Unreferenced files, even malformed ones, are ignored. A named
