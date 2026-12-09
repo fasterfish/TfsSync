@@ -60,7 +60,7 @@ public static class CliApplication
         }
         catch (OperationCanceledException)
         {
-            await errorWriter.WriteLineAsync("Operation cancelled.".AsMemory(), cancellationToken).ConfigureAwait(false);
+            await errorWriter.WriteLineAsync("Operation cancelled.".AsMemory(), CancellationToken.None).ConfigureAwait(false);
             return ExitCodes.RuntimeError;
         }
         catch (CommandAppException exception)
@@ -114,7 +114,7 @@ public static class CliApplication
             config.SetApplicationVersion(ResolveVersion());
             config.SetExceptionHandler((exception, _) =>
             {
-                if (exception is CommandAppException)
+                if (exception is CommandAppException or OperationCanceledException)
                 {
                     ExceptionDispatchInfo.Capture(exception).Throw();
                 }

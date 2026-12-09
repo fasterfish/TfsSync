@@ -28,6 +28,32 @@ public sealed class CliInfrastructureTests
     }
 
     [Fact]
+    public async Task RunAsync_WithCancelledToken_WritesMessageToStderrAndReturnsRuntimeError()
+    {
+        StringWriter writer = new();
+        IAnsiConsole console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            ColorSystem = ColorSystemSupport.NoColors,
+            Out = new AnsiConsoleOutput(writer),
+        });
+        using StringWriter diagnostics = new();
+        using CancellationTokenSource cancellation = new();
+        await cancellation.CancelAsync();
+
+        int exitCode = ExitCodes.Success;
+        Exception? escaped = await Record.ExceptionAsync(async () =>
+            exitCode = await CliApplication.RunAsync(
+                ["validate", Path.Combine(FindRepositoryRoot(), "examples", "01-presets-composition", "manifest.yaml")],
+                cancellation.Token,
+                console,
+                diagnostics));
+
+        escaped.ShouldBeNull();
+        exitCode.ShouldBe(ExitCodes.RuntimeError);
+        diagnostics.ToString().ShouldContain("Operation cancelled.");
+    }
+
+    [Fact]
     public void TypeResolver_Dispose_DisposesServiceProvider()
     {
         DisposableProvider provider = new();

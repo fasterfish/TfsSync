@@ -42,6 +42,7 @@ internal sealed class ValidateCommand : Command<ValidateSettings>
     public override int Execute(CommandContext context, ValidateSettings settings, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        cancellationToken.ThrowIfCancellationRequested();
 
         _logger.IsEnabled = settings.Verbose;
         _logger.Log("cli", $"validate: loading manifest '{settings.Manifest}'");
