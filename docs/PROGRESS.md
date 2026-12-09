@@ -15,5 +15,7 @@
 - Step 3 done: `links:` scanning/rewriting extracted to `ManifestLinkReferencePatcher`; flow separator detection is now one linear pass with `(depth, inSingle, inDouble, escape)` state (no per-comma rescans). `ManifestIdPatcher.Patch` signature, line-preserving output, atomic write-back, and anonymous `item[index]` insertion unchanged; new flow edge-case test (commas/quotes/brackets in comments) — 629 tests pass.
 - Step 4 done: `ManifestValidator` delegates ids to `WorkItemIdValidator` and link/parent-cycle handling to `WorkItemLinkValidator`; `Validate` signature, XML docs, diagnostics, locations, dedup order, and `clearsParent` behavior unchanged. Tests split into `WorkItemIdValidatorTests`/`WorkItemLinkValidatorTests`; full Stage 4 gate — format clean, build 0 warnings, **629 passed**.
 
+- Step 5 done: `YamlDocumentSupport` split into `YamlLinksBuilder`, `YamlPolicyAndLegacySupport`, and `YamlFieldAndPresetBuilder`; facade signatures, XML docs, diagnostics, and locations unchanged. Scoped tests 99 passed; full Stage 4 gate — format clean, build 0 warnings, **629 passed**, 0 skipped.
+
 ## Next Action
-Step 5: decompose `YamlDocumentSupport.cs`.
+Step 6: decompose `SyncExecutor.cs` and `CliCommandTests.cs`.
