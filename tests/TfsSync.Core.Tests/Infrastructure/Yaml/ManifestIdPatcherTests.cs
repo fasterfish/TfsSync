@@ -400,6 +400,37 @@ public sealed class ManifestIdPatcherTests
             """);
     }
 
+    [Fact]
+    public void Patch_RewritesFlowValues_WhenCommentsContainCommasQuotesAndBrackets()
+    {
+        const string yaml = """
+            items:
+              - id: alpha
+                links:
+                  related: [beta, { target: gamma, comment: "a, b [c] 'd' # e" }] # keep [this], "that"
+                  duplicate: { target: beta, comment: 'x, "y" [z]' }
+                  successor: [beta, gamma] # trailing, comment
+              - id: beta
+              - id: gamma
+            """;
+
+        string patched = ManifestIdPatcher.Patch(
+            yaml,
+            CreatedIds(("alpha", 1), ("beta", 2), ("gamma", 3)));
+
+        patched.ShouldBe(
+            """
+            items:
+              - id: 1
+                links:
+                  related: [2, { target: 3, comment: "a, b [c] 'd' # e" }] # keep [this], "that"
+                  duplicate: { target: 2, comment: 'x, "y" [z]' }
+                  successor: [2, 3] # trailing, comment
+              - id: 2
+              - id: 3
+            """);
+    }
+
     private static Dictionary<string, int> CreatedIds(params (string Id, int TfsId)[] values) =>
         values.ToDictionary(
             static pair => pair.Id,
