@@ -2,7 +2,7 @@
 
 - **Baseline**: `v0.8.1` shipped and Phases 0–6 closed (history in `CHANGELOG.md` and `docs/PLAN.md`); pre-`v0.9.0` hardening is complete.
 - **ADRs**: 0001 presets, 0002 Markdown→TFS HTML, 0003 dual REST client, 0004 packaging, 0005 manifest v0.8, 0006 `inspect --yaml` — all Accepted.
-- **Last verified**: full Stage 4 gate — format clean, build 0 warnings, **650 passed**, 0 failed, 0 skipped.
+- **Last verified**: full Stage 4 gate after Phase 9 Step 2 — format clean, build 0 warnings, **650 passed**, 0 failed, 0 skipped.
 
 ## Active v0.8 Invariants
 - Ids: unquoted positive integer = existing TFS item (`UPDATE`); non-numeric string = local `CREATE`; omitted/`null` = anonymous `CREATE`; quoted numeric = `TFSSYNC1024`.
