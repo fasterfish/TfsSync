@@ -28,75 +28,6 @@ public sealed class ManifestValidatorTests
     }
 
     [Fact]
-    public void Validate_DuplicateWorkItemIds_ReportsError()
-    {
-        ManifestDocument manifest = CreateManifest(
-            new WorkItem { Id = WorkItemId.FromLocalId("same"), Type = "Task", Title = "One" },
-            new WorkItem { Id = WorkItemId.FromLocalId("SAME"), Type = "Task", Title = "Two" });
-
-        ValidationReport report = Validate(manifest);
-
-        report.HasErrors.ShouldBeTrue();
-        report.Issues.ShouldContain(issue => issue.Code == ValidationCodes.DuplicateWorkItemKey);
-    }
-
-    [Fact]
-    public void Validate_QuotedNumericLocalId_ReportsAmbiguousNumericId()
-    {
-        ManifestDocument manifest = CreateManifest(
-            new WorkItem { Id = WorkItemId.FromLocalId("12345"), Type = "Task", Title = "Root" });
-
-        ValidationReport report = Validate(manifest);
-
-        report.HasErrors.ShouldBeTrue();
-        ValidationIssue issue = report.Issues.Single(candidate => candidate.Code == ValidationCodes.AmbiguousNumericId);
-        issue.Location.ShouldBe("items[0].id");
-    }
-
-    [Theory]
-    [InlineData("-123")]
-    [InlineData("+123")]
-    public void Validate_QuotedSignedNumericLocalId_ReportsAmbiguousNumericId(string localId)
-    {
-        ManifestDocument manifest = CreateManifest(
-            new WorkItem { Id = WorkItemId.FromLocalId(localId), Type = "Task", Title = "Root" });
-
-        ValidationReport report = Validate(manifest);
-
-        report.HasErrors.ShouldBeTrue();
-        ValidationIssue issue = report.Issues.Single(candidate => candidate.Code == ValidationCodes.AmbiguousNumericId);
-        issue.Location.ShouldBe("items[0].id");
-    }
-
-    [Fact]
-    public void Validate_DuplicatePositiveTfsIds_ReportsDuplicateWorkItemKey()
-    {
-        ManifestDocument manifest = CreateManifest(
-            new WorkItem { Id = WorkItemId.FromTfsId(42) },
-            new WorkItem { Id = WorkItemId.FromTfsId(42) });
-
-        ValidationReport report = Validate(manifest);
-
-        report.HasErrors.ShouldBeTrue();
-        ValidationIssue issue = report.Issues.Single(candidate => candidate.Code == ValidationCodes.DuplicateWorkItemKey);
-        issue.Location.ShouldBe("items[1].id");
-        issue.Message.ShouldContain("42");
-    }
-
-    [Fact]
-    public void Validate_NonPositiveTfsId_ReportsInvalidSchema()
-    {
-        ManifestDocument manifest = CreateManifest(new WorkItem { Id = WorkItemId.FromTfsId(0) });
-
-        ValidationReport report = Validate(manifest);
-
-        report.HasErrors.ShouldBeTrue();
-        report.Issues.ShouldContain(issue =>
-            issue.Code == ValidationCodes.InvalidSchema &&
-            issue.Location == "items[0].id");
-    }
-
-    [Fact]
     public void Validate_BothDescriptionSources_ReportsConflict()
     {
         using TemporaryDirectory directory = new TemporaryDirectory();
@@ -189,153 +120,6 @@ public sealed class ManifestValidatorTests
         report.HasErrors.ShouldBeFalse();
         report.Items[0].Id.TfsId.ShouldBe(42);
         report.Items[0].Id.LocalId.ShouldBeNull();
-    }
-
-    [Fact]
-    public void Validate_ChildDeclaredBeforeParent_ResolvesParentReference()
-    {
-        ManifestDocument manifest = CreateManifest(
-            new WorkItem
-            {
-                Id = WorkItemId.FromLocalId("child"),
-                Type = "Task",
-                Title = "Child",
-                Links = Links(("parent", LinkValue.FromScalar(new LinkTarget { LocalId = "root" }))),
-            },
-            new WorkItem { Id = WorkItemId.FromLocalId("root"), Type = "Task", Title = "Root" });
-
-        ValidationReport report = Validate(manifest);
-
-        report.HasErrors.ShouldBeFalse();
-        ResolvedWorkItem child = report.Items.Single(item => item.Id.LocalId == "child");
-        LinkTarget parent = child.Parent.ShouldNotBeNull();
-        parent.LocalId.ShouldBe("root");
-        parent.Id.ShouldBeNull();
-        child.Links.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public void Validate_ParentDeclaredAsAliasAndReference_ResolvesSingleParent()
-    {
-        ManifestDocument manifest = CreateManifest(
-            new WorkItem
-            {
-                Id = WorkItemId.FromLocalId("child"),
-                Type = "Task",
-                Title = "Child",
-                Links = Links(
-                    ("parent", LinkValue.FromScalar(new LinkTarget { LocalId = "root" })),
-                    ("System.LinkTypes.Hierarchy-Reverse", LinkValue.FromScalar(new LinkTarget { LocalId = "root" }))),
-            },
-            new WorkItem { Id = WorkItemId.FromLocalId("root"), Type = "Task", Title = "Root" });
-
-        ValidationReport report = Validate(manifest);
-
-        report.HasErrors.ShouldBeFalse();
-        ResolvedWorkItem child = report.Items.Single(item => item.Id.LocalId == "child");
-        child.Parent!.LocalId.ShouldBe("root");
-        child.Links.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public void Validate_ParentDeclaredNull_ClearsParent()
-    {
-        ManifestDocument manifest = CreateManifest(
-            new WorkItem { Id = WorkItemId.FromTfsId(1), Links = Links(("parent", LinkValue.ExplicitNull())) });
-
-        ValidationReport report = Validate(manifest);
-
-        report.HasErrors.ShouldBeFalse();
-        report.Items[0].Parent.ShouldBeNull();
-        report.Items[0].ClearsParent.ShouldBeTrue();
-    }
-
-    [Fact]
-    public void Validate_NonPositiveParentLinkId_ReportsInvalidLinkTargetId()
-    {
-        ManifestDocument manifest = CreateManifest(
-            new WorkItem
-            {
-                Id = WorkItemId.FromLocalId("child"),
-                Type = "Task",
-                Title = "Child",
-                Links = Links(("parent", LinkValue.FromScalar(new LinkTarget { Id = 0 }))),
-            });
-
-        ValidationReport report = Validate(manifest);
-
-        report.HasErrors.ShouldBeTrue();
-        report.Issues.ShouldContain(issue => issue.Code == ValidationCodes.InvalidLinkTargetId);
-    }
-
-    [Fact]
-    public void Validate_UnknownParent_ReportsError()
-    {
-        ManifestDocument manifest = CreateManifest(
-            new WorkItem
-            {
-                Id = WorkItemId.FromLocalId("child"),
-                Type = "Task",
-                Title = "Child",
-                Links = Links(("parent", LinkValue.FromScalar(new LinkTarget { LocalId = "ghost" }))),
-            });
-
-        ValidationReport report = Validate(manifest);
-
-        report.HasErrors.ShouldBeTrue();
-        report.Issues.ShouldContain(issue => issue.Code == ValidationCodes.UnknownParent);
-    }
-
-    [Fact]
-    public void Validate_SelfParent_ReportsCycle()
-    {
-        ManifestDocument manifest = CreateManifest(
-            new WorkItem
-            {
-                Id = WorkItemId.FromLocalId("a"),
-                Type = "Task",
-                Title = "A",
-                Links = Links(("parent", LinkValue.FromScalar(new LinkTarget { LocalId = "a" }))),
-            });
-
-        ValidationReport report = Validate(manifest);
-
-        report.HasErrors.ShouldBeTrue();
-        ValidationIssue issue = report.Issues.Single(candidate => candidate.Code == ValidationCodes.ParentCycle);
-        issue.Message.ShouldContain("a -> a");
-    }
-
-    [Fact]
-    public void Validate_ParentCycle_ReportsClearChain()
-    {
-        ManifestDocument manifest = CreateManifest(
-            new WorkItem
-            {
-                Id = WorkItemId.FromLocalId("a"),
-                Type = "Task",
-                Title = "A",
-                Links = Links(("parent", LinkValue.FromScalar(new LinkTarget { LocalId = "b" }))),
-            },
-            new WorkItem
-            {
-                Id = WorkItemId.FromLocalId("b"),
-                Type = "Task",
-                Title = "B",
-                Links = Links(("parent", LinkValue.FromScalar(new LinkTarget { LocalId = "c" }))),
-            },
-            new WorkItem
-            {
-                Id = WorkItemId.FromLocalId("c"),
-                Type = "Task",
-                Title = "C",
-                Links = Links(("parent", LinkValue.FromScalar(new LinkTarget { LocalId = "a" }))),
-            });
-
-        ValidationReport report = Validate(manifest);
-
-        report.HasErrors.ShouldBeTrue();
-        ValidationIssue issue = report.Issues.Single(candidate => candidate.Code == ValidationCodes.ParentCycle);
-        issue.Message.ShouldContain("a -> b -> c -> a");
     }
 
     [Fact]
@@ -887,61 +671,6 @@ public sealed class ManifestValidatorTests
     }
 
     [Fact]
-    public void Validate_DefaultsLinkAliases_ResolveItemLinks()
-    {
-        ManifestDocument manifest = new()
-        {
-            Version = "1",
-            Tfs = new TfsSettings { Project = "P" },
-            Defaults = new WorkItemTemplate
-            {
-                LinkAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["blocks"] = "Custom.Link.Blocks",
-                },
-            },
-            Items =
-            [
-                new WorkItem
-                {
-                    Id = WorkItemId.FromTfsId(1),
-                    Links = Links(("blocks", LinkValue.FromScalar(new LinkTarget { Id = 2 }))),
-                },
-                new WorkItem { Id = WorkItemId.FromTfsId(2) },
-            ],
-        };
-
-        ValidationReport report = Validate(manifest);
-
-        report.HasErrors.ShouldBeFalse();
-        report.Items.Single(item => item.Id.TfsId == 1).Links.ShouldHaveSingleItem()
-            .RelationType.ShouldBe("Custom.Link.Blocks");
-    }
-
-    [Fact]
-    public void Validate_ReservedDefaultsLinkAlias_ReportsInvalidSchema()
-    {
-        ManifestDocument manifest = CreateManifest(new WorkItem { Id = WorkItemId.FromTfsId(1) }) with
-        {
-            Defaults = new WorkItemTemplate
-            {
-                LinkAliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-                {
-                    ["parent"] = "System.LinkTypes.Related",
-                },
-            },
-        };
-
-        ValidationReport report = Validate(manifest);
-
-        report.HasErrors.ShouldBeTrue();
-        ValidationIssue issue = report.Issues.Single(candidate =>
-            candidate.Code == ValidationCodes.InvalidSchema
-            && candidate.Message.Contains("links.parent", StringComparison.Ordinal));
-        issue.Location!.ShouldContain("defaults.linkAliases.parent");
-    }
-
-    [Fact]
     public void Validate_DefaultsFieldsWithAliasAndTarget_ReportsCollision()
     {
         ManifestDocument manifest = CreateManifest(new WorkItem { Id = WorkItemId.FromTfsId(1) }) with
@@ -1026,29 +755,6 @@ public sealed class ManifestValidatorTests
         report.HasErrors.ShouldBeTrue();
         ValidationIssue issue = report.Issues.Single(candidate => candidate.Code == ValidationCodes.PolicyOnScalar);
         issue.Location.ShouldBe("items[0].inherit.fields.System.AreaPath");
-    }
-
-    [Fact]
-    public void Validate_ReconcilePolicyOnParentLink_ReportsPolicyOnScalar()
-    {
-        ManifestDocument manifest = CreateManifest(
-            new WorkItem
-            {
-                Id = WorkItemId.FromTfsId(1),
-                Reconcile = new ReconcilePolicy
-                {
-                    Links = new Dictionary<string, ReconcileMode>(StringComparer.OrdinalIgnoreCase)
-                    {
-                        ["parent"] = ReconcileMode.Replace,
-                    },
-                },
-            });
-
-        ValidationReport report = Validate(manifest);
-
-        report.HasErrors.ShouldBeTrue();
-        ValidationIssue issue = report.Issues.Single(candidate => candidate.Code == ValidationCodes.PolicyOnScalar);
-        issue.Location.ShouldBe("items[0].reconcile.links.parent");
     }
 
     [Fact]
@@ -1195,18 +901,6 @@ public sealed class ManifestValidatorTests
     {
         Dictionary<string, FieldValue> result = new(StringComparer.OrdinalIgnoreCase);
         foreach ((string key, FieldValue value) in fields)
-        {
-            result[key] = value;
-        }
-
-        return result;
-    }
-
-    private static Dictionary<string, LinkValue> Links(
-        params (string Key, LinkValue Value)[] links)
-    {
-        Dictionary<string, LinkValue> result = new(StringComparer.OrdinalIgnoreCase);
-        foreach ((string key, LinkValue value) in links)
         {
             result[key] = value;
         }

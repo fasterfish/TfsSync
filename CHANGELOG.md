@@ -5,6 +5,34 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.1] - 2026-12-09
+
+### Fixed
+
+- Preset `reconcile` policies cascade as `item > presets > defaults`, so a preset that declares
+  `reconcile` is no longer shadowed by `defaults`.
+- Only hierarchy (`links.parent`) cycles are rejected; non-parent link cycles no longer abort
+  validation.
+- Deferred forward links are grouped per relation type and preserve their `comment` on the second
+  pass.
+- Numeric diffing compares values by value and excludes `System.Title` and thousands separators,
+  eliminating false-positive updates for formatted numbers.
+- Write-back also rewrites local ids inside `links:` and replaces the manifest atomically through a
+  same-directory temp file, preserving comments, quoting, key order, and CRLF/LF.
+- `htmlProfile`, `fieldAliases`, and `linkAliases` may be declared on individual items, with
+  `item > preset > defaults` precedence.
+- Duplicate positive integer TFS ids (`TFSSYNC1009`), integer overflow in ids and link targets, and
+  signed quoted numeric strings such as `"-123"` / `"+123"` (`TFSSYNC1024`) are rejected.
+- HTML sanitization is tag-scoped and also strips `<iframe>`, `<object>`, and `<embed>`; `on*`
+  attributes and `javascript:` URLs are removed only inside real tags, never from plain or code text.
+- HTTP 203 responses and non-JSON bodies now surface as clear `TfsApiException` failures instead of
+  being treated as successful payloads.
+- `--json` keeps `stdout` strictly JSON-only (errors and warnings go to `stderr`), and the dry-run
+  payload reports `clearsParent`, `tagsDeclared`, `tags`, and the effective `reconcile` policy.
+- `inspect` pre-validates the id, so `0`, negative, and non-numeric ids exit `2` before any request.
+- Connection URLs reject query strings, fragments, and embedded userinfo before a request is sent.
+- `release.yml` runs the GitHub Release job with least-privilege `permissions`.
+
 ## [0.8.0] - 2026-12-08
 
 ### Breaking Changes
@@ -45,7 +73,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Idempotent `apply` runs no longer report false-positive updates for identity fields such as
   `System.AssignedTo`, `Microsoft.VSTS.Common.ResolvedBy`, or custom user fields when the manifest
   names a user by display name and TFS returns `DisplayName <uniqueName>`; different display names,
-  account changes, and empty/non-empty transitions still produce updates. Target: `0.7.2`.
+  account changes, and empty/non-empty transitions still produce updates.
 - Preset discovery is lazy: manifests without `presetsPaths` no longer scan an implicit `./presets`
   folder, and only preset files referenced by `defaults` or work items (plus their transitive
   parents) are loaded and validated. Unreferenced files, even malformed ones, are ignored. A named
@@ -54,7 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`Discipline`) and its reference name (`Microsoft.VSTS.Common.Discipline`), in any casing, now
   merge into one entry with last-source precedence, and outgoing create/update patches never repeat
   a `/fields/...` path (fixes `HTTP 400 VS403691: A field cannot be updated more than once in the
-  same update`). Target: `0.7.2`.
+  same update`).
 
 ## [0.7.1] - 2026-12-06
 
@@ -89,5 +117,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Write-back is line-preserving (comments, blank lines, quoting, key order, CRLF/LF) and runs
   whenever at least one item was created, even if deferred linking failed.
 
+[0.8.1]: https://github.com/fasterfish/TfsSync/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/fasterfish/TfsSync/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/fasterfish/TfsSync/releases/tag/v0.7.1
