@@ -36,7 +36,8 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 
 ## Phase 4: Dual-Compatible TFS / Azure DevOps REST Client `[ADR-REQUIRED]`
 - [x] Write **ADR-0003** (HTTP client design, Server `/tfs/Collection/` + Cloud `dev.azure.com/org/` URL compatibility, `api-version=6.0`, NTLM vs PAT auth, `System.Text.Json` source generation, retry policy).
-- [x] Implement `TfsClientOptions`, `ITfsClient`, `TfsHttpClient`, `WorkItemPatchBuilder`, `TfsJsonContext` (source-generated), `TfsApiException`, and `DeleteWorkItemAsync` (needed for E2E cleanup).
+- [x] Implement `TfsClientOptions`, `ITfsClient`, `TfsHttpClient`, `WorkItemPatchBuilder`, `TfsJsonContext` (source-generated), and `TfsApiException`.
+- [ ] Add `DeleteWorkItemAsync` to `ITfsClient` (needed for E2E cleanup in Phase 7).
 - [x] Add unit tests via custom `MockHttpMessageHandler`: Server & Cloud URLs, `$User%20Story` escaping, `application/json-patch+json`, PAT Basic header, NTLM handler option, `GET`/`POST`/`PATCH`/`DELETE`, error codes (400/401/403/404/429/500), cancellation.
 - [x] Verify format, Release build (0 warnings), and all offline tests.
 

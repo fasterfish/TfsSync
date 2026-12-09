@@ -185,25 +185,25 @@ dotnet_diagnostic.MA0056.severity = none
 [tests/**/*.cs]
 dotnet_diagnostic.CS1591.severity = none
 dotnet_diagnostic.CA1707.severity = none
-dotnet_diagnostic.CA1062.severity = none
 dotnet_diagnostic.CA1861.severity = none
 dotnet_diagnostic.CA1866.severity = none
-dotnet_diagnostic.CA1305.severity = none
-dotnet_diagnostic.CA1303.severity = none
 dotnet_diagnostic.CA5394.severity = none
 dotnet_diagnostic.CA1812.severity = none
-dotnet_diagnostic.CA1515.severity = none
 dotnet_diagnostic.S101.severity = none
 dotnet_diagnostic.S2699.severity = none
 dotnet_diagnostic.S1144.severity = none
 dotnet_diagnostic.S125.severity = none
-dotnet_diagnostic.S2325.severity = none
 dotnet_diagnostic.S3903.severity = none
-dotnet_diagnostic.MA0051.severity = none
 dotnet_diagnostic.MA0069.severity = none
 dotnet_diagnostic.MA0004.severity = none
 dotnet_diagnostic.MA0011.severity = none
 dotnet_diagnostic.IDE1006.severity = none
+
+# ------------------------------------------------------------------------------
+# Core: library code must not resume on a captured synchronization context
+# ------------------------------------------------------------------------------
+[src/TfsSync.Core/**/*.cs]
+dotnet_diagnostic.CA2007.severity = warning
 
 # ------------------------------------------------------------------------------
 # CLI: constructed by Spectre.Console.Cli / DI, not by user code

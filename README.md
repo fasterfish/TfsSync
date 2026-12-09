@@ -36,7 +36,7 @@ Settings resolve in this order: **CLI flags → environment → manifest `tfs` �
 | `TFS_AUTH` | `none`, `pat`, or `ntlm` (`--auth` overrides) | `tfs.auth`; `pat` when `TFS_PAT` is set, else `none` |
 | `TFS_API_VERSION` | `api-version` query value (`6.0` for Server 2020+/Cloud, `5.0`/`5.1` for TFS 2018/2019) | `tfs.apiVersion`; otherwise `6.0` |
 
-Point the URL at the collection/organization root (`https://tfs.local/tfs/DefaultCollection/` or `https://dev.azure.com/my-org/`) and pass the project separately. PATs are never written to logs, URLs, or exception messages.
+Point the URL at the collection/organization root (`https://tfs.local/tfs/DefaultCollection/` or `https://dev.azure.com/my-org/`) and pass the project separately. The URL must not include a query string, fragment, or embedded user information (`user:pass@`); `tfssync` rejects those before sending a request. PATs are never written to logs, URLs, or exception messages.
 
 ```powershell
 $env:TFS_URL = "https://tfs.local/tfs/DefaultCollection/"   # on-prem NTLM
@@ -56,7 +56,7 @@ tfssync apply examples/01-presets-composition/manifest.yaml --project MyProject
 | `inspect <id>` | Fetches one work item by id and prints its fields and relations. |
 | `--version` | Prints the CLI version. |
 
-`apply` accepts `--url`, `--auth`, and `--api-version`; `inspect` accepts the same connection options but no `--project`. `--dry-run` plans without writing, `--json` replaces tables with one JSON object, and `--write-back` / `--no-write-back` override root `writeBack` (passing both exits `2`). `-v` / `--verbose` sends diagnostics to `stderr`, keeping stdout clean for tables, HTML, and `--json`. `--help` is available on every command.
+`apply` accepts `--url`, `--auth`, and `--api-version`; `inspect` accepts the same connection options but no `--project`. `--dry-run` plans without writing, `--json` replaces tables with one JSON object (stdout stays strictly JSON-only; errors and warnings go to `stderr`), and `--write-back` / `--no-write-back` override root `writeBack` (passing both exits `2`). An `apply --dry-run --json` item also reports `clearsParent`, `tagsDeclared`, `tags`, and the effective `reconcile` policy. `-v` / `--verbose` sends diagnostics to `stderr`, keeping stdout clean for tables, HTML, and `--json`. `--help` is available on every command.
 
 Exit codes: `0` success, `1` runtime failure (TFS/HTTP error, failed branch, cancellation), `2` invalid input, manifest, or configuration.
 
@@ -100,7 +100,7 @@ The `[cli]` lines go to `stderr`; stdout is the same plan table and summary show
 - **Hierarchy**: `links.parent` is a scalar local id, an unquoted TFS id, or `null`. A value sets or reparents the hierarchy link; `null` detaches the current parent. Parents are always created before children, and forward local references use a dependency-first plan.
 - **Other links**: `links.related`, `links.predecessor`, and full relation names accept a scalar or list of local ids, integer ids, or `{ target, comment }`. They append by default; declare `reconcile.links.<type>: replace` to make one link type exact.
 - **No deletions**: items removed from YAML are never deleted in TFS. A `reconcile: replace` collection policy removes stale tags or links from a managed field/type only.
-- **Write-back**: root `writeBack: true` or `--write-back` replaces created local `id` values with their assigned integers in place, preserving comments, blank lines, quoting, key order, and `\r\n` / `\n`. It runs whenever at least one item was created, even if sibling branches fail. `--no-write-back` disables it for one run.
+- **Write-back**: root `writeBack: true` or `--write-back` replaces created local `id` values with their assigned integers in place, preserving comments, blank lines, quoting, key order, and `\r\n` / `\n`. It also rewrites local references inside `links:` and swaps the manifest atomically through a same-directory temp file. It runs whenever at least one item was created, even if sibling branches fail. `--no-write-back` disables it for one run.
 - **`apply --dry-run`**: validates connection settings without HTTP when a URL is configured; an invalid URL (including `https://dev.azure.com/{org}/{project}`), unsupported auth mode, or `pat` without `TFS_PAT` exits `2`. With no URL the plan is rendered purely offline. Items display local ids for `CREATE` and `#1234` for `UPDATE`, with `PARENT` and per-type `LINK` policy lines.
 
 ## Manifest overview
@@ -155,8 +155,6 @@ items:
 
 ## Work item fields
 
-Only a handful of item properties are regulated; everything else is declared through `fields:`.
-
 Only pipeline-relevant properties stay at the top level; everything else is a field.
 
 | Property | TFS mapping | Notes |
@@ -203,7 +201,7 @@ items:
 
 > **Discover names:** run `tfssync inspect <existing-id>` on any existing work item to print the exact TFS field reference names and relation type names for your server and process template.
 
-**`fieldAliases` (optional).** A readability shortcut declared only in `defaults` or a preset — never on an individual `items` entry. Full reference names always work without an alias; aliases are expanded before field layers merge, so both spellings target the same field. An alias cannot target a reserved field (`TFSSYNC1015`), and one `fields:` block cannot declare both an alias and its target (`TFSSYNC1016`).
+**`fieldAliases` (optional).** A readability shortcut declared in `defaults`, a preset, or an individual item; the closest declaration wins (`item > preset > defaults`). Full reference names always work without an alias; aliases are expanded before field layers merge, so both spellings target the same field. An alias cannot target a reserved field (`TFSSYNC1015`), and one `fields:` block cannot declare both an alias and its target (`TFSSYNC1016`).
 
 ## Merge precedence
 
@@ -222,7 +220,7 @@ Configure `presetsPaths` to point at preset directories; each directory's top le
 
 ## Work item links & `linkAliases`
 
-`links` is a dictionary keyed by built-in alias (`parent`, `predecessor`, `successor`, `related`, `child`, `duplicate`, `duplicateOf`, `testedBy`, `tests`), your own `linkAliases` in `defaults`/presets, or any full dotted TFS relation reference name (`Custom.Link.Reviewed` needs no alias). `linkAliases` follow the same precedence as `fieldAliases`; discover exact names with `tfssync inspect <existing-id>`.
+`links` is a dictionary keyed by built-in alias (`parent`, `predecessor`, `successor`, `related`, `child`, `duplicate`, `duplicateOf`, `testedBy`, `tests`), your own `linkAliases` in `defaults`, presets, or items, or any full dotted TFS relation reference name (`Custom.Link.Reviewed` needs no alias). `linkAliases` follow the same `item > preset > defaults` precedence as `fieldAliases`; discover exact names with `tfssync inspect <existing-id>`.
 
 ```yaml
 items:
@@ -265,7 +263,7 @@ Both mirror the `fields` / `links` shape and apply only to collections: `System.
 | `default` | Sanitized HTML wrapped in `<div class="tfs-description-content">`. |
 | `inline-styled` | Wrapped HTML plus inline styles for tables, code, and blockquotes so formatting survives the TFS Web UI without admin CSS. |
 
-Markdown uses Markdig (`UseAdvancedExtensions()`): CommonMark plus GFM tables, task lists, fenced code, and blockquotes. `<style>`, `<script>`, and `on*` attributes are stripped; local images stay links, not attachments.
+Markdown uses Markdig (`UseAdvancedExtensions()`): CommonMark plus GFM tables, task lists, fenced code, and blockquotes. `<style>`, `<script>`, `<iframe>`, `<object>`, and `<embed>` elements are stripped, as are `on*` attributes and `javascript:` URLs inside real tags; plain text and code blocks are left untouched. Local images stay links, not attachments.
 
 ## Validation
 
