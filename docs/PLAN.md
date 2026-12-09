@@ -69,8 +69,8 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 
 ## Phase 9: Single-Item YAML Export via `inspect --yaml` (ADR-0006) `[ADR-REQUIRED]`
 - [x] Step 1 (docs): ADR-0006 accepted, Phase 7 dropped due to environment constraints, plan/progress refreshed.
-- [ ] Core field filtering: offline editable-field filter by default, `--all-fields`, `--fields` with comma-separated names and prefix masks such as `Custom.*`, plus optional server `readOnly` field skip.
-- [ ] Single-item v0.8 YAML manifest export: `id` as integer for `UPDATE`, `type`, `title`, raw HTML `description`, editable `fields`, and `links` including `parent` and comments.
-- [ ] CLI `InspectSettings` / `InspectCommand` integration (`--yaml`, `--fields`, `--all-fields`, optional server read-only skip) preserving `stdout`/`stderr` separation and exit codes `0`/`1`/`2`.
-- [ ] Unit and CLI tests covering filtering, masks, export shape, and error paths.
-- [ ] Full Stage 4 verification: `dotnet format --verify-no-changes`, `dotnet build -c Release`, offline tests.
+- [x] Core field filtering: offline editable-field filter by default, `--all-fields`, `--fields` with comma-separated names and prefix masks such as `Custom.*`, plus optional server `readOnly` field skip.
+- [x] Single-item v0.8 YAML manifest export: `id` as integer for `UPDATE`, `type`, `title`, raw HTML `description`, editable `fields`, and `links` including `parent` and comments.
+- [x] CLI `InspectSettings` / `InspectCommand` integration (`--yaml`, `--fields`, `--all-fields`, optional server read-only skip) preserving `stdout`/`stderr` separation and exit codes `0`/`1`/`2`.
+- [x] Unit and CLI tests covering filtering, masks, export shape, and error paths.
+- [x] Full Stage 4 verification: `dotnet format --verify-no-changes`, `dotnet build -c Release`, offline tests.

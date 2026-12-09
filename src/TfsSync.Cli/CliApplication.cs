@@ -96,6 +96,7 @@ public static class CliApplication
         services.AddSingleton(errorWriter);
         services.AddSingleton(diagnosticLogger);
         services.AddSingleton<IDiagnosticLogger>(diagnosticLogger);
+        services.AddSingleton<ITfsClientFactory, TfsClientFactory>();
         services.AddSingleton<IHtmlTransformer, HtmlTransformer>();
         services.AddSingleton<IDescriptionCanonicalizer, MarkdownCanonicalizer>();
         services.AddSingleton<ManifestService>();
