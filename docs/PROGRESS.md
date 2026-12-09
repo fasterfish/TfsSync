@@ -13,6 +13,7 @@
 - Step 1 done: `Ctrl+C` no longer leaks `TaskCanceledException` (stderr message + exit `1`), `validate` checks the token up front, `.editorconfig` deduplicated, Core `CA2007` re-enabled with 0 warnings.
 - Step 2 done: `docs/validation-codes.md` aligned with `v0.8.1` (`htmlProfile`, duplicate TFS ids, per-item aliases, signed quoted numerics, overflow); `README.md`, `CHANGELOG.md`, `SECURITY.md`, `docs/SPEC.md`, and `docs/PLAN.md` refreshed; `ValidationCodesParityTests` (3 tests) keeps every active code in the summary table and section headings.
 - Step 3 done: `links:` scanning/rewriting extracted to `ManifestLinkReferencePatcher`; flow separator detection is now one linear pass with `(depth, inSingle, inDouble, escape)` state (no per-comma rescans). `ManifestIdPatcher.Patch` signature, line-preserving output, atomic write-back, and anonymous `item[index]` insertion unchanged; new flow edge-case test (commas/quotes/brackets in comments) — 629 tests pass.
+- Step 4 done: `ManifestValidator` delegates ids to `WorkItemIdValidator` and link/parent-cycle handling to `WorkItemLinkValidator`; `Validate` signature, XML docs, diagnostics, locations, dedup order, and `clearsParent` behavior unchanged. Tests split into `WorkItemIdValidatorTests`/`WorkItemLinkValidatorTests`; full Stage 4 gate — format clean, build 0 warnings, **629 passed**.
 
 ## Next Action
-Step 4: decompose `ManifestValidator.cs` into focused validators.
+Step 5: decompose `YamlDocumentSupport.cs`.
