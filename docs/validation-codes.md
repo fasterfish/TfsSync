@@ -8,7 +8,7 @@ are **warnings** that do not block execution. The v0.8 manifest surface is descr
 | Code | Severity | Summary |
 | --- | --- | --- |
 | [TFSSYNC1000](#tfssync1000) | Error | YAML cannot be parsed or contains duplicate mapping keys. |
-| [TFSSYNC1001](#tfssync1001) | Error | The document does not match the v0.8 manifest or preset schema (legacy v0.7 properties are rejected). |
+| [TFSSYNC1001](#tfssync1001) | Error | The document does not match the v0.8 manifest or preset schema (legacy v0.7 properties, invalid `htmlProfile` values, and non-positive or out-of-range ids are rejected). |
 | [TFSSYNC1002](#tfssync1002) | Error | A referenced preset directory does not exist. |
 | [TFSSYNC1003](#tfssync1003) | Error | A referenced description file does not exist. |
 | [TFSSYNC1004](#tfssync1004) | Error | An item declares both `description` and `descriptionFile`. |
@@ -16,7 +16,7 @@ are **warnings** that do not block execution. The v0.8 manifest surface is descr
 | [TFSSYNC1006](#tfssync1006) | Error | An item or `defaults` references a preset that is not defined. |
 | [TFSSYNC1007](#tfssync1007) | Error | Preset `presets` inheritance contains a cycle. |
 | [TFSSYNC1008](#tfssync1008) | Error | Two preset documents declare the same preset name. |
-| [TFSSYNC1009](#tfssync1009) | Error | Two work items declare the same local `id`. |
+| [TFSSYNC1009](#tfssync1009) | Error | Two work items declare the same local `id` or the same positive integer TFS `id`. |
 | [TFSSYNC1010](#tfssync1010) | Error | A required value is missing or invalid. |
 | [TFSSYNC1013](#tfssync1013) | Error | `links.parent` references a local id that is not declared in `items`. |
 | [TFSSYNC1014](#tfssync1014) | Error | Parent references contain a self-reference or cycle. |
@@ -50,9 +50,10 @@ YAML (for example with an editor YAML extension). Locations usually include the 
 `InvalidSchema` — a value has the wrong shape or a removed v0.7 property is present. Examples: a
 missing manifest `version`, an empty preset `name`, a non-boolean root `writeBack`, a malformed
 `inlinePresets` entry, a manifest split into multiple `---` documents (only preset files may be
-multi-document), `tfs.pat`, or the legacy properties `key`, top-level `parent` / `parentId`,
-`tags`, `assignedTo`, `areaPath`, `iterationPath`, `state`, `relations`, `descriptionMarkdown`, and
-per-item `inline`.
+multi-document), an unsupported `htmlProfile` value, `id: 0` or a negative `id`, an `id` that
+overflows a 32-bit signed integer, `tfs.pat`, or the legacy properties `key`, top-level
+`parent` / `parentId`, `tags`, `assignedTo`, `areaPath`, `iterationPath`, `state`, `relations`,
+`descriptionMarkdown`, and per-item `inline`.
 
 **Resolve:** use the v0.8 surface: one `id`, `links.parent`, `fields.System.Tags` (or `Tags`),
 `description`, root `inlinePresets`, and tokens in `TFS_PAT`.
@@ -113,16 +114,17 @@ files, `---` documents in one file, or an `inlinePresets` entry.
 
 ### TFSSYNC1009
 
-`DuplicateWorkItemKey` — two manifest items share the same local `id` (case-insensitive).
+`DuplicateWorkItemKey` — two manifest items share the same local `id` (case-insensitive), or two
+items declare the same positive integer TFS `id`.
 
-**Resolve:** give every item a unique non-numeric local id; `links.parent` and link targets depend on
-unique ids. Numeric TFS ids are not unique local references.
+**Resolve:** give every local id a unique non-numeric value and reference each existing TFS item at
+most once; `links.parent` and link targets depend on unique ids.
 
 ### TFSSYNC1010
 
 `MissingRequiredValue` — a required value is absent or invalid. Typical cases: a created item without
 `title`; a created item whose type cannot be resolved from `item.type`, its presets, or `defaults.type`;
-an item with `id: 0` or a negative id; a created item that cannot resolve a project.
+a created item that cannot resolve a project.
 
 **Resolve:** declare the missing value on the item, in one of its presets, or under `defaults`
 (`defaults.type` is the last type fallback), or supply `--project` / `TFS_PROJECT` / `tfs.project`.
@@ -131,7 +133,9 @@ work item.
 
 ### TFSSYNC1013
 
-`UnknownParent` — `links.parent` references a local id that is not declared in `items`.
+`UnknownParent` — `links.parent` references a local id that is not declared in `items`. A numeric
+target that overflows a 32-bit signed integer is not a valid external id and is therefore treated as
+an unknown local id.
 
 **Resolve:** add the parent item, correct the local id, or use an unquoted positive integer for an
 existing external work item.
@@ -144,11 +148,12 @@ existing external work item.
 
 ### TFSSYNC1015
 
-`ReservedFieldAlias` — a `fieldAliases` entry in `defaults` or a preset targets `System.Title` or
-`System.Description`.
+`ReservedFieldAlias` — a `fieldAliases` entry in `defaults`, a preset, or an individual item targets
+`System.Title` or `System.Description`.
 
 **Resolve:** use the top-level `title` and `description` / `descriptionFile` properties instead.
-`System.Tags` is a normal collection field and may be aliased.
+`fieldAliases` merge as `item > preset > defaults`. `System.Tags` is a normal collection field and may
+be aliased.
 
 ### TFSSYNC1016
 
@@ -175,7 +180,9 @@ external TFS id; a non-numeric string such as `task-api` is a local id.
 
 ### TFSSYNC1020
 
-`UnknownLinkTarget` — a `links` target is a local id that is not declared in `items`.
+`UnknownLinkTarget` — a `links` target is a local id that is not declared in `items`. A numeric
+target that overflows a 32-bit signed integer is not a valid external id and is therefore treated as
+an unknown local id.
 
 **Resolve:** add the target item, correct the local id, or use an unquoted positive integer for an
 existing external work item.
@@ -191,10 +198,11 @@ existing external work item.
 
 `UnknownLinkType` — a `links` key is not one of the built-in aliases (`predecessor`, `successor`,
 `related`, `child`, `duplicate`, `duplicateOf`, `testedBy`, `tests`), not a `linkAliases` entry in
-`defaults` or a preset, and does not contain a `.` that would make it a full relation reference name.
+`defaults`, a preset, or an individual item, and does not contain a `.` that would make it a full
+relation reference name.
 
-**Resolve:** use a built-in alias, declare the alias under `linkAliases`, or spell the full dotted
-reference name such as `Custom.Link.Reviewed`.
+**Resolve:** use a built-in alias, declare the alias under `linkAliases` (`item > preset > defaults`),
+or spell the full dotted reference name such as `Custom.Link.Reviewed`.
 
 ### TFSSYNC1023
 
@@ -205,7 +213,8 @@ maps to (for example `related` and `System.LinkTypes.Related`).
 
 ### TFSSYNC1024
 
-`AmbiguousNumericId` — an item `id` is a quoted numeric string such as `"12345"`.
+`AmbiguousNumericId` — an item `id` is a quoted numeric string such as `"12345"`, including signed
+values such as `"-123"` and `"+123"`.
 
 **Resolve:** use an unquoted positive integer for an existing TFS item, or a non-numeric string for
 a local id.

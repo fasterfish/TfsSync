@@ -46,5 +46,5 @@ TfsSync/
 2. **Performance & Memory** — low allocations, fast startup, streaming I/O.
 3. **Code Cleanliness** — readability, analyzer compliance, testability.
 4. **Ecosystem Maturity** — popularity and long-term health in .NET.
-5. **Cross-OS & Server/Cloud Compatibility** — works cleanly on Windows/Linux, Docker, Server & Cloud.
+5. **Cross-OS & Server/Cloud Compatibility** — works cleanly on Windows/Linux, Server & Cloud.
 6. **Extensibility** — ease of adding future capabilities (JSON Schema generation, custom fields).
