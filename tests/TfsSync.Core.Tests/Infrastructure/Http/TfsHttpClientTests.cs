@@ -218,6 +218,46 @@ public sealed class TfsHttpClientTests
     }
 
     [Fact]
+    public async Task GetReadOnlyFieldReferencesAsync_EscapesProjectAndReturnsReadOnlyNames()
+    {
+        const string json = """
+        {
+          "count": 3,
+          "value": [
+            { "referenceName": "System.Id", "readOnly": true },
+            { "referenceName": "System.State", "readOnly": false },
+            { "referenceName": "Custom.Locked", "readOnly": true }
+          ]
+        }
+        """;
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, json);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+
+        IReadOnlySet<string> readOnlyFields = await client.GetReadOnlyFieldReferencesAsync(
+            "My Project",
+            TestContext.Current.CancellationToken);
+
+        readOnlyFields.Count.ShouldBe(2);
+        readOnlyFields.Contains("System.Id").ShouldBeTrue();
+        readOnlyFields.Contains("Custom.Locked").ShouldBeTrue();
+        readOnlyFields.Contains("System.State").ShouldBeFalse();
+        RecordedRequest request = handler.Requests.ShouldHaveSingleItem();
+        request.Method.ShouldBe(HttpMethod.Get);
+        request.RequestUri!.AbsoluteUri.ShouldBe(
+            "https://dev.azure.com/org/My%20Project/_apis/wit/fields?api-version=6.0");
+    }
+
+    [Fact]
+    public async Task GetReadOnlyFieldReferencesAsync_WithBlankProject_ThrowsArgumentException()
+    {
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler();
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+
+        await Should.ThrowAsync<ArgumentException>(
+            () => client.GetReadOnlyFieldReferencesAsync(" ", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task GetWorkItemAsync_WithNonAuthoritativeInformation_ThrowsAuthenticationFailure()
     {
         using MockHttpMessageHandler handler = new MockHttpMessageHandler()
