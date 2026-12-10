@@ -98,6 +98,7 @@ public static class CliApplication
         services.AddSingleton<IDiagnosticLogger>(diagnosticLogger);
         services.AddSingleton<ITfsClientFactory, TfsClientFactory>();
         services.AddSingleton<IHtmlTransformer, HtmlTransformer>();
+        services.AddSingleton<IHtmlToMarkdownConverter, HtmlToMarkdownConverter>();
         services.AddSingleton<IDescriptionCanonicalizer, MarkdownCanonicalizer>();
         services.AddSingleton<ManifestService>();
 
@@ -138,6 +139,11 @@ public static class CliApplication
                 .WithExample(
                     "apply",
                     "examples/01-presets-composition/manifest.yaml",
+                    "--dry-run",
+                    "--online")
+                .WithExample(
+                    "apply",
+                    "examples/01-presets-composition/manifest.yaml",
                     "--url",
                     "https://dev.azure.com/org/",
                     "--project",
@@ -149,7 +155,24 @@ public static class CliApplication
                     "inspect",
                     "42",
                     "--url",
-                    "https://tfs.local/tfs/DefaultCollection/");
+                    "https://tfs.local/tfs/DefaultCollection/")
+                .WithExample("inspect", "42", "--yaml", "--markdown");
+
+            config.AddCommand<PullCommand>("pull")
+                .WithDescription("Pulls work items, subtrees, or WIQL results into a v0.8 YAML manifest.")
+                .WithExample(
+                    "pull",
+                    "4240",
+                    "--markdown",
+                    "--output",
+                    "manifest.yaml")
+                .WithExample(
+                    "pull",
+                    "--wiql",
+                    "SELECT [System.Id] FROM WorkItems WHERE [System.State] = 'Active'",
+                    "--project",
+                    "MyProject",
+                    "--markdown");
         });
     }
 

@@ -34,6 +34,42 @@ internal sealed record TfsWorkItemFieldResponse(string? ReferenceName, bool Read
 internal sealed record TfsWorkItemFieldsResponse(int Count, List<TfsWorkItemFieldResponse>? Value);
 
 /// <summary>
+/// The request payload for the <c>workitemsbatch</c> endpoint.
+/// </summary>
+internal sealed record TfsWorkItemsBatchRequest(
+    IReadOnlyList<int> Ids,
+    [property: JsonPropertyName("$expand")] string Expand = "relations");
+
+/// <summary>
+/// The shape of a <c>workitemsbatch</c> response returned by the Azure DevOps REST API.
+/// </summary>
+internal sealed record TfsWorkItemsBatchResponse(int Count, List<TfsWorkItemResponse>? Value);
+
+/// <summary>
+/// The request payload for the <c>wiql</c> endpoint.
+/// </summary>
+internal sealed record TfsWiqlRequest(string Query);
+
+/// <summary>
+/// The shape of one work item reference in a WIQL response.
+/// </summary>
+internal sealed record TfsWiqlWorkItemReference(int Id);
+
+/// <summary>
+/// The shape of one work item relation in a WIQL response.
+/// </summary>
+internal sealed record TfsWiqlRelationReference(
+    TfsWiqlWorkItemReference? Source,
+    TfsWiqlWorkItemReference? Target);
+
+/// <summary>
+/// The shape of a <c>wiql</c> response returned by the Azure DevOps REST API.
+/// </summary>
+internal sealed record TfsWiqlResponse(
+    List<TfsWiqlWorkItemReference>? WorkItems,
+    List<TfsWiqlRelationReference>? WorkItemRelations);
+
+/// <summary>
 /// Source-generated JSON metadata for TFS request and response payloads.
 /// </summary>
 [JsonSourceGenerationOptions(
@@ -42,5 +78,9 @@ internal sealed record TfsWorkItemFieldsResponse(int Count, List<TfsWorkItemFiel
 [JsonSerializable(typeof(TfsWorkItemResponse))]
 [JsonSerializable(typeof(TfsErrorResponse))]
 [JsonSerializable(typeof(TfsWorkItemFieldsResponse))]
+[JsonSerializable(typeof(TfsWorkItemsBatchRequest))]
+[JsonSerializable(typeof(TfsWorkItemsBatchResponse))]
+[JsonSerializable(typeof(TfsWiqlRequest))]
+[JsonSerializable(typeof(TfsWiqlResponse))]
 [JsonSerializable(typeof(List<TfsSync.Core.Domain.WorkItemPatchOperation>))]
 internal sealed partial class TfsJsonContext : JsonSerializerContext;

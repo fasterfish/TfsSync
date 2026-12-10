@@ -75,6 +75,78 @@ internal sealed class ApplyDryRunLinkJson
 }
 
 /// <summary>
+/// The machine-readable payload written by an online read-only <c>apply --dry-run --online --json</c>.
+/// </summary>
+internal sealed class ApplyOnlineDryRunJson
+{
+    public bool DryRun { get; init; }
+
+    public bool Online { get; init; }
+
+    public int CreateCount { get; init; }
+
+    public int UpdateCount { get; init; }
+
+    public int UnchangedCount { get; init; }
+
+    public int ErrorCount { get; init; }
+
+    public ApplyOnlineDryRunItemJson[] Items { get; init; } = [];
+}
+
+/// <summary>
+/// One evaluated work item inside <see cref="ApplyOnlineDryRunJson"/>.
+/// </summary>
+internal sealed class ApplyOnlineDryRunItemJson
+{
+    public string? LocalId { get; init; }
+
+    public int? Id { get; init; }
+
+    public string Action { get; init; } = string.Empty;
+
+    public int? CurrentRev { get; init; }
+
+    public string? WorkItemType { get; init; }
+
+    public string? Title { get; init; }
+
+    public string[] ChangedFields { get; init; } = [];
+
+    public ApplyOnlineParentChangeJson? ParentChange { get; init; }
+
+    public ApplyOnlineLinkChangeJson[] LinkChanges { get; init; } = [];
+
+    public string? Error { get; init; }
+}
+
+/// <summary>
+/// The parent hierarchy difference inside <see cref="ApplyOnlineDryRunItemJson"/>.
+/// </summary>
+internal sealed class ApplyOnlineParentChangeJson
+{
+    public int? CurrentParentId { get; init; }
+
+    public int? DesiredParentId { get; init; }
+
+    public string? DesiredParentLocalId { get; init; }
+
+    public bool Detached { get; init; }
+}
+
+/// <summary>
+/// One link difference inside <see cref="ApplyOnlineDryRunItemJson"/>.
+/// </summary>
+internal sealed class ApplyOnlineLinkChangeJson
+{
+    public string RelationType { get; init; } = string.Empty;
+
+    public string Kind { get; init; } = string.Empty;
+
+    public string Target { get; init; } = string.Empty;
+}
+
+/// <summary>
 /// The machine-readable payload written by a live <c>apply --json</c>.
 /// </summary>
 internal sealed class ApplyLiveJson
@@ -115,5 +187,6 @@ internal sealed class ApplyLiveItemJson
 /// </summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(ApplyDryRunJson))]
+[JsonSerializable(typeof(ApplyOnlineDryRunJson))]
 [JsonSerializable(typeof(ApplyLiveJson))]
 internal sealed partial class CliJsonContext : JsonSerializerContext;

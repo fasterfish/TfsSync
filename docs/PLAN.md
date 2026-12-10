@@ -75,3 +75,10 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 - [x] Unit and CLI tests covering filtering, masks, export shape, and error paths.
 - [x] Full Stage 4 verification: `dotnet format --verify-no-changes`, `dotnet build -c Release`, offline tests.
 - [x] Stage 5 parity audit: README CLI reference and `inspect 4242 --yaml` example, `--skip-server-readonly` help text and ADR-0006 wording aligned to project field metadata (`_apis/wit/fields`), `docs/SPEC.md` updated, `CHANGELOG.md` / plan / progress refreshed for `v0.9.0`.
+
+## Phase 10: Online Dry-Run Diff, HTML-to-Markdown Export & Multi-Item Pull (ADR-0007, ADR-0008)
+- [x] Step 1: `apply --dry-run --online` read-only diff — `OnlinePlanEvaluator` (fields, tags, parent, links), tree & JSON rendering, exit codes, and unit/CLI tests proving no writes and zero HTTP for plain `--dry-run`.
+- [x] Step 2: `IHtmlToMarkdownConverter` / `HtmlToMarkdownConverter` and `inspect --yaml --markdown` (ADR-0007).
+- [x] Step 3: `workitemsbatch` + `wiql` in `ITfsClient`/`TfsHttpClient`, `WorkItemTreeLoader`, and multi-item export with `defaults:` deduplication (ADR-0008).
+- [x] Step 4: `tfssync pull` CLI command with `--ids`, `--wiql`, `--depth`, `--output`, and tests.
+- [x] Step 5: Stage 5 parity audit — `examples/05-pulled-subtree-markdown/manifest.yaml`, README CLI reference/examples/lifecycle, `docs/SPEC.md`, `CHANGELOG.md`, plan and progress aligned for `v0.10.0`.
