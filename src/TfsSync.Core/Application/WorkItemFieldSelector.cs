@@ -23,6 +23,7 @@ public static class WorkItemFieldSelector
         "System.RevisedDate",
         "System.PersonId",
         "System.CommentCount",
+        "System.Parent",
         "System.TeamProject",
         "System.BoardColumn*",
         "Microsoft.VSTS.Common.StateChangeDate",

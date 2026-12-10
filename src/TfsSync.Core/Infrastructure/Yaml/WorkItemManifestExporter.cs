@@ -39,6 +39,7 @@ public static class WorkItemManifestExporter
         IReadOnlyDictionary<string, string> source = fields ?? workItem.Fields;
         StringBuilder builder = new StringBuilder();
         builder.AppendLine("version: \"1\"");
+        AppendProject(builder, GetField(workItem.Fields, "System.TeamProject"));
         builder.AppendLine("items:");
         builder.Append("  - id: ").AppendLine(workItem.Id.ToString(CultureInfo.InvariantCulture));
         AppendOptionalScalar(builder, "    type: ", GetField(workItem.Fields, "System.WorkItemType"));
@@ -60,6 +61,17 @@ public static class WorkItemManifestExporter
         }
     }
 
+    private static void AppendProject(StringBuilder builder, string? project)
+    {
+        if (string.IsNullOrWhiteSpace(project))
+        {
+            return;
+        }
+
+        builder.AppendLine("tfs:");
+        builder.Append("  project: ").AppendLine(Quote(project));
+    }
+
     private static void AppendDescription(StringBuilder builder, string? description)
     {
         if (string.IsNullOrWhiteSpace(description))
@@ -72,6 +84,10 @@ public static class WorkItemManifestExporter
             .Replace('\r', '\n')
             .TrimEnd('\n');
         string[] lines = normalized.Split('\n');
+
+        // The server description is raw HTML; the plain profile keeps it from being wrapped again
+        // in the tfs-description-content container when the manifest is rendered or applied.
+        builder.AppendLine("    htmlProfile: plain");
 
         // An explicit indentation indicator keeps leading whitespace of the first content line intact;
         // without it YAML infers a deeper indentation and strips that whitespace.
