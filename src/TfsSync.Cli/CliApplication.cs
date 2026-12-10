@@ -151,6 +151,23 @@ public static class CliApplication
                     "42",
                     "--url",
                     "https://tfs.local/tfs/DefaultCollection/");
+
+            config.AddCommand<PullCommand>("pull")
+                .WithDescription("Pulls work items, subtrees, or WIQL results into a v0.8 YAML manifest.")
+                .WithExample(
+                    "pull",
+                    "42",
+                    "--url",
+                    "https://tfs.local/tfs/DefaultCollection/",
+                    "--output",
+                    "manifest.yaml")
+                .WithExample(
+                    "pull",
+                    "--wiql",
+                    "SELECT [System.Id] FROM WorkItems WHERE [System.State] = 'Active'",
+                    "--project",
+                    "MyProject",
+                    "--markdown");
         });
     }
 
