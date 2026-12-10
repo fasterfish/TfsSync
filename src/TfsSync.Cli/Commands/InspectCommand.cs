@@ -43,7 +43,7 @@ public sealed class InspectSettings : TfsConnectionSettings
     /// Gets or sets a value indicating whether the server read-only field metadata is queried and applied.
     /// </summary>
     [CommandOption("--skip-server-readonly")]
-    [Description("Query work item type metadata and hide fields the server marks read-only.")]
+    [Description("Query project field metadata (_apis/wit/fields) and hide fields the server marks read-only.")]
     public bool SkipServerReadOnly { get; set; }
 }
 

@@ -53,10 +53,10 @@ tfssync apply examples/01-presets-composition/manifest.yaml --project MyProject
 | `validate <manifest>` | Loads the manifest, resolves presets, and reports issues offline. |
 | `render-html <path> [--profile <plain\|default\|inline-styled>]` | Renders Markdown or every manifest description to TFS HTML on `stdout`. |
 | `apply <manifest> [--project <name>] [--dry-run] [--write-back\|--no-write-back] [--json]` | Plans or executes creates, updates, parent links, and declared `links`. |
-| `inspect <id>` | Fetches one work item by id and prints its fields and relations. |
+| `inspect <id> [--yaml] [--fields <list>] [--all-fields] [--skip-server-readonly]` | Fetches one work item and prints its fields and relations, or exports it as a single-item v0.8 YAML manifest. |
 | `--version` | Prints the CLI version. |
 
-`apply` accepts `--url`, `--auth`, and `--api-version`; `inspect` accepts the same connection options but no `--project`. `--dry-run` plans without writing, `--json` replaces tables with one JSON object (stdout stays strictly JSON-only; errors and warnings go to `stderr`), and `--write-back` / `--no-write-back` override root `writeBack` (passing both exits `2`). An `apply --dry-run --json` item also reports `clearsParent`, `tagsDeclared`, `tags`, and the effective `reconcile` policy. `-v` / `--verbose` sends diagnostics to `stderr`, keeping stdout clean for tables, HTML, and `--json`. `--help` is available on every command.
+`apply` accepts `--url`, `--auth`, and `--api-version`; `inspect` accepts the same connection options but no `--project`. By default `inspect` filters to editable fields offline; `--fields` takes comma-separated reference names or trailing-wildcard masks such as `Custom.*,Microsoft.VSTS.*`, and `--all-fields` also shows system, audit, and read-only fields. `--skip-server-readonly` is optional: it queries project field metadata (`_apis/wit/fields`) and hides the fields the server marks read-only. `--yaml` writes a single-item v0.8 manifest to `stdout` with the raw HTML `description` unchanged. `--dry-run` plans without writing, `--json` replaces tables with one JSON object (stdout stays strictly JSON-only; errors and warnings go to `stderr`), and `--write-back` / `--no-write-back` override root `writeBack` (passing both exits `2`). An `apply --dry-run --json` item also reports `clearsParent`, `tagsDeclared`, `tags`, and the effective `reconcile` policy. `-v` / `--verbose` sends diagnostics to `stderr`, keeping stdout clean for tables, HTML, and `--json`. `--help` is available on every command.
 
 Exit codes: `0` success, `1` runtime failure (TFS/HTTP error, failed branch, cancellation), `2` invalid input, manifest, or configuration.
 
@@ -90,6 +90,26 @@ $ dotnet run --project src/TfsSync.Cli -- apply examples/03-presets-and-defaults
 ```
 
 The `[cli]` lines go to `stderr`; stdout is the same plan table and summary shown above. A live `apply` prints a summary table (`CREATED`, `UPDATED`, `UNCHANGED`, `SKIPPED`, `FAILED`) with assigned ids; `Details` summarizes the created type/revision, changed field names, or parent link. `--json` writes one object with the same counts and per-item outcomes instead.
+
+```text
+$ tfssync inspect 4242 --yaml
+version: "1"
+items:
+  - id: 4242
+    type: Task
+    title: Follow up on an existing work item
+    description: |
+      <div>Investigate the flaky nightly restore.</div>
+    fields:
+      System.AreaPath: 'MyProject\Server'
+      System.IterationPath: 'MyProject\Sprint 42'
+      System.State: Active
+      Custom.ReleaseTrain: "2026.1"
+    links:
+      parent: 1234
+```
+
+The export is one `item` with an integer `id` (an `UPDATE`), the raw HTML `description`, editable `fields`, and `links` including `parent` and comments; paste it under `items:` in any manifest.
 
 ## Lifecycle & safety
 

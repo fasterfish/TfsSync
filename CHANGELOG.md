@@ -5,6 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-12-10
+
+### Added
+
+- `inspect --yaml` exports one work item as a single-item v0.8 manifest on `stdout`: integer `id`
+  for `UPDATE`, `type`, `title`, raw HTML `description`, editable `fields`, and `links` including
+  `parent` and comments.
+- `inspect` filters to editable fields offline by default; `--fields` accepts comma-separated
+  reference names or trailing-wildcard masks such as `Custom.*`, `--all-fields` keeps
+  system/audit/read-only fields, and the optional `--skip-server-readonly` queries project field
+  metadata (`_apis/wit/fields`) to hide fields the server marks read-only.
+
+### Fixed
+
+- `Ctrl+C` cancellation exits `1` with a clean message and no `TaskCanceledException` stack trace.
+- `validate` observes the cancellation token, so an interrupted run stops promptly.
+
 ## [0.8.1] - 2026-12-09
 
 ### Fixed
@@ -117,6 +134,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Write-back is line-preserving (comments, blank lines, quoting, key order, CRLF/LF) and runs
   whenever at least one item was created, even if deferred linking failed.
 
+[0.9.0]: https://github.com/fasterfish/TfsSync/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/fasterfish/TfsSync/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/fasterfish/TfsSync/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/fasterfish/TfsSync/releases/tag/v0.7.1

@@ -74,3 +74,4 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 - [x] CLI `InspectSettings` / `InspectCommand` integration (`--yaml`, `--fields`, `--all-fields`, optional server read-only skip) preserving `stdout`/`stderr` separation and exit codes `0`/`1`/`2`.
 - [x] Unit and CLI tests covering filtering, masks, export shape, and error paths.
 - [x] Full Stage 4 verification: `dotnet format --verify-no-changes`, `dotnet build -c Release`, offline tests.
+- [x] Stage 5 parity audit: README CLI reference and `inspect 4242 --yaml` example, `--skip-server-readonly` help text and ADR-0006 wording aligned to project field metadata (`_apis/wit/fields`), `docs/SPEC.md` updated, `CHANGELOG.md` / plan / progress refreshed for `v0.9.0`.

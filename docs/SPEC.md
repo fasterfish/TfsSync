@@ -14,7 +14,7 @@ Open-source **.NET 10** CLI (`tfssync`) for declaring, validating, planning, and
   - Auth modes: `Ntlm` (`UseDefaultCredentials = true`, Windows on-prem) and `Pat` (Basic Auth `:{pat}`, cross-OS on-prem & Cloud).
   - Resiliency: timeouts, transient retry (429 / 5xx with `Retry-After` / backoff), typed `TfsApiException` without leaking secrets.
 - **CLI Commands (`tfssync`)**:
-  - `inspect <id>` — fetch and render work item fields and parent/child relations.
+  - `inspect <id> [--yaml] [--fields <list>] [--all-fields] [--skip-server-readonly]` — fetch and render work item fields and parent/child relations. `--yaml` emits a single-item v0.8 manifest (integer `id`, `type`, `title`, raw HTML `description`, editable `fields`, `links`); fields are filtered to editable ones offline by default, `--fields` takes comma-separated reference names or masks such as `Custom.*`, `--all-fields` keeps system/audit/read-only fields, and `--skip-server-readonly` optionally queries project field metadata (`_apis/wit/fields`) to hide server read-only fields.
   - `validate <manifest>` — offline preset resolution, schema/rule validation, error report (exit code `2` on validation failure).
   - `render-html <path> [--profile ...]` — preview sanitized TFS HTML for a `.md` file or manifest.
   - `apply <manifest> [--dry-run]` — render a deterministic `CREATE` / `UPDATE` plan with `PARENT` and per-type `LINK` policy lines, or execute it dependency-first: map created local ids to new ids (`System.LinkTypes.Hierarchy-Reverse`), link to external ids directly, isolate branch failures, print summary table.
@@ -39,7 +39,7 @@ TfsSync/
 ## 4. Three-Tier Testing Strategy
 1. **Tier 1 — Unit & Architecture Tests (offline, always run)**: Mocked `HttpMessageHandler`, `NSubstitute`, `Shouldly`, `NetArchTest.Rules`. Covers happy paths, edge cases, NTLM/PAT wiring, and both Server (`/tfs/DefaultCollection/`) & Cloud (`dev.azure.com/org/`) URL shapes.
 2. **Tier 2 — CLI Contract Tests (offline, always run)**: Run `validate`, `render-html`, `apply --dry-run` against every `examples/*/manifest.yaml`.
-3. **Tier 3 — Live E2E Integration Tests (opt-in, `[Trait("Category", "Integration")]`)**: Targets a free Azure DevOps Services cloud sandbox using `api-version=6.0` and a least-privilege PAT (`TFS_INTEGRATION_URL`, `TFS_INTEGRATION_PROJECT`, `TFS_INTEGRATION_PAT`). Creates a uniquely tagged parent+child hierarchy, verifies HTML & links via `GetWorkItemAsync`, updates an item, and **deletes created work items in `DisposeAsync()`**. Automatically skipped when env vars are unset.
+3. **Tier 3 — Live E2E Integration Tests (opt-in, `[Trait("Category", "Integration")]`)**: Targets a free Azure DevOps Services cloud sandbox using `api-version=6.0` and a least-privilege PAT (`TFS_INTEGRATION_URL`, `TFS_INTEGRATION_PROJECT`, `TFS_INTEGRATION_PAT`). Creates a uniquely tagged parent+child hierarchy, verifies HTML & links via `GetWorkItemAsync`, updates an item, and **deletes created work items in `DisposeAsync()`**. Automatically skipped when env vars are unset. Live E2E tests are **deferred and not pursued** for `v0.9.0` due to environment constraints (no stable sandbox or credentials available); they are not part of the release gate, matching `docs/PLAN.md` Phase 7.
 
 ## 5. ADR Evaluation Criteria (Mandatory Scoring Matrix, 1–5)
 1. **Simplicity & Solo Maintainability** — low cognitive load for 1 developer.
