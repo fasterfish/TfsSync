@@ -139,6 +139,11 @@ public static class CliApplication
                 .WithExample(
                     "apply",
                     "examples/01-presets-composition/manifest.yaml",
+                    "--dry-run",
+                    "--online")
+                .WithExample(
+                    "apply",
+                    "examples/01-presets-composition/manifest.yaml",
                     "--url",
                     "https://dev.azure.com/org/",
                     "--project",
@@ -150,15 +155,15 @@ public static class CliApplication
                     "inspect",
                     "42",
                     "--url",
-                    "https://tfs.local/tfs/DefaultCollection/");
+                    "https://tfs.local/tfs/DefaultCollection/")
+                .WithExample("inspect", "42", "--yaml", "--markdown");
 
             config.AddCommand<PullCommand>("pull")
                 .WithDescription("Pulls work items, subtrees, or WIQL results into a v0.8 YAML manifest.")
                 .WithExample(
                     "pull",
-                    "42",
-                    "--url",
-                    "https://tfs.local/tfs/DefaultCollection/",
+                    "4240",
+                    "--markdown",
                     "--output",
                     "manifest.yaml")
                 .WithExample(

@@ -33,7 +33,9 @@ public sealed class ApplySettings : TfsConnectionSettings
     /// Gets or sets a value indicating whether <c>--dry-run</c> compares the plan with the live TFS state.
     /// </summary>
     [CommandOption("--online")]
-    [Description("With --dry-run, compares the plan with the live TFS state (read-only).")]
+    [Description(
+        "With --dry-run, queries the current TFS state read-only and reports the live diff; "
+        + "without --dry-run the command exits 2.")]
     public bool Online { get; set; }
 
     /// <summary>

@@ -52,11 +52,14 @@ tfssync apply examples/01-presets-composition/manifest.yaml --project MyProject
 | --- | --- |
 | `validate <manifest>` | Loads the manifest, resolves presets, and reports issues offline. |
 | `render-html <path> [--profile <plain\|default\|inline-styled>]` | Renders Markdown or every manifest description to TFS HTML on `stdout`. |
-| `apply <manifest> [--project <name>] [--dry-run] [--write-back\|--no-write-back] [--json]` | Plans or executes creates, updates, parent links, and declared `links`. |
-| `inspect <id> [--yaml] [--fields <list>] [--all-fields] [--skip-server-readonly]` | Fetches one work item and prints its fields and relations, or exports it as a single-item v0.8 YAML manifest. |
+| `apply <manifest> [--project <name>] [--dry-run] [--online] [--write-back\|--no-write-back] [--json]` | Plans or executes creates, updates, parent links, and declared `links`. |
+| `inspect <id> [--yaml] [--markdown] [--fields <list>] [--all-fields] [--skip-server-readonly]` | Fetches one work item and prints its fields and relations, or exports it as a single-item v0.8 YAML manifest. |
+| `pull [<id>] [--ids <list>] [--wiql <query>] [--project <name>] [--depth <n>] [-o\|--output <path>] [--fields <list>] [--all-fields] [--skip-server-readonly] [--markdown] [--no-defaults]` | Exports a work item subtree, a list of ids, or WIQL results as one v0.8 YAML manifest. |
 | `--version` | Prints the CLI version. |
 
-`apply` accepts `--url`, `--auth`, and `--api-version`; `inspect` accepts the same connection options but no `--project`. By default `inspect` filters to editable fields offline; `--fields` takes comma-separated reference names or trailing-wildcard masks such as `Custom.*,Microsoft.VSTS.*`, and `--all-fields` also shows system, audit, and read-only fields. `--skip-server-readonly` is optional: it queries project field metadata (`_apis/wit/fields`) and hides the fields the server marks read-only. `--yaml` writes a single-item v0.8 manifest to `stdout` with the raw HTML `description` unchanged; the export also declares `tfs.project` when the item reports one and sets `htmlProfile: plain` so raw TFS HTML is not wrapped again on `render-html` or `apply`. `--dry-run` plans without writing, `--json` replaces tables with one JSON object (stdout stays strictly JSON-only; errors and warnings go to `stderr`), and `--write-back` / `--no-write-back` override root `writeBack` (passing both exits `2`). An `apply --dry-run --json` item also reports `clearsParent`, `tagsDeclared`, `tags`, and the effective `reconcile` policy. `-v` / `--verbose` sends diagnostics to `stderr`, keeping stdout clean for tables, HTML, and `--json`. `--help` is available on every command.
+`apply` accepts `--url`, `--auth`, and `--api-version`; `inspect` accepts the same connection options but no `--project`. By default `inspect` filters to editable fields offline; `--fields` takes comma-separated reference names or trailing-wildcard masks such as `Custom.*,Microsoft.VSTS.*`, and `--all-fields` also shows system, audit, and read-only fields. `--skip-server-readonly` is optional: it queries project field metadata (`_apis/wit/fields`) and hides the fields the server marks read-only. `--yaml` writes a single-item v0.8 manifest to `stdout` with the raw HTML `description` unchanged; the export also declares `tfs.project` when the item reports one and sets `htmlProfile: plain` so raw TFS HTML is not wrapped again on `render-html` or `apply`. `--markdown` (with `--yaml`) converts that HTML to Markdown, emits a clean `description: |` block, and omits `htmlProfile: plain`; `--markdown` without `--yaml` exits `2`. `--dry-run` plans without writing, `--dry-run --online` queries the current TFS state read-only and reports `CREATE` / `UPDATE` / `UNCHANGED` / `ERROR` with the changed field names, the parent diff, and link additions and removals (`--online` without `--dry-run` exits `2`, `--json` mirrors the same tree, and plain `--dry-run` stays strictly offline with zero requests), `--json` replaces tables with one JSON object (stdout stays strictly JSON-only; errors and warnings go to `stderr`), and `--write-back` / `--no-write-back` override root `writeBack` (passing both exits `2`). An `apply --dry-run --json` item also reports `clearsParent`, `tagsDeclared`, `tags`, and the effective `reconcile` policy. `-v` / `--verbose` sends diagnostics to `stderr`, keeping stdout clean for tables, HTML, and `--json`. `--help` is available on every command.
+
+`pull` takes exactly one source: `pull <id>` (the item with its whole child subtree), `pull --ids 1,2,3`, or `pull --wiql "<query>"` (uses `--project` or `TFS_PROJECT`). `--depth` defaults to unlimited for `<id>` and to `0` for `--ids` / `--wiql`, so only the roots are exported unless you raise it. Items are emitted parent-first, and fields every item shares are deduplicated into `defaults.fields` unless `--no-defaults` is passed. `--markdown` converts descriptions, `--fields` / `--all-fields` filter them like `inspect`, and `--skip-server-readonly` queries `_apis/wit/fields` once per unique project. Clean YAML goes to `stdout` (`-v` diagnostics stay on `stderr`), or `-o` / `--output` writes it atomically as UTF-8.
 
 Exit codes: `0` success, `1` runtime failure (TFS/HTTP error, failed branch, cancellation), `2` invalid input, manifest, or configuration.
 
@@ -92,6 +95,22 @@ $ dotnet run --project src/TfsSync.Cli -- apply examples/03-presets-and-defaults
 The `[cli]` lines go to `stderr`; stdout is the same plan table and summary shown above. A live `apply` prints a summary table (`CREATED`, `UPDATED`, `UNCHANGED`, `SKIPPED`, `FAILED`) with assigned ids; `Details` summarizes the created type/revision, changed field names, or parent link. `--json` writes one object with the same counts and per-item outcomes instead.
 
 ```text
+$ tfssync apply examples/05-pulled-subtree-markdown/manifest.yaml --dry-run --online
+Online dry run
+├── UPDATE 4240 YAML-based Work Item Sync
+│   └── FIELDS System.State
+├── UPDATE 4241 Implement cascading YAML preset resolver
+│   ├── FIELDS Microsoft.VSTS.Scheduling.RemainingWork
+│   └── + Related -> 4242
+└── UPDATE 4242 Batch work items through workitemsbatch
+    └── PARENT #4260 -> #4240
+0 create(s), 3 update(s), 0 unchanged, 0 error(s).
+Online dry run — read current TFS state; no changes were written.
+```
+
+`--dry-run --online` sends only reads (`GET`); the tree lists the fields that would actually change, parent moves, and link `+` / `-` differences. It exits `1` when any item reports `ERROR`.
+
+```text
 $ tfssync inspect 4242 --yaml
 version: "1"
 tfs:
@@ -114,6 +133,61 @@ items:
 
 The export is one `item` with an integer `id` (an `UPDATE`), the raw HTML `description`, editable `fields`, and `links` including `parent` and comments; paste it under `items:` in any manifest.
 
+```text
+$ tfssync pull 4240 --markdown
+version: "1"
+tfs:
+  project: TfsSyncSandbox
+defaults:
+  fields:
+    System.AreaPath: 'TfsSyncSandbox\Server'
+    System.IterationPath: 'TfsSyncSandbox\Sprint 42'
+    System.Tags:
+      - onprem
+      - sync
+items:
+  - id: 4240
+    type: Feature
+    title: YAML-based Work Item Sync
+    description: |
+      ## Goal
+
+      Sync a whole work item subtree out of TFS and back in from one reviewable manifest.
+
+      - One `item` per work item, parents before children
+      - Shared `System.AreaPath`, `System.IterationPath`, and tags in `defaults.fields`
+    fields:
+      Microsoft.VSTS.Common.Priority: 1
+      System.State: Active
+  - id: 4241
+    type: Task
+    title: Implement cascading YAML preset resolver
+    description: |
+      Replace the legacy string keys with the invariant local-id graph, then confirm the
+      result with `tfssync validate examples/01-presets-composition/manifest.yaml`.
+    fields:
+      Microsoft.VSTS.Scheduling.RemainingWork: 8
+      System.State: Closed
+    links:
+      parent: 4240
+      related:
+        - target: 4242
+          comment: Shares the REST client fixtures
+  - id: 4242
+    type: Task
+    title: Batch work items through workitemsbatch
+    description: |
+      Fetch up to 200 ids per `workitemsbatch` request with `$expand=relations`, so the
+      exporter can rebuild `links.parent` without one round trip per work item.
+    fields:
+      Microsoft.VSTS.Scheduling.RemainingWork: 4
+      System.State: Active
+    links:
+      parent: 4240
+```
+
+The subtree arrives parent-first with Markdown descriptions, no `htmlProfile: plain`, and one `defaults.fields` entry per shared field; the complete file is [example 05](examples/05-pulled-subtree-markdown/manifest.yaml).
+
 ## Lifecycle & safety
 
 `tfssync` keeps no local state. It reads YAML, sends REST requests, and exits.
@@ -124,7 +198,7 @@ The export is one `item` with an integer `id` (an `UPDATE`), the raw HTML `descr
 - **Other links**: `links.related`, `links.predecessor`, and full relation names accept a scalar or list of local ids, integer ids, or `{ target, comment }`. They append by default; declare `reconcile.links.<type>: replace` to make one link type exact.
 - **No deletions**: items removed from YAML are never deleted in TFS. A `reconcile: replace` collection policy removes stale tags or links from a managed field/type only.
 - **Write-back**: root `writeBack: true` or `--write-back` replaces created local `id` values with their assigned integers in place, preserving comments, blank lines, quoting, key order, and `\r\n` / `\n`. It also rewrites local references inside `links:` and swaps the manifest atomically through a same-directory temp file. It runs whenever at least one item was created, even if sibling branches fail. `--no-write-back` disables it for one run.
-- **`apply --dry-run`**: validates connection settings without HTTP when a URL is configured; an invalid URL (including `https://dev.azure.com/{org}/{project}`), unsupported auth mode, or `pat` without `TFS_PAT` exits `2`. With no URL the plan is rendered purely offline. Items display local ids for `CREATE` and `#1234` for `UPDATE`, with `PARENT` and per-type `LINK` policy lines.
+- **`apply --dry-run`**: validates connection settings without HTTP when a URL is configured; an invalid URL (including `https://dev.azure.com/{org}/{project}`), unsupported auth mode, or `pat` without `TFS_PAT` exits `2`. With no URL the plan is rendered purely offline. Add `--dry-run --online` to query the live TFS state read-only and report the real `CREATE` / `UPDATE` / `UNCHANGED` / `ERROR` diff instead of the declared plan. Items display local ids for `CREATE` and `#1234` for `UPDATE`, with `PARENT` and per-type `LINK` policy lines.
 
 ## Manifest overview
 
@@ -138,6 +212,7 @@ Runnable examples:
 | 02 — All-in-one defaults | [examples/02-defaults-all-in-one/manifest.yaml](examples/02-defaults-all-in-one/manifest.yaml) | A single manifest with `tfs:` (on-prem NTLM) and a preset-shaped `defaults`; no preset files. |
 | 03 — Presets + defaults | [examples/03-presets-and-defaults/manifest.yaml](examples/03-presets-and-defaults/manifest.yaml) | External multi-document presets combined with `defaults` overrides and per-item `presets`. |
 | 04 — Inline presets | [examples/04-inline-presets-all-in-one/manifest.yaml](examples/04-inline-presets-all-in-one/manifest.yaml) | `inlinePresets` plus `defaults`, fully self-contained in one manifest. |
+| 05 — Pulled subtree (Markdown) | [examples/05-pulled-subtree-markdown/manifest.yaml](examples/05-pulled-subtree-markdown/manifest.yaml) | A real `tfssync pull 4240 --markdown` export: Markdown descriptions, `defaults.fields` deduplication, and parent/related links. |
 
 Each example validates and plans offline with the same commands as the [Quick start](#quick-start). The v0.8 manifest shape:
 

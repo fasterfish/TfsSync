@@ -5,6 +5,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.10.0] - 2026-12-10
+
+### Added
+
+- `apply --dry-run --online` queries the live TFS state read-only and reports a
+  `CREATE`/`UPDATE`/`UNCHANGED`/`ERROR` tree with the changed fields, parent diff, and link
+  additions/removals; `--json` mirrors the same tree, plain `--dry-run` stays strictly offline
+  with zero HTTP, and `--online` without `--dry-run` exits `2`.
+- Zero-dependency HTML -> Markdown conversion (ADR-0007) through `--markdown` on `inspect --yaml`
+  and `pull`; exported descriptions are clean `description: |` blocks without `htmlProfile: plain`,
+  and `--markdown` without `--yaml` exits `2`.
+- `tfssync pull` exports a subtree (`<id>`), an `--ids` list, or `--wiql` results into one v0.8
+  manifest (ADR-0008): `workitemsbatch` in 200-id chunks with `$expand=relations` plus `wiql`
+  queries, topological parent-first ordering, shared-field deduplication into `defaults.fields`
+  (`--no-defaults`), `--depth` defaults, atomic `-o`/`--output`, and per-project
+  `--skip-server-readonly`.
+- `examples/05-pulled-subtree-markdown/manifest.yaml` demonstrates a real
+  `tfssync pull 4240 --markdown` export.
+
 ## [0.9.1] - 2026-12-10
 
 ### Fixed
@@ -145,6 +164,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Write-back is line-preserving (comments, blank lines, quoting, key order, CRLF/LF) and runs
   whenever at least one item was created, even if deferred linking failed.
 
+[0.10.0]: https://github.com/fasterfish/TfsSync/compare/v0.9.1...v0.10.0
 [0.9.0]: https://github.com/fasterfish/TfsSync/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/fasterfish/TfsSync/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/fasterfish/TfsSync/compare/v0.7.1...v0.8.0
