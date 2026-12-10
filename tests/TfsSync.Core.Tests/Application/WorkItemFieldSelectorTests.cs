@@ -5,12 +5,19 @@ namespace TfsSync.Core.Tests.Application;
 public sealed class WorkItemFieldSelectorTests
 {
     [Fact]
-    public void Select_WithoutSelectors_HidesWellKnownSystemAndAuditFields()
+    public void Select_WithoutSelectors_HidesAuditFieldsButKeepsTypeTitleAndDescription()
     {
         IReadOnlyDictionary<string, string> selected = WorkItemFieldSelector.Select(CreateFields());
 
         selected.Keys.ShouldBe(
-            ["Custom.Notes", "Microsoft.VSTS.Common.Priority", "System.State"],
+            [
+                "Custom.Notes",
+                "Microsoft.VSTS.Common.Priority",
+                "System.Description",
+                "System.State",
+                "System.Title",
+                "System.WorkItemType",
+            ],
             ignoreOrder: true);
     }
 
@@ -90,6 +97,7 @@ public sealed class WorkItemFieldSelectorTests
         {
             ["System.Id"] = "42",
             ["System.Rev"] = "3",
+            ["System.WorkItemType"] = "User Story",
             ["System.Title"] = "Hello",
             ["System.Description"] = "<div>raw</div>",
             ["System.CreatedDate"] = "2026-01-01T00:00:00Z",

@@ -1,3 +1,4 @@
+using TfsSync.Core.Application;
 using TfsSync.Core.Domain;
 using TfsSync.Core.Infrastructure.Yaml;
 
@@ -100,6 +101,55 @@ public sealed class WorkItemManifestExporterTests
 
         yaml.ShouldContain("      Custom.Number: '42'");
         yaml.ShouldContain("      Custom.Yes: 'yes'");
+    }
+
+    [Fact]
+    public void Export_WithAwkwardContent_RoundTripsThroughLoaderAndValidator()
+    {
+        const string description = "    <div>\n      <p>Indented &amp; HTML</p>\n    </div>";
+        TfsWorkItem workItem = new()
+        {
+            Id = 42,
+            Rev = 5,
+            Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["System.WorkItemType"] = "User Story",
+                ["System.Title"] = "Hello",
+                ["System.Description"] = description,
+                ["System.Tags"] = "alpha; beta",
+                ["Custom.TrailingColon"] = "value:",
+                ["Custom.Control"] = "line\u0001break",
+                ["Custom.Notes"] = "note",
+            },
+            Relations =
+            [
+                CreateRelation(WorkItemFields.ParentRelation, 7),
+                CreateRelation("System.LinkTypes.Related", 8, "blocks 8"),
+                CreateRelation("ArtifactLink", 999),
+            ],
+        };
+
+        string yaml = WorkItemManifestExporter.Export(workItem);
+        yaml.ReplaceLineEndings("\n").ShouldContain("    description: |2");
+        yaml.ShouldNotContain("ArtifactLink");
+
+        Result<ManifestDocument> loaded = new ManifestLoader().Parse(yaml);
+        loaded.IsSuccess.ShouldBeTrue();
+        ValidationReport report = ManifestValidator.Validate(
+            loaded.Value,
+            new PresetResolver(new PresetCatalog([])));
+
+        report.HasErrors.ShouldBeFalse();
+        ResolvedWorkItem item = report.Items.ShouldHaveSingleItem();
+        item.Spec.Description.ShouldBe(description + "\n");
+        item.Spec.Tags.ShouldBe(["alpha", "beta"]);
+        item.Spec.Fields["Custom.TrailingColon"].ShouldBe("value:");
+        item.Spec.Fields["Custom.Control"].ShouldBe("line\u0001break");
+        item.Parent.ShouldNotBeNull().Id.ShouldBe(7);
+        WorkItemLink related = item.Links.ShouldHaveSingleItem();
+        related.RelationType.ShouldBe("System.LinkTypes.Related");
+        related.TargetId.ShouldBe(8);
+        related.Comment.ShouldBe("blocks 8");
     }
 
     private static TfsWorkItem CreateWorkItem(IReadOnlyList<TfsWorkItemRelation>? relations = null) =>

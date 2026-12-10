@@ -125,7 +125,10 @@ internal sealed class InspectCommand : AsyncCommand<InspectSettings>
 
                 if (settings.Yaml)
                 {
-                    _console.Write(new Text(WorkItemManifestExporter.Export(workItem, selectedFields)));
+                    string yaml = WorkItemManifestExporter.Export(workItem, selectedFields);
+                    TextWriter writer = _console.Profile.Out.Writer;
+                    await writer.WriteAsync(yaml.AsMemory(), cancellationToken).ConfigureAwait(false);
+                    await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
@@ -161,16 +164,15 @@ internal sealed class InspectCommand : AsyncCommand<InspectSettings>
         TfsWorkItem workItem,
         CancellationToken cancellationToken)
     {
-        if (!TryGetField(workItem, "System.TeamProject", out string? project)
-            || !TryGetField(workItem, "System.WorkItemType", out string? workItemType))
+        if (!TryGetField(workItem, "System.TeamProject", out string? project))
         {
-            _logger.Log("cli", "inspect: work item type metadata is incomplete; skipping server read-only lookup");
+            _logger.Log("cli", "inspect: work item project is missing; skipping server read-only lookup");
             return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         }
 
-        _logger.Log("cli", $"inspect: querying read-only fields for {workItemType} in {project}");
+        _logger.Log("cli", $"inspect: querying read-only fields for project {project}");
         IReadOnlySet<string> readOnlyFields = await client
-            .GetReadOnlyFieldReferencesAsync(project, workItemType, cancellationToken)
+            .GetReadOnlyFieldReferencesAsync(project, cancellationToken)
             .ConfigureAwait(false);
         _logger.Log("cli", $"inspect: server reports {readOnlyFields.Count} read-only fields");
         return readOnlyFields;

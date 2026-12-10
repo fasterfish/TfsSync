@@ -141,13 +141,11 @@ public sealed class TfsHttpClient : ITfsClient, IDisposable
     /// <inheritdoc />
     public async Task<IReadOnlySet<string>> GetReadOnlyFieldReferencesAsync(
         string project,
-        string workItemType,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(project);
-        ArgumentException.ThrowIfNullOrWhiteSpace(workItemType);
 
-        Uri uri = BuildWorkItemTypeFieldsUri(project, workItemType);
+        Uri uri = BuildFieldsUri(project);
         using HttpResponseMessage response = await SendWithRetryAsync(HttpMethod.Get, uri, body: null, cancellationToken)
             .ConfigureAwait(false);
         string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
@@ -156,16 +154,16 @@ public sealed class TfsHttpClient : ITfsClient, IDisposable
             return FrozenSet<string>.Empty;
         }
 
-        TfsWorkItemTypeFieldsResponse? payload;
+        TfsWorkItemFieldsResponse? payload;
         try
         {
-            payload = JsonSerializer.Deserialize(body, TfsJsonContext.Default.TfsWorkItemTypeFieldsResponse);
+            payload = JsonSerializer.Deserialize(body, TfsJsonContext.Default.TfsWorkItemFieldsResponse);
         }
         catch (JsonException exception)
         {
             string? snippet = Truncate(body);
             throw new TfsApiException(
-                $"The TFS server returned a non-JSON work item type field response with HTTP "
+                $"The TFS server returned a non-JSON field response with HTTP "
                 + $"{(int)response.StatusCode} ({response.ReasonPhrase ?? "Unknown"}). Response snippet: {snippet}",
                 response.StatusCode,
                 snippet,
@@ -482,9 +480,9 @@ public sealed class TfsHttpClient : ITfsClient, IDisposable
             $"{Uri.EscapeDataString(project)}/_apis/wit/workitems/${Uri.EscapeDataString(workItemType)}"
             + $"?api-version={Uri.EscapeDataString(_options.ApiVersion)}");
 
-    private Uri BuildWorkItemTypeFieldsUri(string project, string workItemType) =>
+    private Uri BuildFieldsUri(string project) =>
         new(
             _baseUrl,
-            $"{Uri.EscapeDataString(project)}/_apis/wit/workitemtypes/{Uri.EscapeDataString(workItemType)}/fields"
+            $"{Uri.EscapeDataString(project)}/_apis/wit/fields"
             + $"?api-version={Uri.EscapeDataString(_options.ApiVersion)}");
 }

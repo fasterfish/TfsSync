@@ -67,12 +67,18 @@ public static class WorkItemManifestExporter
             return;
         }
 
-        builder.AppendLine("    description: |");
         string normalized = description
             .Replace("\r\n", "\n", StringComparison.Ordinal)
             .Replace('\r', '\n')
             .TrimEnd('\n');
-        foreach (string line in normalized.Split('\n'))
+        string[] lines = normalized.Split('\n');
+
+        // An explicit indentation indicator keeps leading whitespace of the first content line intact;
+        // without it YAML infers a deeper indentation and strips that whitespace.
+        bool startsWithIndentation = lines.FirstOrDefault(static line => line.Length > 0) is { } first
+            && (first[0] == ' ' || first[0] == '\t');
+        builder.AppendLine(startsWithIndentation ? "    description: |2" : "    description: |");
+        foreach (string line in lines)
         {
             if (line.Length == 0)
             {
@@ -142,6 +148,15 @@ public static class WorkItemManifestExporter
         foreach (TfsWorkItemRelation relation in relations)
         {
             if (relation.TargetId is not { } targetId)
+            {
+                continue;
+            }
+
+            // Non-work-item relations (ArtifactLink, Hyperlink, AttachedFile) can expose a numeric
+            // target parsed from the URL tail, but their relation name is not a link type a manifest
+            // can declare. Skip them instead of emitting a key that fails validation.
+            if (targetId <= 0
+                || (!BuiltInAliases.ContainsKey(relation.Rel) && !relation.Rel.Contains('.')))
             {
                 continue;
             }
@@ -242,6 +257,11 @@ public static class WorkItemManifestExporter
             return false;
         }
 
+        if (value.EndsWith(':') || value.Any(char.IsControl))
+        {
+            return false;
+        }
+
         if (value.Contains(": ", StringComparison.Ordinal)
             || value.Contains(" #", StringComparison.Ordinal)
             || value.Contains('\n')
@@ -285,7 +305,15 @@ public static class WorkItemManifestExporter
                     builder.Append("\\t");
                     break;
                 default:
-                    builder.Append(character);
+                    if (char.IsControl(character))
+                    {
+                        builder.Append("\\u").Append(((int)character).ToString("x4", CultureInfo.InvariantCulture));
+                    }
+                    else
+                    {
+                        builder.Append(character);
+                    }
+
                     break;
             }
         }

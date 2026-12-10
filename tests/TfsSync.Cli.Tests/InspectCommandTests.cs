@@ -134,6 +134,20 @@ public sealed class InspectCommandTests
     }
 
     [Fact]
+    public async Task Inspect_DefaultTableMode_ShowsTypeTitleAndDescription()
+    {
+        InspectSettings settings = CreateSettings();
+
+        InspectResult result = await RunInspectAsync(settings, CreateClient());
+
+        result.ExitCode.ShouldBe(0);
+        result.Output.ShouldContain("System.WorkItemType");
+        result.Output.ShouldContain("System.Title");
+        result.Output.ShouldContain("System.Description");
+        result.Output.ShouldContain("Hello");
+    }
+
+    [Fact]
     public async Task Inspect_WithServerReadOnlyLookup_SkipsReadOnlyFields()
     {
         InspectSettings settings = CreateSettings();
@@ -144,7 +158,7 @@ public sealed class InspectCommandTests
         {
             "System.State",
         };
-        client.GetReadOnlyFieldReferencesAsync("Demo", "User Story", Arg.Any<CancellationToken>())
+        client.GetReadOnlyFieldReferencesAsync("Demo", Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(readOnlyFields));
 
         InspectResult result = await RunInspectAsync(settings, client);
@@ -154,8 +168,33 @@ public sealed class InspectCommandTests
         result.Output.ShouldNotContain("System.State");
         await client.Received(1).GetReadOnlyFieldReferencesAsync(
             "Demo",
-            "User Story",
             Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Inspect_WithYamlOnNarrowConsole_DoesNotWrapLongLines()
+    {
+        InspectSettings settings = CreateSettings();
+        settings.Yaml = true;
+        string title = new string('T', 130);
+        string description = $"<div>{new string('D', 130)}</div>";
+        TfsWorkItem workItem = CreateWorkItem() with
+        {
+            Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["System.WorkItemType"] = "User Story",
+                ["System.Title"] = title,
+                ["System.Description"] = description,
+                ["System.TeamProject"] = "Demo",
+                ["System.State"] = "Active",
+            },
+        };
+
+        InspectResult result = await RunInspectAsync(settings, CreateClient(workItem), width: 40);
+
+        result.ExitCode.ShouldBe(0);
+        result.Output.ShouldContain($"    title: {title}");
+        result.Output.ShouldContain(description);
     }
 
     [Fact]
@@ -240,7 +279,10 @@ public sealed class InspectCommandTests
                 : new Dictionary<string, string>(StringComparer.Ordinal) { ["comment"] = comment },
         };
 
-    private static async Task<InspectResult> RunInspectAsync(InspectSettings settings, ITfsClient client)
+    private static async Task<InspectResult> RunInspectAsync(
+        InspectSettings settings,
+        ITfsClient client,
+        int? width = null)
     {
         StringWriter writer = new StringWriter();
         IAnsiConsole console = AnsiConsole.Create(new AnsiConsoleSettings
@@ -248,6 +290,10 @@ public sealed class InspectCommandTests
             ColorSystem = ColorSystemSupport.NoColors,
             Out = new AnsiConsoleOutput(writer),
         });
+        if (width is { } consoleWidth)
+        {
+            console.Profile.Width = consoleWidth;
+        }
         using StringWriter diagnostics = new StringWriter();
         StderrDiagnosticLogger logger = new StderrDiagnosticLogger(diagnostics);
         ITfsClientFactory factory = new StubTfsClientFactory(client);

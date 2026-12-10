@@ -218,7 +218,7 @@ public sealed class TfsHttpClientTests
     }
 
     [Fact]
-    public async Task GetReadOnlyFieldReferencesAsync_EscapesSegmentsAndReturnsReadOnlyNames()
+    public async Task GetReadOnlyFieldReferencesAsync_EscapesProjectAndReturnsReadOnlyNames()
     {
         const string json = """
         {
@@ -235,7 +235,6 @@ public sealed class TfsHttpClientTests
 
         IReadOnlySet<string> readOnlyFields = await client.GetReadOnlyFieldReferencesAsync(
             "My Project",
-            "User Story",
             TestContext.Current.CancellationToken);
 
         readOnlyFields.Count.ShouldBe(2);
@@ -245,7 +244,7 @@ public sealed class TfsHttpClientTests
         RecordedRequest request = handler.Requests.ShouldHaveSingleItem();
         request.Method.ShouldBe(HttpMethod.Get);
         request.RequestUri!.AbsoluteUri.ShouldBe(
-            "https://dev.azure.com/org/My%20Project/_apis/wit/workitemtypes/User%20Story/fields?api-version=6.0");
+            "https://dev.azure.com/org/My%20Project/_apis/wit/fields?api-version=6.0");
     }
 
     [Fact]
@@ -255,7 +254,7 @@ public sealed class TfsHttpClientTests
         using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
 
         await Should.ThrowAsync<ArgumentException>(
-            () => client.GetReadOnlyFieldReferencesAsync(" ", "Task", TestContext.Current.CancellationToken));
+            () => client.GetReadOnlyFieldReferencesAsync(" ", TestContext.Current.CancellationToken));
     }
 
     [Fact]
