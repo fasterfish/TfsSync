@@ -3,6 +3,7 @@ using TfsSync.Cli.Commands;
 using TfsSync.Cli.Infrastructure;
 using TfsSync.Core.Application.Api;
 using TfsSync.Core.Domain;
+using TfsSync.Core.Infrastructure.Markdown;
 
 namespace TfsSync.Cli.Tests;
 
@@ -26,6 +27,7 @@ public sealed class InspectCommandTests
 
         exitCode.ShouldBe(0);
         output.ShouldContain("--yaml");
+        output.ShouldContain("--markdown");
         output.ShouldContain("--fields");
         output.ShouldContain("--all-fields");
         output.ShouldContain("--skip-server-readonly");
@@ -224,6 +226,46 @@ public sealed class InspectCommandTests
     }
 
     [Fact]
+    public async Task Inspect_MarkdownWithoutYaml_ReturnsInvalidInput()
+    {
+        InspectSettings settings = CreateSettings();
+        settings.Markdown = true;
+        ITfsClient client = CreateClient();
+
+        InspectResult result = await RunInspectAsync(settings, client);
+
+        result.ExitCode.ShouldBe(2);
+        result.Output.ShouldContain("--markdown requires --yaml");
+        await client.DidNotReceive().GetWorkItemAsync(Arg.Any<int>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Inspect_WithYamlAndMarkdown_ConvertsDescriptionAndOmitsPlainProfile()
+    {
+        InspectSettings settings = CreateSettings();
+        settings.Yaml = true;
+        settings.Markdown = true;
+        TfsWorkItem workItem = CreateWorkItem() with
+        {
+            Fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["System.WorkItemType"] = "User Story",
+                ["System.Title"] = "Hello",
+                ["System.Description"] = "<div><p>Hello <strong>world</strong></p></div>",
+                ["System.TeamProject"] = "Demo",
+                ["System.State"] = "Active",
+            },
+        };
+
+        InspectResult result = await RunInspectAsync(settings, CreateClient(workItem));
+
+        result.ExitCode.ShouldBe(0);
+        result.Output.ShouldContain("    description: |");
+        result.Output.ShouldContain("Hello **world**");
+        result.Output.ShouldNotContain("htmlProfile");
+    }
+
+    [Fact]
     public async Task Inspect_WhenServerFails_ReturnsRuntimeError()
     {
         InspectSettings settings = CreateSettings();
@@ -300,7 +342,7 @@ public sealed class InspectCommandTests
         using StringWriter diagnostics = new StringWriter();
         StderrDiagnosticLogger logger = new StderrDiagnosticLogger(diagnostics);
         ITfsClientFactory factory = new StubTfsClientFactory(client);
-        InspectCommand command = new InspectCommand(logger, console, factory);
+        InspectCommand command = new InspectCommand(logger, console, factory, new HtmlToMarkdownConverter());
 
         int exitCode = await command.ExecuteAsync(null!, settings, TestContext.Current.CancellationToken);
         return new InspectResult(exitCode, writer.ToString(), diagnostics.ToString());

@@ -1,0 +1,60 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/fasterfish/TfsSync/main/schemas/manifest.schema.json
+# Approach 5: A real TFS subtree exported by `tfssync pull 4240 --markdown` (ADR-0008).
+# Items arrive parent-first, HTML descriptions become clean Markdown, and the fields every
+# item shares are factored into `defaults.fields` instead of being repeated.
+#   tfssync validate examples/05-pulled-subtree-markdown/manifest.yaml
+#   tfssync apply examples/05-pulled-subtree-markdown/manifest.yaml --dry-run
+version: "1"
+
+tfs:
+  project: TfsSyncSandbox
+
+defaults:
+  fields:
+    System.AreaPath: 'TfsSyncSandbox\Server'
+    System.IterationPath: 'TfsSyncSandbox\Sprint 42'
+    System.Tags:
+      - onprem
+      - sync
+
+items:
+  - id: 4240
+    type: Feature
+    title: YAML-based Work Item Sync
+    description: |
+      ## Goal
+
+      Sync a whole work item subtree out of TFS and back in from one reviewable manifest.
+
+      - One `item` per work item, parents before children
+      - Shared `System.AreaPath`, `System.IterationPath`, and tags in `defaults.fields`
+    fields:
+      Microsoft.VSTS.Common.Priority: 1
+      System.State: Active
+
+  - id: 4241
+    type: Task
+    title: Implement cascading YAML preset resolver
+    description: |
+      Replace the legacy string keys with the invariant local-id graph, then confirm the
+      result with `tfssync validate examples/01-presets-composition/manifest.yaml`.
+    fields:
+      Microsoft.VSTS.Scheduling.RemainingWork: 8
+      System.State: Closed
+    links:
+      parent: 4240
+      related:
+        - target: 4242
+          comment: Shares the REST client fixtures
+
+  - id: 4242
+    type: Task
+    title: Batch work items through workitemsbatch
+    description: |
+      Fetch up to 200 ids per `workitemsbatch` request with `$expand=relations`, so the
+      exporter can rebuild `links.parent` without one round trip per work item.
+    fields:
+      Microsoft.VSTS.Scheduling.RemainingWork: 4
+      System.State: Active
+    links:
+      parent: 4240

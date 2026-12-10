@@ -93,6 +93,103 @@ internal static class PlanRenderer
             + $"{plan.LinkCount} link(s).[/]");
     }
 
+    /// <summary>
+    /// Writes an online dry-run evaluation as a deterministic tree with explicit action markers.
+    /// </summary>
+    /// <param name="console">The target console.</param>
+    /// <param name="evaluation">The read-only online evaluation to render.</param>
+    public static void WriteOnline(IAnsiConsole console, OnlinePlanEvaluation evaluation)
+    {
+        ArgumentNullException.ThrowIfNull(console);
+        ArgumentNullException.ThrowIfNull(evaluation);
+
+        Tree tree = new Tree("[bold]Online dry run[/]");
+        Dictionary<string, TreeNode> nodes = new Dictionary<string, TreeNode>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (OnlinePlanItem evaluated in evaluation.Items)
+        {
+            SyncPlanItem item = evaluated.PlanItem;
+            StringBuilder label = new StringBuilder()
+                .Append(FormatAction(evaluated.Action))
+                .Append(" [bold]")
+                .Append(Markup.Escape(item.Reference))
+                .Append("[/]");
+
+            if (!string.IsNullOrWhiteSpace(item.Title))
+            {
+                label.Append(' ').Append(Markup.Escape(item.Title));
+            }
+
+            TreeNode node = item.ParentReference is not null
+                && nodes.TryGetValue(item.ParentReference, out TreeNode? parent)
+                ? parent.AddNode(label.ToString())
+                : tree.AddNode(label.ToString());
+
+            nodes[item.Reference] = node;
+
+            if (evaluated.Action == OnlinePlanAction.Error)
+            {
+                node.AddNode($"[red]ERROR {Markup.Escape(evaluated.ErrorMessage ?? "Unknown error")}[/]");
+                continue;
+            }
+
+            if (evaluated.ChangedFields.Count > 0)
+            {
+                node.AddNode($"[grey]FIELDS {Markup.Escape(string.Join(", ", evaluated.ChangedFields))}[/]");
+            }
+
+            if (evaluated.ParentDiff is { } parentDiff)
+            {
+                node.AddNode($"[grey]{FormatParentDiff(parentDiff)}[/]");
+            }
+
+            foreach (OnlineLinkChange change in evaluated.LinkChanges)
+            {
+                string sign = change.Kind == OnlineLinkChangeKind.Add ? "+" : "-";
+                node.AddNode(
+                    $"[grey]{sign} {Markup.Escape(ShortRelationType(change.RelationType))} -> {Markup.Escape(change.Target)}[/]");
+            }
+        }
+
+        console.Write(tree);
+        console.MarkupLine(
+            $"[grey]{evaluation.CreateCount} create(s), {evaluation.UpdateCount} update(s), "
+            + $"{evaluation.UnchangedCount} unchanged, {evaluation.ErrorCount} error(s).[/]");
+    }
+
+    private static string FormatAction(OnlinePlanAction action) => action switch
+    {
+        OnlinePlanAction.Create => "[green]CREATE[/]",
+        OnlinePlanAction.Update => "[yellow]UPDATE[/]",
+        OnlinePlanAction.Unchanged => "[grey]UNCHANGED[/]",
+        OnlinePlanAction.Error => "[red]ERROR[/]",
+        _ => "[grey]UNKNOWN[/]",
+    };
+
+    private static string FormatParentDiff(OnlineParentDiff diff)
+    {
+        string current = diff.CurrentParentId is { } currentId ? $"#{currentId}" : "(none)";
+        string desired;
+        if (diff.DesiredParentLocalId is { } localId)
+        {
+            desired = localId;
+        }
+        else if (diff.Detached)
+        {
+            desired = "(detach)";
+        }
+        else if (diff.DesiredParentId is { } desiredId)
+        {
+            desired = $"#{desiredId}";
+        }
+        else
+        {
+            desired = "(unchanged)";
+        }
+
+        return $"PARENT {current} -> {desired}";
+    }
+
     private static string FormatTarget(WorkItemLink link)
     {
         if (link.TargetLocalId is { } targetKey)

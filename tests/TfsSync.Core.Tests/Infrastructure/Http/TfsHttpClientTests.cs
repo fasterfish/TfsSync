@@ -258,6 +258,261 @@ public sealed class TfsHttpClientTests
     }
 
     [Fact]
+    public async Task GetWorkItemsBatchAsync_PostsSingleBatchWithRelationsExpand()
+    {
+        const string json = """
+        {
+          "count": 2,
+          "value": [
+            { "id": 42, "rev": 1, "fields": { "System.Title": "A" } },
+            { "id": 7, "rev": 2, "fields": { "System.Title": "B" } }
+          ]
+        }
+        """;
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, json);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+
+        IReadOnlyList<TfsWorkItem> items = await client.GetWorkItemsBatchAsync(
+            [42, 7],
+            TestContext.Current.CancellationToken);
+
+        items.Count.ShouldBe(2);
+        items[0].Id.ShouldBe(42);
+        items[0].Fields["System.Title"].ShouldBe("A");
+        items[1].Id.ShouldBe(7);
+        items[1].Rev.ShouldBe(2);
+
+        RecordedRequest request = handler.Requests.ShouldHaveSingleItem();
+        request.Method.ShouldBe(HttpMethod.Post);
+        request.ContentType.ShouldBe("application/json");
+        request.RequestUri!.AbsoluteUri.ShouldBe(
+            "https://dev.azure.com/org/_apis/wit/workitemsbatch?api-version=6.0");
+        request.Body.ShouldBe("""{"ids":[42,7],"$expand":"relations"}""");
+    }
+
+    [Fact]
+    public async Task GetWorkItemsBatchAsync_WithMoreThan200Ids_SendsChunkedRequests()
+    {
+        int[] ids = Enumerable.Range(1, 205).ToArray();
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler()
+            .EnqueueJson(HttpStatusCode.OK, """{"count":0,"value":[]}""")
+            .EnqueueJson(HttpStatusCode.OK, """{"count":0,"value":[]}""");
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+
+        IReadOnlyList<TfsWorkItem> items = await client.GetWorkItemsBatchAsync(
+            ids,
+            TestContext.Current.CancellationToken);
+
+        items.ShouldBeEmpty();
+        handler.Requests.Count.ShouldBe(2);
+
+        using JsonDocument first = JsonDocument.Parse(handler.Requests[0].Body);
+        JsonElement firstIds = first.RootElement.GetProperty("ids");
+        firstIds.GetArrayLength().ShouldBe(200);
+        firstIds[0].GetInt32().ShouldBe(1);
+        firstIds[199].GetInt32().ShouldBe(200);
+
+        using JsonDocument second = JsonDocument.Parse(handler.Requests[1].Body);
+        JsonElement secondIds = second.RootElement.GetProperty("ids");
+        secondIds.GetArrayLength().ShouldBe(5);
+        secondIds[0].GetInt32().ShouldBe(201);
+        secondIds[4].GetInt32().ShouldBe(205);
+    }
+
+    [Fact]
+    public async Task GetWorkItemsBatchAsync_DeduplicatesIdsAndReturnsRequestedOrder()
+    {
+        const string json = """
+        {
+          "count": 3,
+          "value": [
+            { "id": 9, "rev": 1, "fields": { "System.Title": "Nine" } },
+            { "id": 5, "rev": 1, "fields": { "System.Title": "Five" } },
+            { "id": 3, "rev": 1, "fields": { "System.Title": "Three" } }
+          ]
+        }
+        """;
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, json);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+
+        IReadOnlyList<TfsWorkItem> items = await client.GetWorkItemsBatchAsync(
+            [5, 3, 5, 9, 3],
+            TestContext.Current.CancellationToken);
+
+        items.Select(static item => item.Id).ShouldBe([5, 3, 9]);
+        handler.Requests.ShouldHaveSingleItem().Body.ShouldBe("""{"ids":[5,3,9],"$expand":"relations"}""");
+    }
+
+    [Fact]
+    public async Task GetWorkItemsBatchAsync_WithEmptyIds_MakesNoRequest()
+    {
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler();
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+
+        IReadOnlyList<TfsWorkItem> items = await client.GetWorkItemsBatchAsync(
+            [],
+            TestContext.Current.CancellationToken);
+
+        items.ShouldBeEmpty();
+        handler.Requests.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task GetWorkItemsBatchAsync_WithNonPositiveId_ThrowsArgumentOutOfRangeException(int id)
+    {
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler();
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+
+        await Should.ThrowAsync<ArgumentOutOfRangeException>(
+            () => client.GetWorkItemsBatchAsync([id], TestContext.Current.CancellationToken));
+
+        handler.Requests.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task GetWorkItemsBatchAsync_WithTransientServerError_RetriesAndSucceeds()
+    {
+        const string json = """{"count":1,"value":[{"id":42,"rev":1,"fields":{}}]}""";
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler()
+            .EnqueueStatus(HttpStatusCode.ServiceUnavailable)
+            .EnqueueJson(HttpStatusCode.OK, json);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(maxRetries: 2), handler);
+
+        IReadOnlyList<TfsWorkItem> items = await client.GetWorkItemsBatchAsync(
+            [42],
+            TestContext.Current.CancellationToken);
+
+        items.ShouldHaveSingleItem().Id.ShouldBe(42);
+        handler.Requests.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task GetWorkItemsBatchAsync_WithServerUrl_BuildsCollectionUri()
+    {
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler()
+            .EnqueueJson(HttpStatusCode.OK, """{"count":0,"value":[]}""");
+        using TfsHttpClient client = new TfsHttpClient(
+            CreateOptions("https://tfs.local/tfs/DefaultCollection"),
+            handler);
+
+        await client.GetWorkItemsBatchAsync([42], TestContext.Current.CancellationToken);
+
+        handler.Requests.ShouldHaveSingleItem().RequestUri!.AbsoluteUri.ShouldBe(
+            "https://tfs.local/tfs/DefaultCollection/_apis/wit/workitemsbatch?api-version=6.0");
+    }
+
+    [Fact]
+    public async Task GetWorkItemsBatchAsync_WithCloudUrl_BuildsOrganizationUri()
+    {
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler()
+            .EnqueueJson(HttpStatusCode.OK, """{"count":0,"value":[]}""");
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions("https://dev.azure.com/org"), handler);
+
+        await client.GetWorkItemsBatchAsync([42], TestContext.Current.CancellationToken);
+
+        handler.Requests.ShouldHaveSingleItem().RequestUri!.AbsoluteUri.ShouldBe(
+            "https://dev.azure.com/org/_apis/wit/workitemsbatch?api-version=6.0");
+    }
+
+    [Fact]
+    public async Task QueryWorkItemIdsAsync_WithFlatQuery_ReturnsOrderedDistinctIds()
+    {
+        const string json = """
+        {
+          "queryType": "flat",
+          "workItems": [ { "id": 3 }, { "id": 1 }, { "id": 3 } ]
+        }
+        """;
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, json);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+
+        IReadOnlyList<int> ids = await client.QueryWorkItemIdsAsync(
+            "My Project",
+            "SELECT [System.Id] FROM WorkItems",
+            TestContext.Current.CancellationToken);
+
+        ids.ShouldBe([3, 1]);
+        RecordedRequest request = handler.Requests.ShouldHaveSingleItem();
+        request.Method.ShouldBe(HttpMethod.Post);
+        request.ContentType.ShouldBe("application/json");
+        request.RequestUri!.AbsoluteUri.ShouldBe(
+            "https://dev.azure.com/org/My%20Project/_apis/wit/wiql?api-version=6.0");
+        request.Body.ShouldBe("""{"query":"SELECT [System.Id] FROM WorkItems"}""");
+    }
+
+    [Fact]
+    public async Task QueryWorkItemIdsAsync_WithTreeQuery_ReadsSourceAndTargetIdsWithoutDuplicates()
+    {
+        const string json = """
+        {
+          "queryType": "tree",
+          "workItemRelations": [
+            { "target": { "id": 1 } },
+            { "source": { "id": 1 }, "target": { "id": 2 } },
+            { "source": { "id": 2 }, "target": { "id": 2 } }
+          ]
+        }
+        """;
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, json);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+
+        IReadOnlyList<int> ids = await client.QueryWorkItemIdsAsync(
+            "Demo",
+            "SELECT [System.Id] FROM WorkItemLinks",
+            TestContext.Current.CancellationToken);
+
+        ids.ShouldBe([1, 2]);
+    }
+
+    [Fact]
+    public async Task QueryWorkItemIdsAsync_WithEmptyResponse_ReturnsNoIds()
+    {
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler()
+            .EnqueueJson(HttpStatusCode.OK, "{}");
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+
+        IReadOnlyList<int> ids = await client.QueryWorkItemIdsAsync(
+            "Demo",
+            "SELECT [System.Id] FROM WorkItems",
+            TestContext.Current.CancellationToken);
+
+        ids.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task QueryWorkItemIdsAsync_WithNonJsonBody_ThrowsTfsApiException()
+    {
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler()
+            .EnqueueJson(HttpStatusCode.OK, "<html><body>Sign in to TFS</body></html>");
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+
+        TfsApiException exception = await Should.ThrowAsync<TfsApiException>(
+            () => client.QueryWorkItemIdsAsync(
+                "Demo",
+                "SELECT [System.Id] FROM WorkItems",
+                TestContext.Current.CancellationToken));
+
+        exception.StatusCode.ShouldBe(HttpStatusCode.OK);
+        exception.ResponseBody.ShouldNotBeNull().ShouldContain("Sign in to TFS");
+        exception.InnerException.ShouldBeOfType<JsonException>();
+    }
+
+    [Fact]
+    public async Task QueryWorkItemIdsAsync_WithBlankArguments_ThrowsArgumentException()
+    {
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler();
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+
+        await Should.ThrowAsync<ArgumentException>(
+            () => client.QueryWorkItemIdsAsync(" ", "SELECT [System.Id] FROM WorkItems", TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<ArgumentException>(
+            () => client.QueryWorkItemIdsAsync("Demo", " ", TestContext.Current.CancellationToken));
+        handler.Requests.ShouldBeEmpty();
+    }
+
+    [Fact]
     public async Task GetWorkItemAsync_WithNonAuthoritativeInformation_ThrowsAuthenticationFailure()
     {
         using MockHttpMessageHandler handler = new MockHttpMessageHandler()
