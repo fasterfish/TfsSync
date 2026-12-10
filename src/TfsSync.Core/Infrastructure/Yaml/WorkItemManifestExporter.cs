@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using TfsSync.Core.Application;
+using TfsSync.Core.Application.Html;
 
 namespace TfsSync.Core.Infrastructure.Yaml;
 
@@ -30,9 +31,16 @@ public static class WorkItemManifestExporter
     /// <param name="fields">
     /// The already-filtered fields to write under <c>fields</c>; when omitted, every field of the work item is used.
     /// </param>
+    /// <param name="markdownConverter">
+    /// The optional converter that turns the raw HTML description into Markdown; when supplied the
+    /// description is exported as Markdown and <c>htmlProfile</c> is omitted.
+    /// </param>
     /// <returns>A YAML document ending with a newline.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="workItem"/> is <see langword="null"/>.</exception>
-    public static string Export(TfsWorkItem workItem, IReadOnlyDictionary<string, string>? fields = null)
+    public static string Export(
+        TfsWorkItem workItem,
+        IReadOnlyDictionary<string, string>? fields = null,
+        IHtmlToMarkdownConverter? markdownConverter = null)
     {
         ArgumentNullException.ThrowIfNull(workItem);
 
@@ -44,7 +52,7 @@ public static class WorkItemManifestExporter
         builder.Append("  - id: ").AppendLine(workItem.Id.ToString(CultureInfo.InvariantCulture));
         AppendOptionalScalar(builder, "    type: ", GetField(workItem.Fields, "System.WorkItemType"));
         AppendOptionalScalar(builder, "    title: ", GetField(workItem.Fields, WorkItemFields.Title));
-        AppendDescription(builder, GetField(workItem.Fields, WorkItemFields.Description));
+        AppendDescription(builder, GetField(workItem.Fields, WorkItemFields.Description), markdownConverter);
         AppendFields(builder, source);
         AppendLinks(builder, workItem.Relations);
         return builder.ToString();
@@ -72,22 +80,41 @@ public static class WorkItemManifestExporter
         builder.Append("  project: ").AppendLine(Quote(project));
     }
 
-    private static void AppendDescription(StringBuilder builder, string? description)
+    private static void AppendDescription(
+        StringBuilder builder,
+        string? description,
+        IHtmlToMarkdownConverter? markdownConverter)
     {
         if (string.IsNullOrWhiteSpace(description))
         {
             return;
         }
 
-        string normalized = description
-            .Replace("\r\n", "\n", StringComparison.Ordinal)
-            .Replace('\r', '\n')
-            .TrimEnd('\n');
-        string[] lines = normalized.Split('\n');
+        if (markdownConverter is not null)
+        {
+            string markdown = markdownConverter.Convert(description);
+            if (string.IsNullOrWhiteSpace(markdown))
+            {
+                return;
+            }
+
+            AppendDescriptionValue(builder, markdown);
+            return;
+        }
 
         // The server description is raw HTML; the plain profile keeps it from being wrapped again
         // in the tfs-description-content container when the manifest is rendered or applied.
         builder.AppendLine("    htmlProfile: plain");
+        AppendDescriptionValue(builder, description);
+    }
+
+    private static void AppendDescriptionValue(StringBuilder builder, string value)
+    {
+        string normalized = value
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n')
+            .TrimEnd('\n');
+        string[] lines = normalized.Split('\n');
 
         // An explicit indentation indicator keeps leading whitespace of the first content line intact;
         // without it YAML infers a deeper indentation and strips that whitespace.

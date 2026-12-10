@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using TfsSync.Core.Application;
 using TfsSync.Core.Application.Api;
+using TfsSync.Core.Application.Html;
 using TfsSync.Core.Infrastructure.Yaml;
 
 namespace TfsSync.Cli.Commands;
@@ -24,6 +25,13 @@ public sealed class InspectSettings : TfsConnectionSettings
     [CommandOption("--yaml")]
     [Description("Emit a single-item v0.8 YAML manifest on stdout instead of a table.")]
     public bool Yaml { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the HTML description is converted to Markdown in YAML output.
+    /// </summary>
+    [CommandOption("--markdown")]
+    [Description("Convert HTML descriptions to Markdown when used with --yaml.")]
+    public bool Markdown { get; set; }
 
     /// <summary>
     /// Gets or sets the comma-separated field selectors applied to table and YAML output.
@@ -55,6 +63,7 @@ internal sealed class InspectCommand : AsyncCommand<InspectSettings>
     private readonly StderrDiagnosticLogger _logger;
     private readonly IAnsiConsole _console;
     private readonly ITfsClientFactory _clientFactory;
+    private readonly IHtmlToMarkdownConverter _markdownConverter;
 
     /// <summary>
     /// Initializes the command.
@@ -62,15 +71,22 @@ internal sealed class InspectCommand : AsyncCommand<InspectSettings>
     /// <param name="logger">The opt-in diagnostic logger.</param>
     /// <param name="console">The console that receives command output.</param>
     /// <param name="clientFactory">The factory that creates the TFS client.</param>
-    public InspectCommand(StderrDiagnosticLogger logger, IAnsiConsole console, ITfsClientFactory clientFactory)
+    /// <param name="markdownConverter">The HTML-to-Markdown converter used by <c>--markdown</c>.</param>
+    public InspectCommand(
+        StderrDiagnosticLogger logger,
+        IAnsiConsole console,
+        ITfsClientFactory clientFactory,
+        IHtmlToMarkdownConverter markdownConverter)
     {
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentNullException.ThrowIfNull(console);
         ArgumentNullException.ThrowIfNull(clientFactory);
+        ArgumentNullException.ThrowIfNull(markdownConverter);
 
         _logger = logger;
         _console = console;
         _clientFactory = clientFactory;
+        _markdownConverter = markdownConverter;
     }
 
     /// <inheritdoc />
@@ -86,6 +102,12 @@ internal sealed class InspectCommand : AsyncCommand<InspectSettings>
         if (settings.Id <= 0)
         {
             _console.MarkupLine("[red]The work item id must be a positive integer.[/]");
+            return ExitCodes.InvalidInput;
+        }
+
+        if (settings.Markdown && !settings.Yaml)
+        {
+            _console.MarkupLine("[red]--markdown requires --yaml.[/]");
             return ExitCodes.InvalidInput;
         }
 
@@ -125,7 +147,10 @@ internal sealed class InspectCommand : AsyncCommand<InspectSettings>
 
                 if (settings.Yaml)
                 {
-                    string yaml = WorkItemManifestExporter.Export(workItem, selectedFields);
+                    string yaml = WorkItemManifestExporter.Export(
+                        workItem,
+                        selectedFields,
+                        settings.Markdown ? _markdownConverter : null);
                     TextWriter writer = _console.Profile.Out.Writer;
                     await writer.WriteAsync(yaml.AsMemory(), cancellationToken).ConfigureAwait(false);
                     await writer.FlushAsync(cancellationToken).ConfigureAwait(false);

@@ -233,6 +233,91 @@ public sealed class WorkItemManifestExporterTests
         rendered.Split("tfs-description-content", StringSplitOptions.None).Length.ShouldBe(2);
     }
 
+    [Fact]
+    public void Export_WithMarkdownConverter_EmitsMarkdownDescriptionAndOmitsPlainProfile()
+    {
+        const string description = "<div><p>Hello <strong>world</strong></p><ul><li>a</li><li>b</li></ul></div>";
+        TfsWorkItem workItem = CreateWorkItem() with
+        {
+            Fields = WithField(CreateWorkItem().Fields, WorkItemFields.Description, description),
+        };
+
+        string yaml = WorkItemManifestExporter.Export(workItem, null, new HtmlToMarkdownConverter())
+            .ReplaceLineEndings("\n");
+
+        yaml.ShouldContain("    description: |\n      Hello **world**\n\n      - a\n      - b");
+        yaml.ShouldNotContain("htmlProfile");
+    }
+
+    [Fact]
+    public void Export_WithMarkdownConverterAndEmptyMarkup_OmitsDescriptionAndProfile()
+    {
+        TfsWorkItem workItem = CreateWorkItem() with
+        {
+            Fields = WithField(CreateWorkItem().Fields, WorkItemFields.Description, "<div>   </div>"),
+        };
+
+        string yaml = WorkItemManifestExporter.Export(workItem, null, new HtmlToMarkdownConverter());
+
+        yaml.ShouldNotContain("htmlProfile");
+        yaml.ShouldNotContain("    description:");
+    }
+
+    [Fact]
+    public void Export_WithNullMarkdownConverter_KeepsRawHtmlAndPlainProfile()
+    {
+        string yaml = WorkItemManifestExporter.Export(CreateWorkItem(), null, null)
+            .ReplaceLineEndings("\n");
+
+        yaml.ShouldContain("    htmlProfile: plain\n    description: |\n      <div>Hello</div>");
+    }
+
+    [Fact]
+    public void Export_WithMarkdownConverter_RoundTripsToCanonicalTfsHtml()
+    {
+        const string description = """
+            <div class=tfs-description-content>
+            <p><strong>DoD</strong></p>
+            <ul>
+            <li>Reviewed</li>
+            <li>Tested with <a href="https://example.com">link</a></li>
+            </ul>
+            </div>
+            """;
+        TfsWorkItem workItem = CreateWorkItem() with
+        {
+            Fields = WithField(
+                WithField(CreateWorkItem().Fields, WorkItemFields.Description, description),
+                "System.TeamProject",
+                "Demo"),
+        };
+
+        string yaml = WorkItemManifestExporter.Export(workItem, null, new HtmlToMarkdownConverter());
+        yaml.ReplaceLineEndings("\n").ShouldNotContain("htmlProfile");
+
+        Result<ManifestDocument> loaded = new ManifestLoader().Parse(yaml);
+        loaded.IsSuccess.ShouldBeTrue();
+        ValidationReport report = ManifestValidator.Validate(
+            loaded.Value,
+            new PresetResolver(new PresetCatalog([])));
+
+        report.HasErrors.ShouldBeFalse();
+        report.Issues.ShouldBeEmpty();
+        ResolvedWorkItem item = report.Items.ShouldHaveSingleItem();
+        item.Project.ShouldBe("Demo");
+
+        MarkdownCanonicalizer canonicalizer = new(new HtmlTransformer());
+        string rendered = canonicalizer.Canonicalize(
+            item.Spec.Description,
+            HtmlStyleProfileParser.ParseOrDefault(item.Spec.HtmlProfile));
+
+        rendered.ShouldStartWith("<div class=\"tfs-description-content\">");
+        rendered.Split("tfs-description-content", StringSplitOptions.None).Length.ShouldBe(2);
+        rendered.ShouldContain("<strong>DoD</strong>");
+        rendered.ShouldContain("<li>Reviewed</li>");
+        rendered.ShouldContain("<a href=\"https://example.com\">link</a>");
+    }
+
     private static Dictionary<string, string> WithField(
         IReadOnlyDictionary<string, string> fields,
         string name,
