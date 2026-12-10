@@ -97,6 +97,73 @@ internal static class ApplyJsonWriter
         Write(console, JsonSerializer.Serialize(payload, CliJsonContext.Default.ApplyLiveJson));
     }
 
+    /// <summary>
+    /// Writes the online read-only dry-run payload for <paramref name="evaluation"/>.
+    /// </summary>
+    /// <param name="console">The target console.</param>
+    /// <param name="evaluation">The online evaluation to serialize.</param>
+    public static void WriteOnlineDryRun(IAnsiConsole console, OnlinePlanEvaluation evaluation)
+    {
+        ArgumentNullException.ThrowIfNull(console);
+        ArgumentNullException.ThrowIfNull(evaluation);
+
+        ApplyOnlineDryRunJson payload = new ApplyOnlineDryRunJson
+        {
+            DryRun = true,
+            Online = true,
+            CreateCount = evaluation.CreateCount,
+            UpdateCount = evaluation.UpdateCount,
+            UnchangedCount = evaluation.UnchangedCount,
+            ErrorCount = evaluation.ErrorCount,
+            Items =
+            [
+                .. evaluation.Items.Select(static item => new ApplyOnlineDryRunItemJson
+                {
+                    LocalId = item.PlanItem.LocalId,
+                    Id = item.PlanItem.TfsId,
+                    Action = FormatOnlineAction(item.Action),
+                    CurrentRev = item.CurrentRev,
+                    WorkItemType = item.PlanItem.WorkItemType,
+                    Title = item.PlanItem.Title,
+                    ChangedFields = [.. item.ChangedFields],
+                    ParentChange = item.ParentDiff is { } parent
+                        ? new ApplyOnlineParentChangeJson
+                        {
+                            CurrentParentId = parent.CurrentParentId,
+                            DesiredParentId = parent.DesiredParentId,
+                            DesiredParentLocalId = parent.DesiredParentLocalId,
+                            Detached = parent.Detached,
+                        }
+                        : null,
+                    LinkChanges =
+                    [
+                        .. item.LinkChanges.Select(static change => new ApplyOnlineLinkChangeJson
+                        {
+                            RelationType = change.RelationType,
+                            Kind = FormatLinkKind(change.Kind),
+                            Target = change.Target,
+                        })
+                    ],
+                    Error = item.ErrorMessage,
+                })
+            ],
+        };
+
+        Write(console, JsonSerializer.Serialize(payload, CliJsonContext.Default.ApplyOnlineDryRunJson));
+    }
+
+    private static string FormatOnlineAction(OnlinePlanAction action) => action switch
+    {
+        OnlinePlanAction.Create => "create",
+        OnlinePlanAction.Update => "update",
+        OnlinePlanAction.Unchanged => "unchanged",
+        OnlinePlanAction.Error => "error",
+        _ => "unknown",
+    };
+
+    private static string FormatLinkKind(OnlineLinkChangeKind kind) =>
+        kind == OnlineLinkChangeKind.Add ? "add" : "remove";
+
     private static string FormatOutcome(SyncItemOutcome outcome) => outcome switch
     {
         SyncItemOutcome.Created => "created",

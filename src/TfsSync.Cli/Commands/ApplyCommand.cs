@@ -1,7 +1,7 @@
+using System.ComponentModel;
 using TfsSync.Core.Application.Api;
 using TfsSync.Core.Application.Html;
 using TfsSync.Core.Application.Sync;
-using TfsSync.Core.Infrastructure.Http;
 using TfsSync.Core.Infrastructure.Yaml;
 
 namespace TfsSync.Cli.Commands;
@@ -30,6 +30,13 @@ public sealed class ApplySettings : TfsConnectionSettings
     public bool DryRun { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether <c>--dry-run</c> compares the plan with the live TFS state.
+    /// </summary>
+    [CommandOption("--online")]
+    [Description("With --dry-run, compares the plan with the live TFS state (read-only).")]
+    public bool Online { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether created identifiers are written back into the manifest.
     /// </summary>
     [CommandOption("--write-back")]
@@ -55,6 +62,7 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
 {
     private readonly ManifestService _manifests;
     private readonly IDescriptionCanonicalizer _canonicalizer;
+    private readonly ITfsClientFactory _clientFactory;
     private readonly StderrDiagnosticLogger _logger;
     private readonly IAnsiConsole _console;
     private readonly IAnsiConsole _errorConsole;
@@ -64,24 +72,28 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
     /// </summary>
     /// <param name="manifests">The manifest loader.</param>
     /// <param name="canonicalizer">The Markdown renderer.</param>
+    /// <param name="clientFactory">The factory that creates and releases the TFS client.</param>
     /// <param name="logger">The opt-in diagnostic logger.</param>
     /// <param name="console">The console that receives machine-readable output.</param>
     /// <param name="errorWriter">The writer that receives human-readable errors in JSON mode.</param>
     public ApplyCommand(
         ManifestService manifests,
         IDescriptionCanonicalizer canonicalizer,
+        ITfsClientFactory clientFactory,
         StderrDiagnosticLogger logger,
         IAnsiConsole console,
         TextWriter errorWriter)
     {
         ArgumentNullException.ThrowIfNull(manifests);
         ArgumentNullException.ThrowIfNull(canonicalizer);
+        ArgumentNullException.ThrowIfNull(clientFactory);
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentNullException.ThrowIfNull(console);
         ArgumentNullException.ThrowIfNull(errorWriter);
 
         _manifests = manifests;
         _canonicalizer = canonicalizer;
+        _clientFactory = clientFactory;
         _logger = logger;
         _console = console;
         _errorConsole = AnsiConsole.Create(new AnsiConsoleSettings
@@ -106,6 +118,12 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
         if (settings.WriteBack && settings.NoWriteBack)
         {
             messages.MarkupLine("[red]Pass either --write-back or --no-write-back, not both.[/]");
+            return ExitCodes.InvalidInput;
+        }
+
+        if (settings.Online && !settings.DryRun)
+        {
+            messages.MarkupLine("[red]--online requires --dry-run; live apply never reads a diff.[/]");
             return ExitCodes.InvalidInput;
         }
 
@@ -138,6 +156,12 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
 
         if (settings.DryRun)
         {
+            if (settings.Online)
+            {
+                return await ExecuteOnlineDryRunAsync(messages, settings, validated, plan, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
             _logger.Log("cli", "apply: dry run, no TFS requests will be sent");
             return ExecuteDryRun(_console, messages, settings, validated, plan);
         }
@@ -153,42 +177,49 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
         try
         {
             _logger.Log("cli", $"apply: executing {plan.Items.Count} work item(s)");
-            using TfsHttpClient client = new TfsHttpClient(connection.Options, _logger);
-            SyncExecutor executor = new SyncExecutor(client, connection.Options.BaseUrl, _logger);
-            SyncExecutionResult result = await executor
-                .ExecuteAsync(plan, cancellationToken)
-                .ConfigureAwait(false);
-
-            bool writeBackApplied = false;
-            bool writeBack = settings.WriteBack
-                || (!settings.NoWriteBack && validated.Manifest.WriteBack);
-
-            if (writeBack)
+            ITfsClient client = _clientFactory.Create(connection.Options);
+            try
             {
-                int writeBackResult = WriteBackCreatedIds(
-                    messages,
-                    settings,
-                    validated,
-                    plan,
-                    result,
-                    quiet: settings.Json,
-                    out writeBackApplied);
-                if (writeBackResult != ExitCodes.Success)
+                SyncExecutor executor = new SyncExecutor(client, connection.Options.BaseUrl, _logger);
+                SyncExecutionResult result = await executor
+                    .ExecuteAsync(plan, cancellationToken)
+                    .ConfigureAwait(false);
+
+                bool writeBackApplied = false;
+                bool writeBack = settings.WriteBack
+                    || (!settings.NoWriteBack && validated.Manifest.WriteBack);
+
+                if (writeBack)
                 {
-                    return writeBackResult;
+                    int writeBackResult = WriteBackCreatedIds(
+                        messages,
+                        settings,
+                        validated,
+                        plan,
+                        result,
+                        quiet: settings.Json,
+                        out writeBackApplied);
+                    if (writeBackResult != ExitCodes.Success)
+                    {
+                        return writeBackResult;
+                    }
                 }
-            }
 
-            if (settings.Json)
-            {
-                ApplyJsonWriter.WriteLive(_console, result, writeBackApplied);
-            }
-            else
-            {
-                ReportWriter.WriteExecution(_console, result);
-            }
+                if (settings.Json)
+                {
+                    ApplyJsonWriter.WriteLive(_console, result, writeBackApplied);
+                }
+                else
+                {
+                    ReportWriter.WriteExecution(_console, result);
+                }
 
-            return result.HasFailures ? ExitCodes.RuntimeError : ExitCodes.Success;
+                return result.HasFailures ? ExitCodes.RuntimeError : ExitCodes.Success;
+            }
+            finally
+            {
+                _clientFactory.Release(client);
+            }
         }
         catch (TfsApiException exception)
         {
@@ -236,6 +267,66 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
         PlanRenderer.Write(outputConsole, plan);
         outputConsole.MarkupLine("[yellow]Dry run[/] — no TFS requests were sent.");
         return ExitCodes.Success;
+    }
+
+    private async Task<int> ExecuteOnlineDryRunAsync(
+        IAnsiConsole messages,
+        ApplySettings settings,
+        ValidatedManifest validated,
+        SyncPlan plan,
+        CancellationToken cancellationToken)
+    {
+        TfsConnectionResolution connection = ResolveConnection(settings, validated.Manifest.Tfs);
+        if (connection.Options is null)
+        {
+            messages.MarkupLine($"[red]{Markup.Escape(connection.Error ?? "Invalid TFS configuration.")}[/]");
+            return ExitCodes.InvalidInput;
+        }
+
+        try
+        {
+            _logger.Log("cli", "apply: online dry run, reading current TFS state");
+            ITfsClient client = _clientFactory.Create(connection.Options);
+            try
+            {
+                OnlinePlanEvaluator evaluator = new OnlinePlanEvaluator(client, _logger);
+                OnlinePlanEvaluation evaluation = await evaluator
+                    .EvaluateAsync(plan, cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (settings.Json)
+                {
+                    ApplyJsonWriter.WriteOnlineDryRun(_console, evaluation);
+                }
+                else
+                {
+                    PlanRenderer.WriteOnline(_console, evaluation);
+                    _console.MarkupLine(
+                        "[yellow]Online dry run[/] — read current TFS state; no changes were written.");
+                }
+
+                return evaluation.HasErrors ? ExitCodes.RuntimeError : ExitCodes.Success;
+            }
+            finally
+            {
+                _clientFactory.Release(client);
+            }
+        }
+        catch (TfsApiException exception)
+        {
+            messages.MarkupLine($"[red]{Markup.Escape(exception.Message)}[/]");
+            return ExitCodes.RuntimeError;
+        }
+        catch (HttpRequestException exception)
+        {
+            messages.MarkupLine($"[red]{Markup.Escape(exception.Message)}[/]");
+            return ExitCodes.RuntimeError;
+        }
+        catch (OperationCanceledException)
+        {
+            messages.MarkupLine("[yellow]Apply cancelled.[/]");
+            return ExitCodes.RuntimeError;
+        }
     }
 
     private int WriteBackCreatedIds(
