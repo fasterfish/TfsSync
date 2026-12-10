@@ -40,6 +40,28 @@ public interface ITfsClient
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Gets multiple work items, including their relations, in chunked batch requests.
+    /// </summary>
+    /// <param name="ids">The numeric work item identifiers; duplicates are ignored.</param>
+    /// <param name="cancellationToken">A token that cancels the requests.</param>
+    /// <returns>The work items the server returned, ordered to match the requested identifiers.</returns>
+    Task<IReadOnlyList<TfsWorkItem>> GetWorkItemsBatchAsync(
+        IReadOnlyList<int> ids,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Runs a WIQL query and returns the identifiers of the matching work items.
+    /// </summary>
+    /// <param name="project">The Azure DevOps project name or identifier.</param>
+    /// <param name="wiql">The Work Item Query Language query text.</param>
+    /// <param name="cancellationToken">A token that cancels the request.</param>
+    /// <returns>The matching positive work item identifiers in query order, without duplicates.</returns>
+    Task<IReadOnlyList<int>> QueryWorkItemIdsAsync(
+        string project,
+        string wiql,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Gets the reference names of the fields that the server marks read-only for a project.
     /// </summary>
     /// <param name="project">The Azure DevOps project name or identifier.</param>

@@ -79,6 +79,6 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 ## Phase 10: Online Dry-Run Diff, HTML-to-Markdown Export & Multi-Item Pull (ADR-0007, ADR-0008)
 - [x] Step 1: `apply --dry-run --online` read-only diff — `OnlinePlanEvaluator` (fields, tags, parent, links), tree & JSON rendering, exit codes, and unit/CLI tests proving no writes and zero HTTP for plain `--dry-run`.
 - [x] Step 2: `IHtmlToMarkdownConverter` / `HtmlToMarkdownConverter` and `inspect --yaml --markdown` (ADR-0007).
-- [ ] Step 3: `workitemsbatch` + `wiql` in `ITfsClient`/`TfsHttpClient`, `WorkItemTreeLoader`, and multi-item export with `defaults:` deduplication (ADR-0008).
+- [x] Step 3: `workitemsbatch` + `wiql` in `ITfsClient`/`TfsHttpClient`, `WorkItemTreeLoader`, and multi-item export with `defaults:` deduplication (ADR-0008).
 - [ ] Step 4: `tfssync pull` CLI command with `--ids`, `--wiql`, `--depth`, `--output`, and tests.
 - [ ] Step 5: Stage 5 parity audit (`examples/`, `README.md`, `docs/SPEC.md`, `CHANGELOG.md`, `docs/PROGRESS.md`) for `v0.10.0`.

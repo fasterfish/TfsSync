@@ -1,5 +1,6 @@
 using TfsSync.Core.Application;
 using TfsSync.Core.Application.Html;
+using TfsSync.Core.Application.Sync;
 using TfsSync.Core.Domain;
 using TfsSync.Core.Infrastructure.Markdown;
 using TfsSync.Core.Infrastructure.Yaml;
@@ -316,6 +317,207 @@ public sealed class WorkItemManifestExporterTests
         rendered.ShouldContain("<strong>DoD</strong>");
         rendered.ShouldContain("<li>Reviewed</li>");
         rendered.ShouldContain("<a href=\"https://example.com\">link</a>");
+    }
+
+    [Fact]
+    public void ExportMany_OrdersParentBeforeChildWhenInputIsChildFirst()
+    {
+        TfsWorkItem parent = CreateExportItem(1, "Parent", "parent-note", null);
+        TfsWorkItem child = CreateExportItem(2, "Child", "child-note", null, parentId: 1);
+
+        string yaml = WorkItemManifestExporter.ExportMany([child, parent]);
+
+        ManifestYaml document = YamlDocumentSupport.CreateDeserializer().Deserialize<ManifestYaml>(yaml);
+        List<WorkItemYaml> items = document.Items.ShouldNotBeNull();
+        items.Count.ShouldBe(2);
+        items[0].Id.ShouldNotBeNull().TfsId.ShouldBe(1);
+        items[1].Id.ShouldNotBeNull().TfsId.ShouldBe(2);
+        items[1].Links.ShouldNotBeNull()["parent"].Target.ShouldNotBeNull().Id.ShouldBe(1);
+    }
+
+    [Fact]
+    public void ExportMany_ExtractsSharedScalarsAndTagsIntoDefaults()
+    {
+        TfsWorkItem parent = CreateExportItem(1, "Parent", "parent-note", null, tags: "alpha; beta");
+        TfsWorkItem child = CreateExportItem(2, "Child", "child-note", null, parentId: 1, tags: "beta ;  ALPHA");
+
+        string yaml = WorkItemManifestExporter.ExportMany([parent, child]).ReplaceLineEndings("\n");
+
+        yaml.ShouldContain(
+            "defaults:\n  fields:\n    Microsoft.VSTS.Common.Priority: '2'\n"
+            + "    System.State: Active\n    System.Tags:\n      - alpha\n      - beta\nitems:");
+
+        ManifestYaml document = YamlDocumentSupport.CreateDeserializer().Deserialize<ManifestYaml>(yaml);
+        Dictionary<string, object?> defaults = document.Defaults.ShouldNotBeNull().Fields.ShouldNotBeNull();
+        defaults.ShouldContainKey(WorkItemFields.Tags);
+        defaults.ShouldContainKey("System.State");
+        defaults.ShouldNotContainKey("Custom.Notes");
+
+        List<WorkItemYaml> items = document.Items.ShouldNotBeNull();
+        items.Count.ShouldBe(2);
+        Dictionary<string, object?> parentFields = items[0].Fields.ShouldNotBeNull();
+        parentFields.ShouldNotContainKey(WorkItemFields.Tags);
+        parentFields.ShouldNotContainKey("System.State");
+        parentFields["Custom.Notes"].ShouldBe("parent-note");
+        Dictionary<string, object?> childFields = items[1].Fields.ShouldNotBeNull();
+        childFields.ShouldNotContainKey(WorkItemFields.Tags);
+        childFields["Custom.Notes"].ShouldBe("child-note");
+    }
+
+    [Fact]
+    public void ExportMany_WithExtractDefaultsFalse_KeepsEveryFieldOnEachItem()
+    {
+        TfsWorkItem parent = CreateExportItem(1, "Parent", "parent-note", null);
+        TfsWorkItem child = CreateExportItem(2, "Child", "child-note", null, parentId: 1);
+
+        string yaml = WorkItemManifestExporter.ExportMany([parent, child], extractDefaults: false)
+            .ReplaceLineEndings("\n");
+
+        yaml.ShouldNotContain("defaults:");
+        yaml.Split("System.State:").Length.ShouldBe(3);
+        yaml.Split("System.Tags:").Length.ShouldBe(3);
+    }
+
+    [Fact]
+    public void ExportMany_WithSharedProject_EmitsTfsProject()
+    {
+        TfsWorkItem parent = CreateExportItem(1, "Parent", "parent-note", "Demo");
+        TfsWorkItem child = CreateExportItem(2, "Child", "child-note", "demo", parentId: 1);
+
+        string yaml = WorkItemManifestExporter.ExportMany([parent, child]).ReplaceLineEndings("\n");
+
+        yaml.ShouldStartWith("version: \"1\"\ntfs:\n  project: Demo\n");
+    }
+
+    [Fact]
+    public void ExportMany_WithMixedProjects_OmitsTfsBlock()
+    {
+        TfsWorkItem parent = CreateExportItem(1, "Parent", "parent-note", "Demo");
+        TfsWorkItem child = CreateExportItem(2, "Child", "child-note", "Other", parentId: 1);
+
+        string yaml = WorkItemManifestExporter.ExportMany([parent, child]);
+
+        yaml.ShouldNotContain("tfs:");
+    }
+
+    [Fact]
+    public void ExportMany_WithoutProjects_OmitsTfsBlock()
+    {
+        TfsWorkItem parent = CreateExportItem(1, "Parent", "parent-note", null);
+        TfsWorkItem child = CreateExportItem(2, "Child", "child-note", null, parentId: 1);
+
+        string yaml = WorkItemManifestExporter.ExportMany([parent, child]);
+
+        yaml.ShouldNotContain("tfs:");
+    }
+
+    [Fact]
+    public void ExportMany_WithNoItems_EmitsEmptyItemsSequence()
+    {
+        string yaml = WorkItemManifestExporter.ExportMany([]);
+
+        yaml.ShouldBe("version: \"1\"\nitems: []\n");
+    }
+
+    [Fact]
+    public void ExportMany_WithSingleItem_MatchesSingleItemExport()
+    {
+        TfsWorkItem workItem = CreateExportItem(1, "Parent", "parent-note", "Demo");
+
+        string many = WorkItemManifestExporter.ExportMany([workItem]);
+        string single = WorkItemManifestExporter.Export(workItem);
+
+        many.ShouldBe(single);
+        many.ShouldNotContain("defaults:");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExportMany_RoundTripsThroughLoaderValidatorAndPlanner(bool useMarkdown)
+    {
+        const string parentDescription = "<div><p>Parent <strong>body</strong></p></div>";
+        const string childDescription = "<div><p>Child <em>body</em></p><ul><li>a</li><li>b</li></ul></div>";
+        TfsWorkItem parent = CreateExportItem(1, "Parent", "parent-note", "Demo", parentDescription, tags: "alpha; beta");
+        TfsWorkItem child = CreateExportItem(
+            2,
+            "Child",
+            "child-note",
+            "Demo",
+            childDescription,
+            parentId: 1,
+            tags: "beta; alpha");
+        IHtmlToMarkdownConverter? converter = useMarkdown ? new HtmlToMarkdownConverter() : null;
+
+        string yaml = WorkItemManifestExporter.ExportMany([child, parent], null, converter);
+        yaml.ReplaceLineEndings("\n").ShouldContain("defaults:\n  fields:");
+
+        Result<ManifestDocument> loaded = new ManifestLoader().Parse(yaml);
+        loaded.IsSuccess.ShouldBeTrue();
+        ValidationReport report = ManifestValidator.Validate(
+            loaded.Value,
+            new PresetResolver(new PresetCatalog([])));
+
+        report.HasErrors.ShouldBeFalse();
+        report.Issues.ShouldBeEmpty();
+        report.Items.Count.ShouldBe(2);
+        ResolvedWorkItem first = report.Items[0];
+        first.Id.TfsId.ShouldBe(1);
+        first.Spec.Tags.ShouldBe(["alpha", "beta"]);
+        first.Spec.Fields["System.State"].ShouldBe("Active");
+        first.Spec.Fields["Custom.Notes"].ShouldBe("parent-note");
+        ResolvedWorkItem second = report.Items[1];
+        second.Id.TfsId.ShouldBe(2);
+        second.Parent.ShouldNotBeNull().Id.ShouldBe(1);
+        second.Spec.Tags.ShouldBe(["alpha", "beta"]);
+        second.Spec.Fields["System.State"].ShouldBe("Active");
+        second.Spec.Fields["Custom.Notes"].ShouldBe("child-note");
+
+        Result<SyncPlan> plan = SyncPlanner.Create(
+            report.Items,
+            null,
+            new MarkdownCanonicalizer(new HtmlTransformer()));
+
+        plan.IsSuccess.ShouldBeTrue();
+        plan.Value.Items.Count.ShouldBe(2);
+        plan.Value.Items[0].TfsId.ShouldBe(1);
+        plan.Value.Items[1].TfsId.ShouldBe(2);
+        plan.Value.Items[1].ParentId.ShouldBe(1);
+        plan.Value.Items[1].Tags.ShouldBe(["alpha", "beta"]);
+    }
+
+    private static TfsWorkItem CreateExportItem(
+        int id,
+        string title,
+        string notes,
+        string? project,
+        string description = "<div>Description</div>",
+        int? parentId = null,
+        string tags = "alpha; beta")
+    {
+        Dictionary<string, string> fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["System.WorkItemType"] = "Feature",
+            ["System.Title"] = title,
+            ["System.Description"] = description,
+            ["System.Tags"] = tags,
+            ["System.State"] = "Active",
+            ["Microsoft.VSTS.Common.Priority"] = "2",
+            ["Custom.Notes"] = notes,
+        };
+        if (project is not null)
+        {
+            fields["System.TeamProject"] = project;
+        }
+
+        return new TfsWorkItem
+        {
+            Id = id,
+            Fields = fields,
+            Relations = parentId is { } parent
+                ? [CreateRelation(WorkItemFields.ParentRelation, parent)]
+                : [],
+        };
     }
 
     private static Dictionary<string, string> WithField(
