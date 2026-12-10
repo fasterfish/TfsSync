@@ -55,15 +55,23 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 - [x] Add `LICENSE` (MIT) and comprehensive `README.md` (quickstart, CLI reference, fields and presets, Server vs Cloud config, single-file releases).
 - [x] Verify format, Release build (0 warnings), and all offline tests.
 
-## Phase 7: Live E2E Integration Tests (Azure DevOps Services Cloud Sandbox)
-- [ ] Implement opt-in integration tests in `tests/TfsSync.Integration.Tests` tagged `[Trait("Category", "Integration")]`:
-  - Auto-skip gracefully when `TFS_INTEGRATION_URL`, `TFS_INTEGRATION_PROJECT`, or `TFS_INTEGRATION_PAT` are missing.
-  - Test full lifecycle against free Azure DevOps Services using `api-version=6.0`: create Feature -> Task hierarchy with Markdown table/code, inspect both via API, verify HTML & `Hierarchy-Reverse` parent link, update Task title/tags, and clean up created items in `DisposeAsync()`.
-- [ ] Document sandbox setup (Agile process template, least-privilege PAT scope) in `README.md`.
-- [ ] Verify format, Release build (0 warnings), offline tests, and (if env vars are configured) live integration tests.
+## Phase 7: Live E2E Integration Tests (Azure DevOps Services Cloud Sandbox) — DEFERRED
+- [~] Deferred/dropped: live E2E integration tests are **not pursued** due to environment constraints (no stable Azure DevOps Services sandbox or credentials available); they are not part of the `v0.9.0` release gate.
+- [~] Opt-in tests in `tests/TfsSync.Integration.Tests` (`[Trait("Category", "Integration")]`): Feature -> Task lifecycle with Markdown table/code, HTML & `Hierarchy-Reverse` verification, Task title/tags update, `DisposeAsync()` cleanup — not implemented.
+- [~] Dropped: document sandbox setup (Agile process template, least-privilege PAT scope) in `README.md`.
+- [~] Superseded: live integration verification; the offline suite (format, Release build, offline tests) remains the release gate.
 
 ## Phase 8: Manifest v0.8.0 Unification & Collection Policies (ADR-0005) `[ADR-REQUIRED]`
 - [x] Step 1 — Domain/YAML/presets: `WorkItemTemplate`/`Preset`/`WorkItem`, unified `id`, `FieldValue`, dictionary `links` + `LinkTarget.Comment`, `inherit`/`reconcile` models, legacy-property rejection, recursive preset inheritance/cycles, and collection merge policies.
 - [x] Step 2 - Planner/Diff/Reconcile: local-id graph edges, parent detach, append/replace field and per-link-type reconciliation.
 - [x] Step 3 - CLI/JSON schema/docs: regenerate `schemas/*.json`, migrate README and `docs/validation-codes.md`, retire 1011/1012/1018, and implement v0.8 `ManifestIdPatcher` write-back.
 - [x] Verify format, Release build (0 warnings), and all offline tests.
+
+## Phase 9: Single-Item YAML Export via `inspect --yaml` (ADR-0006) `[ADR-REQUIRED]`
+- [x] Step 1 (docs): ADR-0006 accepted, Phase 7 dropped due to environment constraints, plan/progress refreshed.
+- [x] Core field filtering: offline editable-field filter by default, `--all-fields`, `--fields` with comma-separated names and prefix masks such as `Custom.*`, plus optional server `readOnly` field skip.
+- [x] Single-item v0.8 YAML manifest export: `id` as integer for `UPDATE`, `type`, `title`, raw HTML `description`, editable `fields`, and `links` including `parent` and comments.
+- [x] CLI `InspectSettings` / `InspectCommand` integration (`--yaml`, `--fields`, `--all-fields`, optional server read-only skip) preserving `stdout`/`stderr` separation and exit codes `0`/`1`/`2`.
+- [x] Unit and CLI tests covering filtering, masks, export shape, and error paths.
+- [x] Full Stage 4 verification: `dotnet format --verify-no-changes`, `dotnet build -c Release`, offline tests.
+- [x] Stage 5 parity audit: README CLI reference and `inspect 4242 --yaml` example, `--skip-server-readonly` help text and ADR-0006 wording aligned to project field metadata (`_apis/wit/fields`), `docs/SPEC.md` updated, `CHANGELOG.md` / plan / progress refreshed for `v0.9.0`.

@@ -1,6 +1,8 @@
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
+using TfsSync.Core.Application;
 using TfsSync.Core.Application.Api;
-using TfsSync.Core.Infrastructure.Http;
+using TfsSync.Core.Infrastructure.Yaml;
 
 namespace TfsSync.Cli.Commands;
 
@@ -15,6 +17,34 @@ public sealed class InspectSettings : TfsConnectionSettings
     [CommandArgument(0, "<id>")]
     [Description("Numeric work item identifier.")]
     public int Id { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a single-item v0.8 YAML manifest is written to stdout.
+    /// </summary>
+    [CommandOption("--yaml")]
+    [Description("Emit a single-item v0.8 YAML manifest on stdout instead of a table.")]
+    public bool Yaml { get; set; }
+
+    /// <summary>
+    /// Gets or sets the comma-separated field selectors applied to table and YAML output.
+    /// </summary>
+    [CommandOption("--fields <LIST>")]
+    [Description("Comma-separated field names or trailing-wildcard masks (for example Custom.*,Microsoft.VSTS.*).")]
+    public string? Fields { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether system, audit, and read-only fields are kept.
+    /// </summary>
+    [CommandOption("--all-fields")]
+    [Description("Include system, audit, and read-only fields that are hidden by default.")]
+    public bool AllFields { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the server read-only field metadata is queried and applied.
+    /// </summary>
+    [CommandOption("--skip-server-readonly")]
+    [Description("Query project field metadata (_apis/wit/fields) and hide fields the server marks read-only.")]
+    public bool SkipServerReadOnly { get; set; }
 }
 
 /// <summary>
@@ -24,19 +54,23 @@ internal sealed class InspectCommand : AsyncCommand<InspectSettings>
 {
     private readonly StderrDiagnosticLogger _logger;
     private readonly IAnsiConsole _console;
+    private readonly ITfsClientFactory _clientFactory;
 
     /// <summary>
     /// Initializes the command.
     /// </summary>
     /// <param name="logger">The opt-in diagnostic logger.</param>
     /// <param name="console">The console that receives command output.</param>
-    public InspectCommand(StderrDiagnosticLogger logger, IAnsiConsole console)
+    /// <param name="clientFactory">The factory that creates the TFS client.</param>
+    public InspectCommand(StderrDiagnosticLogger logger, IAnsiConsole console, ITfsClientFactory clientFactory)
     {
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentNullException.ThrowIfNull(console);
+        ArgumentNullException.ThrowIfNull(clientFactory);
 
         _logger = logger;
         _console = console;
+        _clientFactory = clientFactory;
     }
 
     /// <inheritdoc />
@@ -72,13 +106,40 @@ internal sealed class InspectCommand : AsyncCommand<InspectSettings>
         try
         {
             _logger.Log("cli", $"inspect: fetching work item #{settings.Id}");
-            using TfsHttpClient client = new TfsHttpClient(connection.Options, _logger);
-            TfsWorkItem workItem = await client
-                .GetWorkItemAsync(settings.Id, cancellationToken)
-                .ConfigureAwait(false);
+            ITfsClient client = _clientFactory.Create(connection.Options);
+            try
+            {
+                TfsWorkItem workItem = await client
+                    .GetWorkItemAsync(settings.Id, cancellationToken)
+                    .ConfigureAwait(false);
 
-            _logger.Log("cli", $"inspect: received work item #{workItem.Id} rev {workItem.Rev}");
-            WorkItemWriter.Write(_console, workItem);
+                _logger.Log("cli", $"inspect: received work item #{workItem.Id} rev {workItem.Rev}");
+                IReadOnlySet<string>? serverReadOnlyFields = settings.SkipServerReadOnly
+                    ? await GetServerReadOnlyFieldsAsync(client, workItem, cancellationToken).ConfigureAwait(false)
+                    : null;
+                IReadOnlyDictionary<string, string> selectedFields = WorkItemFieldSelector.Select(
+                    workItem.Fields,
+                    settings.Fields,
+                    settings.AllFields,
+                    serverReadOnlyFields);
+
+                if (settings.Yaml)
+                {
+                    string yaml = WorkItemManifestExporter.Export(workItem, selectedFields);
+                    TextWriter writer = _console.Profile.Out.Writer;
+                    await writer.WriteAsync(yaml.AsMemory(), cancellationToken).ConfigureAwait(false);
+                    await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    WorkItemWriter.Write(_console, workItem, selectedFields);
+                }
+            }
+            finally
+            {
+                _clientFactory.Release(client);
+            }
+
             return ExitCodes.Success;
         }
         catch (TfsApiException exception)
@@ -96,5 +157,36 @@ internal sealed class InspectCommand : AsyncCommand<InspectSettings>
             _console.MarkupLine("[yellow]Inspect cancelled.[/]");
             return ExitCodes.RuntimeError;
         }
+    }
+
+    private async Task<IReadOnlySet<string>> GetServerReadOnlyFieldsAsync(
+        ITfsClient client,
+        TfsWorkItem workItem,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetField(workItem, "System.TeamProject", out string? project))
+        {
+            _logger.Log("cli", "inspect: work item project is missing; skipping server read-only lookup");
+            return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        _logger.Log("cli", $"inspect: querying read-only fields for project {project}");
+        IReadOnlySet<string> readOnlyFields = await client
+            .GetReadOnlyFieldReferencesAsync(project, cancellationToken)
+            .ConfigureAwait(false);
+        _logger.Log("cli", $"inspect: server reports {readOnlyFields.Count} read-only fields");
+        return readOnlyFields;
+    }
+
+    private static bool TryGetField(TfsWorkItem workItem, string name, [NotNullWhen(true)] out string? value)
+    {
+        if (workItem.Fields.TryGetValue(name, out string? fieldValue) && !string.IsNullOrWhiteSpace(fieldValue))
+        {
+            value = fieldValue;
+            return true;
+        }
+
+        value = null;
+        return false;
     }
 }

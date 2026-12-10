@@ -38,4 +38,14 @@ public interface ITfsClient
         int id,
         IReadOnlyList<WorkItemPatchOperation> operations,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Gets the reference names of the fields that the server marks read-only for a project.
+    /// </summary>
+    /// <param name="project">The Azure DevOps project name or identifier.</param>
+    /// <param name="cancellationToken">A token that cancels the request.</param>
+    /// <returns>The read-only field reference names, compared case-insensitively.</returns>
+    Task<IReadOnlySet<string>> GetReadOnlyFieldReferencesAsync(
+        string project,
+        CancellationToken cancellationToken = default);
 }
