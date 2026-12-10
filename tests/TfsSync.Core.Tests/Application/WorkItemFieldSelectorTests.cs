@@ -29,9 +29,28 @@ public sealed class WorkItemFieldSelectorTests
             includeSystemFields: true);
 
         selected.ShouldContainKey("System.CreatedDate");
+        selected.ShouldContainKey("System.Parent");
         selected.ShouldContainKey("System.Title");
         selected.ShouldContainKey("WEF_CustomField");
         selected.ShouldContainKey("Custom.Notes");
+    }
+
+    [Fact]
+    public void Select_ByDefault_ExcludesSystemParent()
+    {
+        IReadOnlyDictionary<string, string> selected = WorkItemFieldSelector.Select(CreateFields());
+
+        selected.ShouldNotContainKey("System.Parent");
+    }
+
+    [Fact]
+    public void Select_WithExplicitSystemParentSelector_KeepsIt()
+    {
+        IReadOnlyDictionary<string, string> selected = WorkItemFieldSelector.Select(
+            CreateFields(),
+            "System.Parent");
+
+        selected.Keys.ShouldBe(["System.Parent"]);
     }
 
     [Fact]
@@ -104,6 +123,7 @@ public sealed class WorkItemFieldSelectorTests
             ["System.CreatedBy"] = "Alice",
             ["System.BoardColumn"] = "Active",
             ["System.BoardColumnDone"] = "False",
+            ["System.Parent"] = "7",
             ["Microsoft.VSTS.Common.Priority"] = "2",
             ["Microsoft.VSTS.Common.ClosedDate"] = "2026-01-02T00:00:00Z",
             ["System.State"] = "Active",

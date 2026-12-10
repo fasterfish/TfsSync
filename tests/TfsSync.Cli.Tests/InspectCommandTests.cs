@@ -93,10 +93,13 @@ public sealed class InspectCommandTests
 
         result.ExitCode.ShouldBe(0);
         result.Output.ShouldStartWith("version: \"1\"");
+        result.Output.ShouldContain("tfs:");
+        result.Output.ShouldContain("  project: Demo");
         result.Output.ShouldContain("items:");
         result.Output.ShouldContain("  - id: 42");
         result.Output.ShouldContain("    type: User Story");
         result.Output.ShouldContain("    title: Hello");
+        result.Output.ShouldContain("    htmlProfile: plain");
         result.Output.ShouldContain("    description: |");
         result.Output.ShouldContain("<div>Hello</div>");
         result.Output.ShouldContain("Custom.Notes: note");

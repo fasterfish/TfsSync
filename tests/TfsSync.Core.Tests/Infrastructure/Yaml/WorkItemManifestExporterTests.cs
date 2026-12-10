@@ -1,5 +1,7 @@
 using TfsSync.Core.Application;
+using TfsSync.Core.Application.Html;
 using TfsSync.Core.Domain;
+using TfsSync.Core.Infrastructure.Markdown;
 using TfsSync.Core.Infrastructure.Yaml;
 
 namespace TfsSync.Core.Tests.Infrastructure.Yaml;
@@ -150,6 +152,97 @@ public sealed class WorkItemManifestExporterTests
         related.RelationType.ShouldBe("System.LinkTypes.Related");
         related.TargetId.ShouldBe(8);
         related.Comment.ShouldBe("blocks 8");
+    }
+
+    [Fact]
+    public void Export_WithTeamProject_EmitsTfsProject()
+    {
+        TfsWorkItem workItem = CreateWorkItem() with
+        {
+            Fields = WithField(CreateWorkItem().Fields, "System.TeamProject", "Demo"),
+        };
+
+        string yaml = WorkItemManifestExporter.Export(workItem).ReplaceLineEndings("\n");
+
+        yaml.ShouldStartWith("version: \"1\"\ntfs:\n  project: Demo\nitems:");
+    }
+
+    [Fact]
+    public void Export_WithoutTeamProject_OmitsTfsBlock()
+    {
+        string yaml = WorkItemManifestExporter.Export(CreateWorkItem()).ReplaceLineEndings("\n");
+
+        yaml.ShouldNotContain("tfs:");
+    }
+
+    [Fact]
+    public void Export_WithDescription_EmitsPlainHtmlProfile()
+    {
+        string yaml = WorkItemManifestExporter.Export(CreateWorkItem()).ReplaceLineEndings("\n");
+
+        yaml.ShouldContain("    htmlProfile: plain\n    description: |");
+    }
+
+    [Fact]
+    public void Export_WithoutDescription_OmitsHtmlProfile()
+    {
+        TfsWorkItem workItem = CreateWorkItem();
+        IReadOnlyDictionary<string, string> fields = workItem.Fields
+            .Where(static pair => pair.Key != WorkItemFields.Description)
+            .ToDictionary(static pair => pair.Key, static pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+        TfsWorkItem withoutDescription = workItem with { Fields = fields };
+
+        string yaml = WorkItemManifestExporter.Export(withoutDescription);
+
+        yaml.ShouldNotContain("htmlProfile");
+    }
+
+    [Fact]
+    public void Export_WithTeamProjectAndRawHtmlDescription_RoundTripsWithoutDoubleWrapping()
+    {
+        const string description = "<div class=tfs-description-content>\n<p>DoD</p>\n</div>";
+        TfsWorkItem workItem = CreateWorkItem() with
+        {
+            Fields = WithField(
+                WithField(CreateWorkItem().Fields, "System.Description", description),
+                "System.TeamProject",
+                "Demo"),
+        };
+
+        string yaml = WorkItemManifestExporter.Export(workItem);
+        yaml.ReplaceLineEndings("\n").ShouldContain("    htmlProfile: plain\n    description: |");
+
+        Result<ManifestDocument> loaded = new ManifestLoader().Parse(yaml);
+        loaded.IsSuccess.ShouldBeTrue();
+        ValidationReport report = ManifestValidator.Validate(
+            loaded.Value,
+            new PresetResolver(new PresetCatalog([])));
+
+        report.HasErrors.ShouldBeFalse();
+        report.Issues.ShouldNotContain(issue => issue.Code == ValidationCodes.MissingProject);
+        ResolvedWorkItem item = report.Items.ShouldHaveSingleItem();
+        item.Project.ShouldBe("Demo");
+        item.Spec.HtmlProfile.ShouldBe("plain");
+
+        MarkdownCanonicalizer canonicalizer = new(new HtmlTransformer());
+        string rendered = canonicalizer.Canonicalize(
+            item.Spec.Description,
+            HtmlStyleProfileParser.ParseOrDefault(item.Spec.HtmlProfile));
+
+        rendered.ShouldNotContain("<div class=\"tfs-description-content\">");
+        rendered.Split("tfs-description-content", StringSplitOptions.None).Length.ShouldBe(2);
+    }
+
+    private static Dictionary<string, string> WithField(
+        IReadOnlyDictionary<string, string> fields,
+        string name,
+        string value)
+    {
+        Dictionary<string, string> copy = new(fields, StringComparer.OrdinalIgnoreCase)
+        {
+            [name] = value,
+        };
+        return copy;
     }
 
     private static TfsWorkItem CreateWorkItem(IReadOnlyList<TfsWorkItemRelation>? relations = null) =>
