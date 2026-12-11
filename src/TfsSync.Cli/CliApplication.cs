@@ -173,6 +173,29 @@ public static class CliApplication
                     "--project",
                     "MyProject",
                     "--markdown");
+
+            config.AddCommand<QueryCommand>("query")
+                .WithDescription("Queries work items read-only and prints a table or JSON.")
+                .WithExample(
+                    "query",
+                    "--state",
+                    "Active",
+                    "--type",
+                    "Bug",
+                    "--project",
+                    "MyProject")
+                .WithExample(
+                    "query",
+                    "--wiql",
+                    "SELECT [System.Id] FROM WorkItems WHERE [System.State] = 'Active'",
+                    "--project",
+                    "MyProject",
+                    "--json");
+
+            config.AddCommand<InitCommand>("init")
+                .WithDescription("Scaffolds a manifest and optional presets directory offline.")
+                .WithExample("init")
+                .WithExample("init", "./sprint", "--project", "MyProject", "--with-presets");
         });
     }
 

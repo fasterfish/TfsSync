@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using TfsSync.Core.Application.Api;
 
 namespace TfsSync.Cli.Services;
@@ -58,30 +59,9 @@ internal static class TfsConnectionResolver
                 $"A TFS collection URL is required. Pass --url, set {UrlVariable}, or declare tfs.url.");
         }
 
-        if (!Uri.TryCreate(resolvedUrl, UriKind.Absolute, out Uri? baseUri)
-            || (baseUri.Scheme != Uri.UriSchemeHttp && baseUri.Scheme != Uri.UriSchemeHttps))
+        if (!TryResolveBaseUrl(resolvedUrl, out Uri? baseUri, out string? urlError))
         {
-            return new TfsConnectionResolution(
-                null,
-                $"'{resolvedUrl}' is not an absolute HTTP or HTTPS URL.");
-        }
-
-        if (!string.IsNullOrEmpty(baseUri.Query)
-            || !string.IsNullOrEmpty(baseUri.Fragment)
-            || !string.IsNullOrEmpty(baseUri.UserInfo))
-        {
-            return new TfsConnectionResolution(
-                null,
-                $"--url / {UrlVariable} must not contain a query string, fragment, or embedded user information.");
-        }
-
-        if (HasProjectInCloudPath(baseUri))
-        {
-            return new TfsConnectionResolution(
-                null,
-                $"--url / {UrlVariable} must be the organization URL (https://dev.azure.com/{{org}}/) without the "
-                + $"project name, but '{resolvedUrl}' includes one. Pass the project via --project, "
-                + $"{ProjectVariable}, or tfs.project.");
+            return new TfsConnectionResolution(null, urlError);
         }
 
         string? authValue = FirstNonBlank(
@@ -152,6 +132,66 @@ internal static class TfsConnectionResolver
     {
         ArgumentNullException.ThrowIfNull(readEnvironment);
         return FirstNonBlank(project, readEnvironment(ProjectVariable));
+    }
+
+    /// <summary>
+    /// Validates a collection URL and returns its parsed absolute URI.
+    /// </summary>
+    /// <param name="value">The URL to validate.</param>
+    /// <param name="baseUri">The parsed URL when validation succeeds.</param>
+    /// <param name="error">The validation error when validation fails.</param>
+    /// <returns><see langword="true"/> when the URL is an absolute HTTP(S) collection URL.</returns>
+    public static bool TryResolveBaseUrl(
+        string value,
+        [NotNullWhen(true)] out Uri? baseUri,
+        out string? error)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(value);
+
+        error = null;
+        if (!Uri.TryCreate(value, UriKind.Absolute, out Uri? parsed)
+            || (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps))
+        {
+            baseUri = null;
+            error = $"'{value}' is not an absolute HTTP or HTTPS URL.";
+            return false;
+        }
+
+        if (!string.IsNullOrEmpty(parsed.Query)
+            || !string.IsNullOrEmpty(parsed.Fragment)
+            || !string.IsNullOrEmpty(parsed.UserInfo))
+        {
+            baseUri = null;
+            error = $"--url / {UrlVariable} must not contain a query string, fragment, or embedded user information.";
+            return false;
+        }
+
+        if (HasProjectInCloudPath(parsed))
+        {
+            baseUri = null;
+            error = $"--url / {UrlVariable} must be the organization URL (https://dev.azure.com/{{org}}/) without the "
+                + $"project name, but '{value}' includes one. Pass the project via --project, "
+                + $"{ProjectVariable}, or tfs.project.";
+            return false;
+        }
+
+        baseUri = parsed;
+        return true;
+    }
+
+    /// <summary>
+    /// Determines whether <paramref name="value"/> is a supported authentication mode.
+    /// </summary>
+    /// <param name="value">The authentication mode to validate.</param>
+    /// <returns><see langword="true"/> when the mode is <c>none</c>, <c>pat</c>, or <c>ntlm</c>.</returns>
+    public static bool IsSupportedAuthMode(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        return TryParseAuth(value, out _);
     }
 
     private static bool TryParseAuth(string? value, out TfsAuthMode authMode)
