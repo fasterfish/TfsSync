@@ -50,6 +50,8 @@ internal sealed class ApplyDryRunItemJson
     public ApplyDryRunReconcileJson Reconcile { get; init; } = new();
 
     public ApplyDryRunLinkJson[] Links { get; init; } = [];
+
+    public string[] Attachments { get; init; } = [];
 }
 
 /// <summary>
@@ -117,6 +119,8 @@ internal sealed class ApplyOnlineDryRunItemJson
 
     public ApplyOnlineLinkChangeJson[] LinkChanges { get; init; } = [];
 
+    public string[] AttachmentsToAdd { get; init; } = [];
+
     public string? Error { get; init; }
 }
 
@@ -183,10 +187,51 @@ internal sealed class ApplyLiveItemJson
 }
 
 /// <summary>
+/// The machine-readable payload written by <c>query --json</c>.
+/// </summary>
+internal sealed class QueryResultJson
+{
+    public string Project { get; init; } = string.Empty;
+
+    public string Wiql { get; init; } = string.Empty;
+
+    public int TotalCount { get; init; }
+
+    public int ReturnedCount { get; init; }
+
+    public bool Truncated { get; init; }
+
+    public QueryItemJson[] Items { get; init; } = [];
+}
+
+/// <summary>
+/// One work item inside <see cref="QueryResultJson"/>.
+/// </summary>
+internal sealed class QueryItemJson
+{
+    public int Id { get; init; }
+
+    public string WorkItemType { get; init; } = string.Empty;
+
+    public string State { get; init; } = string.Empty;
+
+    public string Title { get; init; } = string.Empty;
+
+    public string AssignedTo { get; init; } = string.Empty;
+
+    public string AreaPath { get; init; } = string.Empty;
+
+    public string IterationPath { get; init; } = string.Empty;
+
+    public string[] Tags { get; init; } = [];
+}
+
+/// <summary>
 /// Source-generated JSON metadata for the <c>apply --json</c> payloads.
 /// </summary>
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(ApplyDryRunJson))]
 [JsonSerializable(typeof(ApplyOnlineDryRunJson))]
 [JsonSerializable(typeof(ApplyLiveJson))]
+[JsonSerializable(typeof(QueryResultJson))]
 internal sealed partial class CliJsonContext : JsonSerializerContext;

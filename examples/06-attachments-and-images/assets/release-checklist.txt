@@ -1,0 +1,5 @@
+Release checklist
+- [ ] Validate the manifest: tfssync validate manifest.yaml
+- [ ] Preview the plan: tfssync apply manifest.yaml --dry-run
+- [ ] Confirm local assets are uploaded once per run
+- [ ] Tag the verified commit

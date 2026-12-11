@@ -121,6 +121,27 @@ public sealed record SyncPlanItem
     public ReconcilePolicy Reconcile { get; init; } = new();
 
     /// <summary>
+    /// Gets the absolute directory of the manifest that declares the item, or <see langword="null"/>
+    /// when the plan was created without a manifest path.
+    /// </summary>
+    /// <remarks>
+    /// Local attachment and Markdown image paths resolve against this sandbox root, never against
+    /// <see cref="Directory.GetCurrentDirectory"/>.
+    /// </remarks>
+    public string? ManifestDirectory { get; init; }
+
+    /// <summary>
+    /// Gets the absolute directory that relative Markdown image paths in the description start from,
+    /// falling back to <see cref="ManifestDirectory"/> when the item declares no description file.
+    /// </summary>
+    public string? DescriptionBaseDirectory { get; init; }
+
+    /// <summary>
+    /// Gets the attachments declared for the item, in manifest order.
+    /// </summary>
+    public IReadOnlyList<WorkItemAttachment> Attachments { get; init; } = [];
+
+    /// <summary>
     /// Gets the kind of operation that the executor performs for this item.
     /// </summary>
     public SyncOperationKind Operation => TfsId is null ? SyncOperationKind.Create : SyncOperationKind.Update;

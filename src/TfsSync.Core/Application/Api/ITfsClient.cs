@@ -70,4 +70,18 @@ public interface ITfsClient
     Task<IReadOnlySet<string>> GetReadOnlyFieldReferencesAsync(
         string project,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Uploads a file to the project attachment service.
+    /// </summary>
+    /// <param name="project">The Azure DevOps project name or identifier.</param>
+    /// <param name="fileName">The attachment file name shown in the TFS web UI.</param>
+    /// <param name="content">The file content; the stream is read but not disposed.</param>
+    /// <param name="cancellationToken">A token that cancels the request.</param>
+    /// <returns>The server-assigned attachment identifier and absolute URL.</returns>
+    Task<TfsAttachmentReference> UploadAttachmentAsync(
+        string project,
+        string fileName,
+        Stream content,
+        CancellationToken cancellationToken = default);
 }

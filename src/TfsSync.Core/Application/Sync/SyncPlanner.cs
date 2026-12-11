@@ -20,6 +20,10 @@ public static class SyncPlanner
     /// inherited from the manifest defaults.
     /// </param>
     /// <param name="canonicalizer">The renderer that converts Markdown descriptions to canonical HTML.</param>
+    /// <param name="manifestDirectory">
+    /// An optional absolute or relative directory of the manifest; relative attachment paths resolve
+    /// against it. Planning stays strictly offline: nothing is uploaded or fetched.
+    /// </param>
     /// <returns>A successful result with the execution plan, or a failed result describing invalid input.</returns>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="items"/> or <paramref name="canonicalizer"/> is <see langword="null"/>.
@@ -27,12 +31,16 @@ public static class SyncPlanner
     public static Result<SyncPlan> Create(
         IReadOnlyList<ResolvedWorkItem> items,
         string? project,
-        IDescriptionCanonicalizer canonicalizer)
+        IDescriptionCanonicalizer canonicalizer,
+        string? manifestDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(items);
         ArgumentNullException.ThrowIfNull(canonicalizer);
 
         string? projectOverride = string.IsNullOrWhiteSpace(project) ? null : project.Trim();
+        string? normalizedManifestDirectory = string.IsNullOrWhiteSpace(manifestDirectory)
+            ? null
+            : Path.GetFullPath(manifestDirectory);
         List<ValidationIssue> issues = [];
         Dictionary<string, ResolvedWorkItem> byLocalId = new Dictionary<string, ResolvedWorkItem>(StringComparer.OrdinalIgnoreCase);
         List<(ResolvedWorkItem Item, string Reference)> declarationOrder = new List<(ResolvedWorkItem, string)>(items.Count);
@@ -173,6 +181,11 @@ public static class SyncPlanner
                 ClearsParent = item.ClearsParent,
                 Reconcile = item.Reconcile,
                 Operations = operations,
+                ManifestDirectory = normalizedManifestDirectory,
+                DescriptionBaseDirectory = !string.IsNullOrWhiteSpace(item.Spec.DescriptionFile)
+                    ? Path.GetDirectoryName(Path.GetFullPath(item.Spec.DescriptionFile))
+                    : normalizedManifestDirectory,
+                Attachments = item.Spec.Attachments,
             });
         }
     }

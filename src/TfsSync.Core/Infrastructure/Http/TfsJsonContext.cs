@@ -70,6 +70,11 @@ internal sealed record TfsWiqlResponse(
     List<TfsWiqlRelationReference>? WorkItemRelations);
 
 /// <summary>
+/// The shape of an attachment upload response returned by the Azure DevOps REST API.
+/// </summary>
+internal sealed record TfsAttachmentResponse(Guid Id, string? Url);
+
+/// <summary>
 /// Source-generated JSON metadata for TFS request and response payloads.
 /// </summary>
 [JsonSourceGenerationOptions(
@@ -82,5 +87,6 @@ internal sealed record TfsWiqlResponse(
 [JsonSerializable(typeof(TfsWorkItemsBatchResponse))]
 [JsonSerializable(typeof(TfsWiqlRequest))]
 [JsonSerializable(typeof(TfsWiqlResponse))]
+[JsonSerializable(typeof(TfsAttachmentResponse))]
 [JsonSerializable(typeof(List<TfsSync.Core.Domain.WorkItemPatchOperation>))]
 internal sealed partial class TfsJsonContext : JsonSerializerContext;

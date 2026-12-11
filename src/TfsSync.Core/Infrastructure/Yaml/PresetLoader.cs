@@ -153,6 +153,7 @@ public sealed class PresetLoader
             Description = body.Description,
             DescriptionFile = body.DescriptionFile,
             HtmlProfile = body.HtmlProfile,
+            Attachments = body.Attachments,
             Fields = body.Fields,
             Links = body.Links,
             FieldAliases = body.FieldAliases,

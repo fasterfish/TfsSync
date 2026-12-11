@@ -83,7 +83,13 @@ public sealed record OnlinePlanItem(
     IReadOnlyList<string> ChangedFields,
     OnlineParentDiff? ParentDiff,
     IReadOnlyList<OnlineLinkChange> LinkChanges,
-    string? ErrorMessage);
+    string? ErrorMessage)
+{
+    /// <summary>
+    /// Gets the effective file names of the attachments an apply would upload.
+    /// </summary>
+    public IReadOnlyList<string> AttachmentsToAdd { get; init; } = [];
+}
 
 /// <summary>
 /// Represents the read-only result of evaluating a <see cref="SyncPlan"/> against the live server state.
@@ -209,6 +215,10 @@ public sealed class OnlinePlanEvaluator
                 FormatTarget(link)));
         }
 
+        List<string> attachmentsToAdd = item.Attachments
+            .Select(static attachment => attachment.EffectiveFileName)
+            .ToList();
+
         return new OnlinePlanItem(
             item,
             OnlinePlanAction.Create,
@@ -216,7 +226,10 @@ public sealed class OnlinePlanEvaluator
             changedFields,
             parentDiff,
             linkChanges,
-            ErrorMessage: null);
+            ErrorMessage: null)
+        {
+            AttachmentsToAdd = attachmentsToAdd,
+        };
     }
 
     private async Task<OnlinePlanItem> EvaluateUpdateAsync(
@@ -228,7 +241,8 @@ public sealed class OnlinePlanEvaluator
         if (item.Operations.Count == 0
             && !item.TagsDeclared
             && !parentManaged
-            && item.LinkTypes.Count == 0)
+            && item.LinkTypes.Count == 0
+            && item.Attachments.Count == 0)
         {
             return Unchanged(item, currentRev: null);
         }
@@ -256,6 +270,12 @@ public sealed class OnlinePlanEvaluator
                 LinkChanges: [],
                 exception.Message);
         }
+
+        IReadOnlyList<WorkItemAttachment> missingAttachments =
+            AttachmentSyncCoordinator.FindMissingAttachments(item.Attachments, existing);
+        List<string> attachmentsToAdd = missingAttachments
+            .Select(static attachment => attachment.EffectiveFileName)
+            .ToList();
 
         List<string> changedFields = [];
         foreach (WorkItemPatchOperation operation in item.Operations)
@@ -361,9 +381,10 @@ public sealed class OnlinePlanEvaluator
             "online",
             $"{item.Reference}: {changedFields.Count} field(s), "
             + $"parent change: {(parentDiff is null ? "no" : "yes")}, "
-            + $"{linkChanges.Count} link change(s)");
+            + $"{linkChanges.Count} link change(s), "
+            + $"{attachmentsToAdd.Count} attachment(s) to add");
 
-        if (changedFields.Count == 0 && parentDiff is null && linkChanges.Count == 0)
+        if (changedFields.Count == 0 && parentDiff is null && linkChanges.Count == 0 && attachmentsToAdd.Count == 0)
         {
             return Unchanged(item, existing.Rev);
         }
@@ -375,7 +396,10 @@ public sealed class OnlinePlanEvaluator
             changedFields,
             parentDiff,
             linkChanges,
-            ErrorMessage: null);
+            ErrorMessage: null)
+        {
+            AttachmentsToAdd = attachmentsToAdd,
+        };
     }
 
     private static OnlinePlanItem Unchanged(SyncPlanItem item, int? currentRev) =>
