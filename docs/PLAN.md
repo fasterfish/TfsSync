@@ -82,3 +82,10 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 - [x] Step 3: `workitemsbatch` + `wiql` in `ITfsClient`/`TfsHttpClient`, `WorkItemTreeLoader`, and multi-item export with `defaults:` deduplication (ADR-0008).
 - [x] Step 4: `tfssync pull` CLI command with `--ids`, `--wiql`, `--depth`, `--output`, and tests.
 - [x] Step 5: Stage 5 parity audit — `examples/05-pulled-subtree-markdown/manifest.yaml`, README CLI reference/examples/lifecycle, `docs/SPEC.md`, `CHANGELOG.md`, plan and progress aligned for `v0.10.0`.
+
+## Phase 11: Converter Hygiene, Query & Init CLI, Attachments & Markdown Images (ADR-0009, ADR-0010)
+- [x] Step 1: ADR-0009 & ADR-0010 accepted; split `HtmlToMarkdownConverter.cs` into compact internal files without behavior changes.
+- [ ] Step 2: `tfssync query` (`WiqlFilterBuilder`, table + `--json`, `--top`) and `tfssync init` (`--with-presets`, `--force`) + tests (ADR-0010).
+- [ ] Step 3: Core attachments & Markdown images (`WorkItemAttachment`, `TFSSYNC1027`/`TFSSYNC1028`, YAML/preset parsing, JSON schemas, `MarkdownImageRewriter`, `UploadAttachmentAsync`) + tests (ADR-0009).
+- [ ] Step 4: Planner/Executor/Online/CLI wiring for attachments & local Markdown images (SHA-256 upload cache, `AttachedFile` dedup, `PlanRenderer`, `ApplyJsonWriter`) + tests.
+- [ ] Step 5: Stage 5 parity audit (`examples/06-attachments-and-images/`, `docs/validation-codes.md`, `README.md`, `docs/SPEC.md`, `CHANGELOG.md`, `docs/PROGRESS.md`).
