@@ -61,6 +61,33 @@ public static partial class MarkdownImageRewriter
     }
 
     /// <summary>
+    /// Extracts every distinct <c>src</c> value from real HTML <c>img</c> tags, including external URLs.
+    /// </summary>
+    /// <param name="html">The HTML fragment, or <see langword="null"/>.</param>
+    /// <returns>The HTML-decoded sources in encounter order.</returns>
+    public static IReadOnlyList<string> ExtractAllImageSourcesFromHtml(string? html)
+    {
+        List<string> result = [];
+        HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (Match tag in ImageTagRegex().Matches(html ?? string.Empty))
+        {
+            Match source = SrcAttributeRegex().Match(tag.Value);
+            if (!source.Success)
+            {
+                continue;
+            }
+
+            string value = WebUtility.HtmlDecode(source.Groups["value"].Value).Trim();
+            if (value.Length > 0 && seen.Add(value))
+            {
+                result.Add(value);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Replaces matching <c>src</c> attribute values inside HTML <c>img</c> tags.
     /// </summary>
     /// <param name="html">The HTML fragment.</param>

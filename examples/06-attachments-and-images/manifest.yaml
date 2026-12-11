@@ -22,10 +22,10 @@ items:
 
       Local assets are uploaded once per run and rewritten to attachment URLs.
 
-      ![Architecture diagram](./assets/architecture.svg)
+      ![Architecture diagram](./assets/architecture.png)
     attachments:
-      - path: ./assets/architecture.svg
-        name: architecture-diagram.svg
+      - path: ./assets/architecture.png
+        name: architecture-diagram.png
         comment: "High-level architecture"
 
   - id: task-verify-upload

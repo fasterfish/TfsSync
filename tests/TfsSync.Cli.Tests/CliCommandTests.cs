@@ -96,6 +96,40 @@ public sealed class CliCommandTests
     }
 
     [Fact]
+    public void Apply_DryRun_ExistingNumericParent_NestsChildUnderParent()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        string manifest = directory.WriteFile(
+            "manifest.yaml",
+            """
+            version: "1"
+            tfs:
+              project: P
+            items:
+              - id: 1234
+                type: Task
+                title: "Parent"
+              - id: 1235
+                type: Task
+                title: "Child"
+                links:
+                  parent: 1234
+            """);
+
+        (int exitCode, string output) = CliRunner.Run("apply", manifest, "--dry-run");
+
+        exitCode.ShouldBe(0, output);
+        string[] lines = output.Split(['\n', '\r'], StringSplitOptions.RemoveEmptyEntries);
+        int parentLine = Array.FindIndex(lines, line => line.Contains("#1234", StringComparison.Ordinal));
+        int childLine = Array.FindIndex(lines, line => line.Contains("#1235", StringComparison.Ordinal));
+        parentLine.ShouldBeGreaterThanOrEqualTo(0);
+        childLine.ShouldBeGreaterThan(parentLine);
+        lines[childLine].ShouldStartWith("    ");
+        lines[childLine].ShouldContain("└──");
+        lines[childLine].ShouldContain("#1235");
+    }
+
+    [Fact]
     public void Apply_DryRun_RendersTagsParentDetachAndReplacePolicies()
     {
         using TemporaryDirectory directory = new TemporaryDirectory();

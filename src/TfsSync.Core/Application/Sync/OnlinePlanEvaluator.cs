@@ -277,8 +277,16 @@ public sealed class OnlinePlanEvaluator
             .Select(static attachment => attachment.EffectiveFileName)
             .ToList();
 
+        IReadOnlyList<WorkItemPatchOperation> fieldOperations =
+            await AttachmentSyncCoordinator.ReuseExistingDescriptionImagesReadOnlyAsync(
+                    item,
+                    existing.Fields.GetValueOrDefault(WorkItemFields.Description),
+                    item.Operations,
+                    cancellationToken)
+                .ConfigureAwait(false);
+
         List<string> changedFields = [];
-        foreach (WorkItemPatchOperation operation in item.Operations)
+        foreach (WorkItemPatchOperation operation in fieldOperations)
         {
             if (!FieldOperationFilter.IsRedundantFieldOperation(operation, existing.Fields)
                 && FieldOperationFilter.GetFieldName(operation) is { } fieldName)
