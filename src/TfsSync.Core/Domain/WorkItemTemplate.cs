@@ -40,6 +40,11 @@ public record WorkItemTemplate
     public string? HtmlProfile { get; init; }
 
     /// <summary>
+    /// Gets the attachments declared by the template, in declaration order.
+    /// </summary>
+    public IReadOnlyList<WorkItemAttachment> Attachments { get; init; } = [];
+
+    /// <summary>
     /// Gets the field values declared by the template, keyed by reference name or alias.
     /// </summary>
     public IReadOnlyDictionary<string, FieldValue> Fields { get; init; }

@@ -11,9 +11,9 @@ public sealed class ExampleManifestsTests
         ExampleManifestPaths().Select(static path => new object[] { path });
 
     [Fact]
-    public void ExamplesContainFiveManifests()
+    public void ExamplesContainSixManifests()
     {
-        ExampleManifestPaths().Length.ShouldBe(5);
+        ExampleManifestPaths().Length.ShouldBe(6);
     }
 
     [Theory]

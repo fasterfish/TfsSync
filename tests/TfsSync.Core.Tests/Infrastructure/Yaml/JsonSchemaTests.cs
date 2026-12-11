@@ -68,6 +68,7 @@ public sealed class JsonSchemaTests
                 "description",
                 "descriptionFile",
                 "htmlProfile",
+                "attachments",
                 "fields",
                 "links",
                 "fieldAliases",

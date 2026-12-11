@@ -72,7 +72,13 @@ internal static class CommandSupport
         ArgumentNullException.ThrowIfNull(validated);
         ArgumentNullException.ThrowIfNull(canonicalizer);
 
-        Result<SyncPlan> result = SyncPlanner.Create(validated.Report.Items, project, canonicalizer);
+        Result<SyncPlan> result = SyncPlanner.Create(
+            validated.Report.Items,
+            project,
+            canonicalizer,
+            string.IsNullOrWhiteSpace(validated.Manifest.SourcePath)
+                ? null
+                : Path.GetDirectoryName(Path.GetFullPath(validated.Manifest.SourcePath)));
         if (result.IsFailure)
         {
             ReportWriter.WriteIssues(console, result.Issues);

@@ -1,4 +1,5 @@
 using System.Text;
+using TfsSync.Core.Application.Html;
 using TfsSync.Core.Application.Sync;
 
 namespace TfsSync.Cli.Infrastructure;
@@ -85,6 +86,16 @@ internal static class PlanRenderer
                 node.AddNode(
                     $"[grey]TAGS {(mode == ReconcileMode.Replace ? "replace" : "append")}: {Markup.Escape(tags)}[/]");
             }
+
+            foreach (WorkItemAttachment attachment in item.Attachments)
+            {
+                node.AddNode($"[grey]ATTACH {Markup.Escape(attachment.EffectiveFileName)}[/]");
+            }
+
+            foreach (string source in MarkdownImageRewriter.ExtractLocalImageSourcesFromHtml(item.DescriptionHtml))
+            {
+                node.AddNode($"[grey]IMAGE {Markup.Escape(source)}[/]");
+            }
         }
 
         console.Write(tree);
@@ -148,6 +159,11 @@ internal static class PlanRenderer
                 string sign = change.Kind == OnlineLinkChangeKind.Add ? "+" : "-";
                 node.AddNode(
                     $"[grey]{sign} {Markup.Escape(ShortRelationType(change.RelationType))} -> {Markup.Escape(change.Target)}[/]");
+            }
+
+            foreach (string fileName in evaluated.AttachmentsToAdd)
+            {
+                node.AddNode($"[grey]+ ATTACH {Markup.Escape(fileName)}[/]");
             }
         }
 

@@ -205,6 +205,11 @@ internal static class YamlDocumentSupport
         TryBuildLinks(model.Links, Child(location, "links"), issues, out FrozenDictionary<string, LinkValue> links);
         TryBuildFieldAliases(model.FieldAliases, Child(location, "fieldAliases"), issues, out FrozenDictionary<string, string> fieldAliases);
         TryBuildLinkAliases(model.LinkAliases, Child(location, "linkAliases"), issues, out FrozenDictionary<string, string> linkAliases);
+        YamlAttachmentsBuilder.TryBuildAttachments(
+            model.Attachments,
+            Child(location, "attachments"),
+            issues,
+            out IReadOnlyList<WorkItemAttachment> attachments);
         YamlPolicyAndLegacySupport.TryBuildInheritPolicy(model.Inherit, Child(location, "inherit"), issues, out InheritPolicy inherit);
         YamlPolicyAndLegacySupport.TryBuildReconcilePolicy(model.Reconcile, Child(location, "reconcile"), issues, out ReconcilePolicy reconcile);
         if (issues.Count > issuesBefore)
@@ -221,6 +226,7 @@ internal static class YamlDocumentSupport
             Description = NormalizeDescription(model.Description),
             DescriptionFile = NormalizeOptionalText(model.DescriptionFile),
             HtmlProfile = NormalizeOptionalText(model.HtmlProfile),
+            Attachments = attachments,
             Fields = fields,
             Links = links,
             FieldAliases = fieldAliases,

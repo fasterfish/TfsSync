@@ -31,6 +31,11 @@ public sealed record WorkItemSpec
     public string? HtmlProfile { get; init; }
 
     /// <summary>
+    /// Gets the effective attachments after presets, defaults, and the item are merged.
+    /// </summary>
+    public IReadOnlyList<WorkItemAttachment> Attachments { get; init; } = [];
+
+    /// <summary>
     /// Gets the effective field values.
     /// </summary>
     public IReadOnlyDictionary<string, string> Fields { get; init; } = FrozenDictionary<string, string>.Empty;

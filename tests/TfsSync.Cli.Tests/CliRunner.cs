@@ -18,6 +18,7 @@ internal static class CliRunner
             ColorSystem = ColorSystemSupport.NoColors,
             Out = new AnsiConsoleOutput(writer),
         });
+        console.Profile.Width = 240;
 
         using StringWriter diagnostics = new StringWriter();
         int exitCode = CliApplication.Run(args, console, diagnostics);

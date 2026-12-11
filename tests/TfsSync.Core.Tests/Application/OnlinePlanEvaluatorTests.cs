@@ -371,6 +371,75 @@ public sealed class OnlinePlanEvaluatorTests
         result.ErrorMessage.ShouldBe("Connection refused");
     }
 
+    [Fact]
+    public async Task EvaluateAsync_Create_ReportsAttachmentsToAdd()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+
+        OnlinePlanEvaluation evaluation = await EvaluateAsync(
+            client,
+            Item(
+                "task",
+                title: "Task",
+                attachments:
+                [
+                    Attachment("docs/spec.pdf", "Spec"),
+                    Attachment("arch.png"),
+                ]));
+
+        OnlinePlanItem result = evaluation.Items.ShouldHaveSingleItem();
+        result.Action.ShouldBe(OnlinePlanAction.Create);
+        result.AttachmentsToAdd.ShouldBe(["spec.pdf", "arch.png"]);
+        await client.DidNotReceive().UploadAttachmentAsync(
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Arg.Any<Stream>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_Update_ReportsMissingAttachmentAsUpdate()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        SetupGet(client, Existing(10));
+
+        OnlinePlanEvaluation evaluation = await EvaluateAsync(
+            client,
+            Item(10, attachments: [Attachment("docs/spec.pdf")]));
+
+        OnlinePlanItem result = evaluation.Items.ShouldHaveSingleItem();
+        result.Action.ShouldBe(OnlinePlanAction.Update);
+        result.ChangedFields.ShouldBeEmpty();
+        result.AttachmentsToAdd.ShouldBe(["spec.pdf"]);
+        await client.DidNotReceive().UploadAttachmentAsync(
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Arg.Any<Stream>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_Update_WhenAttachmentAlreadyExists_IsUnchanged()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        SetupGet(
+            client,
+            Existing(10, relations: [AttachmentRelation("spec.pdf", "Spec")]));
+
+        OnlinePlanEvaluation evaluation = await EvaluateAsync(
+            client,
+            Item(10, attachments: [Attachment("docs/spec.pdf", "Spec")]));
+
+        OnlinePlanItem result = evaluation.Items.ShouldHaveSingleItem();
+        result.Action.ShouldBe(OnlinePlanAction.Unchanged);
+        result.AttachmentsToAdd.ShouldBeEmpty();
+        await client.DidNotReceive().UploadAttachmentAsync(
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Arg.Any<Stream>(),
+            Arg.Any<CancellationToken>());
+    }
+
     private static async Task<OnlinePlanEvaluation> EvaluateAsync(ITfsClient client, params ResolvedWorkItem[] items)
     {
         Result<SyncPlan> plan = CreatePlan(items);
@@ -400,7 +469,8 @@ public sealed class OnlinePlanEvaluatorTests
         bool clearsParent = false,
         ReconcilePolicy? reconcile = null,
         IReadOnlyDictionary<string, string>? fields = null,
-        string? description = null) =>
+        string? description = null,
+        IReadOnlyList<WorkItemAttachment>? attachments = null) =>
         CreateItem(
             WorkItemId.FromTfsId(id),
             title,
@@ -413,7 +483,8 @@ public sealed class OnlinePlanEvaluatorTests
             clearsParent,
             reconcile,
             fields,
-            description);
+            description,
+            attachments);
 
     private static ResolvedWorkItem Item(
         string localId,
@@ -427,7 +498,8 @@ public sealed class OnlinePlanEvaluatorTests
         bool clearsParent = false,
         ReconcilePolicy? reconcile = null,
         IReadOnlyDictionary<string, string>? fields = null,
-        string? description = null) =>
+        string? description = null,
+        IReadOnlyList<WorkItemAttachment>? attachments = null) =>
         CreateItem(
             WorkItemId.FromLocalId(localId),
             title,
@@ -440,7 +512,8 @@ public sealed class OnlinePlanEvaluatorTests
             clearsParent,
             reconcile,
             fields,
-            description);
+            description,
+            attachments);
 
     private static ResolvedWorkItem CreateItem(
         WorkItemId id,
@@ -454,7 +527,8 @@ public sealed class OnlinePlanEvaluatorTests
         bool clearsParent,
         ReconcilePolicy? reconcile,
         IReadOnlyDictionary<string, string>? fields,
-        string? description)
+        string? description,
+        IReadOnlyList<WorkItemAttachment>? attachments)
     {
         LinkTarget? parent = null;
         if (parentId is { } externalParent)
@@ -477,6 +551,7 @@ public sealed class OnlinePlanEvaluatorTests
                 Description = description,
                 Tags = tags ?? [],
                 Fields = fields ?? FrozenDictionary<string, string>.Empty,
+                Attachments = attachments ?? [],
             },
             Links = links ?? [],
             DeclaredLinkTypes = linkTypes?.ToFrozenSet(StringComparer.OrdinalIgnoreCase) ?? FrozenSet<string>.Empty,
@@ -520,6 +595,31 @@ public sealed class OnlinePlanEvaluatorTests
         Url = new Uri($"https://dev.azure.com/org/_apis/wit/workItems/{targetId}"),
         TargetId = targetId,
     };
+
+    private static WorkItemAttachment Attachment(string path, string? comment = null) => new()
+    {
+        Path = path,
+        Comment = comment,
+    };
+
+    private static TfsWorkItemRelation AttachmentRelation(string name, string? comment = null)
+    {
+        Dictionary<string, string> attributes = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["name"] = name,
+        };
+        if (comment is not null)
+        {
+            attributes["comment"] = comment;
+        }
+
+        return new TfsWorkItemRelation
+        {
+            Rel = AttachmentSyncCoordinator.AttachedFileRelation,
+            Url = new Uri($"https://dev.azure.com/org/_apis/wit/attachments/{Guid.NewGuid():N}?fileName={name}"),
+            Attributes = attributes,
+        };
+    }
 
     private static WorkItemLink Link(
         string relationType,
