@@ -32,6 +32,9 @@ internal class WorkItemTemplateYaml
     [YamlMember(Alias = "htmlProfile")]
     public string? HtmlProfile { get; set; }
 
+    [YamlMember(Alias = "attachments")]
+    public object? Attachments { get; set; }
+
     [YamlMember(Alias = "fields")]
     public Dictionary<string, object?>? Fields { get; set; }
 
@@ -262,6 +265,11 @@ internal sealed record TemplateBody
     /// Gets the normalized HTML rendering profile.
     /// </summary>
     public string? HtmlProfile { get; init; }
+
+    /// <summary>
+    /// Gets the normalized attachments.
+    /// </summary>
+    public IReadOnlyList<WorkItemAttachment> Attachments { get; init; } = [];
 
     /// <summary>
     /// Gets the normalized field values.

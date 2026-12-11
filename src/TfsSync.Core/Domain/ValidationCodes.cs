@@ -89,6 +89,12 @@ public static class ValidationCodes
     /// <summary>An <c>inherit</c> or <c>reconcile</c> policy targets a scalar field or the scalar <c>parent</c> link.</summary>
     public const string PolicyOnScalar = "TFSSYNC1026";
 
+    /// <summary>A declared attachment or local Markdown image file is missing or cannot be read.</summary>
+    public const string AttachmentFileNotFound = "TFSSYNC1027";
+
+    /// <summary>An attachment path is absolute, uses a <c>file:</c> URI, or escapes the manifest directory.</summary>
+    public const string AttachmentPathOutOfBounds = "TFSSYNC1028";
+
     /// <summary>The manifest declares an unsupported schema version.</summary>
     public const string UnsupportedVersion = "TFSSYNC2000";
 

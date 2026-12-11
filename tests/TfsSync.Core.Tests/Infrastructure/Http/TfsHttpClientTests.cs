@@ -809,6 +809,156 @@ public sealed class TfsHttpClientTests
         Should.Throw<ArgumentException>(() => new TfsHttpClient(options, handler));
     }
 
+    [Fact]
+    public async Task UploadAttachmentAsync_WithServerUrl_PostsOctetStreamAndParsesReference()
+    {
+        const string json = """
+        {
+          "id": "11111111-2222-3333-4444-555555555555",
+          "url": "https://tfs.local/tfs/DefaultCollection/_apis/wit/attachments/11111111-2222-3333-4444-555555555555?fileName=my%20file.txt"
+        }
+        """;
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, json);
+        using TfsHttpClient client = new TfsHttpClient(
+            CreateOptions("https://tfs.local/tfs/DefaultCollection"),
+            handler);
+        using MemoryStream content = new MemoryStream(Encoding.UTF8.GetBytes("hello"));
+
+        TfsAttachmentReference reference = await client.UploadAttachmentAsync(
+            "My Project",
+            "my file.txt",
+            content,
+            TestContext.Current.CancellationToken);
+
+        reference.Id.ShouldBe(Guid.Parse("11111111-2222-3333-4444-555555555555"));
+        reference.Url.AbsoluteUri.ShouldBe(
+            "https://tfs.local/tfs/DefaultCollection/_apis/wit/attachments/11111111-2222-3333-4444-555555555555?fileName=my%20file.txt");
+
+        RecordedRequest request = handler.Requests.ShouldHaveSingleItem();
+        request.Method.ShouldBe(HttpMethod.Post);
+        request.ContentType.ShouldBe("application/octet-stream");
+        request.RequestUri!.AbsoluteUri.ShouldBe(
+            "https://tfs.local/tfs/DefaultCollection/My%20Project/_apis/wit/attachments?fileName=my%20file.txt&api-version=6.0");
+        request.Body.ShouldBe("hello");
+
+        content.CanRead.ShouldBeTrue("the caller owns the uploaded stream");
+        content.Position = 0;
+        using StreamReader reader = new StreamReader(content);
+        (await reader.ReadToEndAsync(TestContext.Current.CancellationToken)).ShouldBe("hello");
+    }
+
+    [Fact]
+    public async Task UploadAttachmentAsync_WithCloudUrl_BuildsOrganizationUri()
+    {
+        const string json = """
+        {
+          "id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+          "url": "https://dev.azure.com/org/_apis/wit/attachments/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee?fileName=diagram.png"
+        }
+        """;
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, json);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions("https://dev.azure.com/org"), handler);
+        using MemoryStream content = new MemoryStream(Encoding.UTF8.GetBytes("image"));
+
+        await client.UploadAttachmentAsync(
+            "Demo",
+            "diagram.png",
+            content,
+            TestContext.Current.CancellationToken);
+
+        handler.Requests.ShouldHaveSingleItem().RequestUri!.AbsoluteUri.ShouldBe(
+            "https://dev.azure.com/org/Demo/_apis/wit/attachments?fileName=diagram.png&api-version=6.0");
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest)]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task UploadAttachmentAsync_WithErrorStatus_ThrowsTfsApiException(HttpStatusCode statusCode)
+    {
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler().EnqueueJson(
+            statusCode,
+            """{"message":"TF400813: Access denied","errorCode":401}""");
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+        using MemoryStream content = new MemoryStream(Encoding.UTF8.GetBytes("data"));
+
+        TfsApiException exception = await Should.ThrowAsync<TfsApiException>(
+            () => client.UploadAttachmentAsync("Demo", "file.bin", content, TestContext.Current.CancellationToken));
+
+        exception.StatusCode.ShouldBe(statusCode);
+        exception.Message.ShouldContain("TF400813: Access denied");
+        handler.Requests.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task UploadAttachmentAsync_WithNonAuthoritativeInformation_ThrowsAuthenticationFailure()
+    {
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler()
+            .EnqueueStatus(HttpStatusCode.NonAuthoritativeInformation);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+        using MemoryStream content = new MemoryStream(Encoding.UTF8.GetBytes("data"));
+
+        TfsApiException exception = await Should.ThrowAsync<TfsApiException>(
+            () => client.UploadAttachmentAsync("Demo", "file.bin", content, TestContext.Current.CancellationToken));
+
+        exception.StatusCode.ShouldBe(HttpStatusCode.NonAuthoritativeInformation);
+        exception.Message.ShouldContain("login page", Case.Insensitive);
+    }
+
+    [Fact]
+    public async Task UploadAttachmentAsync_WithNonJsonBody_ThrowsTfsApiExceptionWithSnippet()
+    {
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler()
+            .EnqueueJson(HttpStatusCode.OK, "<html><body>Sign in to TFS</body></html>");
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+        using MemoryStream content = new MemoryStream(Encoding.UTF8.GetBytes("data"));
+
+        TfsApiException exception = await Should.ThrowAsync<TfsApiException>(
+            () => client.UploadAttachmentAsync("Demo", "file.bin", content, TestContext.Current.CancellationToken));
+
+        exception.StatusCode.ShouldBe(HttpStatusCode.OK);
+        exception.ResponseBody.ShouldNotBeNull().ShouldContain("Sign in to TFS");
+        exception.InnerException.ShouldBeOfType<JsonException>();
+    }
+
+    [Fact]
+    public async Task UploadAttachmentAsync_WithEmptyGuid_ThrowsTfsApiException()
+    {
+        const string json = """
+        {
+          "id": "00000000-0000-0000-0000-000000000000",
+          "url": "https://dev.azure.com/org/_apis/wit/attachments/empty"
+        }
+        """;
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler().EnqueueJson(HttpStatusCode.OK, json);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+        using MemoryStream content = new MemoryStream(Encoding.UTF8.GetBytes("data"));
+
+        TfsApiException exception = await Should.ThrowAsync<TfsApiException>(
+            () => client.UploadAttachmentAsync("Demo", "file.bin", content, TestContext.Current.CancellationToken));
+
+        exception.Message.ShouldContain("valid id");
+    }
+
+    [Fact]
+    public async Task UploadAttachmentAsync_WithBlankArguments_ThrowsArgumentException()
+    {
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler();
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+        using MemoryStream content = new MemoryStream(Encoding.UTF8.GetBytes("data"));
+
+        await Should.ThrowAsync<ArgumentException>(
+            () => client.UploadAttachmentAsync(" ", "file.bin", content, TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<ArgumentException>(
+            () => client.UploadAttachmentAsync("Demo", " ", content, TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<ArgumentNullException>(
+            () => client.UploadAttachmentAsync("Demo", "file.bin", null!, TestContext.Current.CancellationToken));
+
+        handler.Requests.ShouldBeEmpty();
+    }
+
     private static TfsClientOptions CreateOptions(
         string baseUrl = "https://dev.azure.com/org/",
         TfsAuthMode authMode = TfsAuthMode.Pat,

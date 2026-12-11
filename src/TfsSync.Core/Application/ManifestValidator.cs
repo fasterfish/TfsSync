@@ -26,6 +26,7 @@ public static class ManifestValidator
         ArgumentNullException.ThrowIfNull(presets);
 
         List<ValidationIssue> issues = [];
+        string? manifestDirectory = ResolveManifestDirectory(manifest);
         if (!string.Equals(manifest.Version, "1", StringComparison.Ordinal))
         {
             issues.Add(new ValidationIssue
@@ -78,6 +79,7 @@ public static class ManifestValidator
                 declaredLocalIds,
                 localIds,
                 defaults,
+                manifestDirectory,
                 issues);
             if (item is not null)
             {
@@ -170,6 +172,7 @@ public static class ManifestValidator
         IReadOnlyDictionary<string, string> declaredLocalIds,
         HashSet<string> localIds,
         DefaultsContext defaults,
+        string? manifestDirectory,
         List<ValidationIssue> issues)
     {
         if (node.Id.LocalId is { } localId && !localIds.Add(localId))
@@ -350,6 +353,21 @@ public static class ManifestValidator
         IReadOnlyList<string> tags = ExtractTags(fields);
         IReadOnlyDictionary<string, string> scalarFields = ExtractScalarFields(fields, $"{path}.fields", issues);
 
+        IReadOnlyList<WorkItemAttachment> attachments = usesItemPresets
+            ? AttachmentMerge.Merge(
+            [
+                defaults.Preset?.Attachments ?? [],
+                manifest.Defaults.Attachments,
+                preset?.Attachments ?? [],
+                node.Attachments,
+            ])
+            : AttachmentMerge.Merge(
+            [
+                defaults.Preset?.Attachments ?? [],
+                manifest.Defaults.Attachments,
+                node.Attachments,
+            ]);
+
         (LinkTarget? parent, bool clearsParent, List<WorkItemLink> resolvedLinks) = WorkItemLinkValidator.ResolveLinks(
             links,
             node.Id,
@@ -364,9 +382,12 @@ public static class ManifestValidator
             Description = description,
             DescriptionFile = resolvedDescriptionFile,
             HtmlProfile = htmlProfile,
+            Attachments = attachments,
             Fields = scalarFields,
             Tags = tags,
         };
+
+        ManifestAttachmentValidator.Validate(path, spec, manifestDirectory, issues);
 
         return new ResolvedWorkItem
         {
@@ -490,5 +511,16 @@ public static class ManifestValidator
             ? Directory.GetCurrentDirectory()
             : Path.GetDirectoryName(manifest.SourcePath) ?? Directory.GetCurrentDirectory();
         return Path.GetFullPath(Path.Combine(baseDirectory, descriptionFile));
+    }
+
+    private static string? ResolveManifestDirectory(ManifestDocument manifest)
+    {
+        if (string.IsNullOrWhiteSpace(manifest.SourcePath))
+        {
+            return null;
+        }
+
+        string fullPath = Path.GetFullPath(manifest.SourcePath);
+        return Path.GetDirectoryName(fullPath);
     }
 }

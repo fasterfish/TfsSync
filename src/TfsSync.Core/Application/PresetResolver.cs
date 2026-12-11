@@ -219,6 +219,11 @@ public sealed class PresetResolver
             Description = declaration.Description ?? parent?.Description,
             DescriptionFile = declaration.DescriptionFile ?? parent?.DescriptionFile,
             HtmlProfile = declaration.HtmlProfile ?? parent?.HtmlProfile,
+            Attachments = AttachmentMerge.Merge(
+            [
+                parent?.Attachments ?? [],
+                declaration.Attachments,
+            ]),
             FieldAliases = aliases,
             LinkAliases = linkAliases,
             Fields = ValueMerger.MergeFields(

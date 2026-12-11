@@ -37,6 +37,9 @@
       "description": "HTML rendering profile applied to `System.Description` unless an item overrides it.",
       "$ref": "#/$defs/htmlProfile"
     },
+    "attachments": {
+      "$ref": "#/$defs/attachments"
+    },
     "fields": {
       "description": "TFS field reference names (or declared field aliases) mapped to scalar values; `System.Tags` / `Tags` also accepts a list or a `;`-delimited string.",
       "$ref": "#/$defs/fieldValues"
@@ -85,6 +88,41 @@
           }
         }
       ]
+    },
+    "attachment": {
+      "description": "A local file to upload and attach: either a path string or a mapping with an optional display name and comment.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/nonEmptyString"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path"
+          ],
+          "properties": {
+            "path": {
+              "description": "Preset-relative path of the file to upload.",
+              "$ref": "#/$defs/nonEmptyString"
+            },
+            "name": {
+              "description": "Optional simple file name shown in the TFS web UI; directory separators are rejected.",
+              "$ref": "#/$defs/nonEmptyString"
+            },
+            "comment": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "attachments": {
+      "description": "Local files uploaded once per run and linked to the work item as `AttachedFile` relations.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/attachment"
+      }
     },
     "htmlProfile": {
       "type": "string",
