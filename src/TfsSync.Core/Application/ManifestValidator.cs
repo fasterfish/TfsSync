@@ -103,7 +103,7 @@ public static class ManifestValidator
         WorkItemLinkValidator.ValidateParents(resolved, issues);
 
         bool hasErrors = issues.Exists(static issue => issue.Severity == ValidationSeverity.Error);
-        return new ValidationReport(issues, hasErrors ? [] : resolved);
+        return new ValidationReport(issues, hasErrors ? [] : resolved) { Tfs = manifest.Tfs };
     }
 
     private static DefaultsContext ResolveDefaults(

@@ -89,6 +89,13 @@ public sealed class PullSettings : TfsConnectionSettings
     [CommandOption("--no-defaults")]
     [Description("Keep shared fields on each item instead of extracting defaults.fields.")]
     public bool NoDefaults { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the export is a reusable template with local string ids.
+    /// </summary>
+    [CommandOption("--as-template")]
+    [Description("Export as a reusable template with local string ids, rewritten internal links, and writeBack: false.")]
+    public bool AsTemplate { get; set; }
 }
 
 /// <summary>
@@ -202,7 +209,8 @@ internal sealed class PullCommand : AsyncCommand<PullSettings>
                         settings.AllFields,
                         FindReadOnlyFields(readOnlyByProject, item)),
                     settings.Markdown ? _markdownConverter : null,
-                    extractDefaults: !settings.NoDefaults);
+                    extractDefaults: !settings.NoDefaults,
+                    asTemplate: settings.AsTemplate);
 
                 if (!string.IsNullOrWhiteSpace(settings.Output))
                 {

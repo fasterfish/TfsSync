@@ -55,6 +55,13 @@ public sealed class ApplySettings : TfsConnectionSettings
     /// </summary>
     [CommandOption("--json")]
     public bool Json { get; set; }
+
+    /// <summary>
+    /// Gets or sets the repeatable manifest variable overrides.
+    /// </summary>
+    [CommandOption("--var <KEY=VALUE>")]
+    [Description("Override a manifest variable (KEY=VALUE); repeat for multiple variables.")]
+    public string[]? Vars { get; set; }
 }
 
 /// <summary>
@@ -133,6 +140,7 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
             messages,
             _manifests,
             settings.Manifest,
+            settings.Vars,
             suppressWarnings: settings.Json);
         if (validated is null)
         {
