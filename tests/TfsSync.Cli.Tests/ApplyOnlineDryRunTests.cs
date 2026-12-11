@@ -220,6 +220,143 @@ public sealed class ApplyOnlineDryRunTests
         await client.DidNotReceive().GetWorkItemAsync(Arg.Any<int>(), Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task Apply_PlainDryRun_RendersAttachmentsAndLocalImages()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        directory.WriteFile("arch.png", "png-bytes");
+        directory.WriteFile("spec.pdf", "pdf-bytes");
+        string manifest = directory.WriteFile(
+            "manifest.yaml",
+            """
+            version: "1"
+            tfs:
+              project: P
+            items:
+              - id: new-task
+                type: Task
+                title: "With attachments"
+                description: "![arch](./arch.png)"
+                attachments:
+                  - path: spec.pdf
+                    comment: "Design"
+            """);
+
+        ITfsClient client = Substitute.For<ITfsClient>();
+        ApplyResult result = await RunAsync(
+            new ApplySettings { Manifest = manifest, DryRun = true },
+            client);
+
+        result.ExitCode.ShouldBe(0, result.Output);
+        result.Output.ShouldContain("ATTACH spec.pdf");
+        result.Output.ShouldContain("IMAGE ./arch.png");
+        result.FactoryCreateCount.ShouldBe(0);
+        client.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Apply_PlainDryRun_Json_ListsAttachmentNamesWithoutHttpCalls()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        directory.WriteFile("arch.png", "png-bytes");
+        directory.WriteFile("spec.pdf", "pdf-bytes");
+        string manifest = directory.WriteFile(
+            "manifest.yaml",
+            """
+            version: "1"
+            tfs:
+              project: P
+            items:
+              - id: new-task
+                type: Task
+                title: "With attachments"
+                description: "![arch](./arch.png)"
+                attachments:
+                  - path: spec.pdf
+                    comment: "Design"
+            """);
+
+        ITfsClient client = Substitute.For<ITfsClient>();
+        ApplyResult result = await RunAsync(
+            new ApplySettings { Manifest = manifest, DryRun = true, Json = true },
+            client);
+
+        result.ExitCode.ShouldBe(0, result.Output);
+        using JsonDocument document = JsonDocument.Parse(result.Output);
+        document.RootElement.GetProperty("items")[0].GetProperty("attachments")[0].GetString()
+            .ShouldBe("spec.pdf");
+        result.FactoryCreateCount.ShouldBe(0);
+        client.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Apply_OnlineDryRun_ReportsAttachmentToAddWithoutUpload()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        directory.WriteFile("spec.pdf", "pdf-bytes");
+        string manifest = directory.WriteFile(
+            "manifest.yaml",
+            """
+            version: "1"
+            tfs:
+              project: P
+            items:
+              - id: 4242
+                title: "Same"
+                attachments:
+                  - path: spec.pdf
+            """);
+
+        ITfsClient client = Substitute.For<ITfsClient>();
+        SetupGet(client, Existing(4242, (WorkItemFields.Title, "Same")));
+
+        ApplyResult result = await RunAsync(OnlineSettings(manifest), client);
+
+        result.ExitCode.ShouldBe(0, result.Output);
+        result.Output.ShouldContain("UPDATE");
+        result.Output.ShouldContain("+ ATTACH spec.pdf");
+        await client.DidNotReceive().UploadAttachmentAsync(
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Arg.Any<Stream>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Apply_OnlineDryRun_Json_WritesAttachmentsToAdd()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        directory.WriteFile("spec.pdf", "pdf-bytes");
+        string manifest = directory.WriteFile(
+            "manifest.yaml",
+            """
+            version: "1"
+            tfs:
+              project: P
+            items:
+              - id: 4242
+                title: "Same"
+                attachments:
+                  - path: spec.pdf
+            """);
+
+        ITfsClient client = Substitute.For<ITfsClient>();
+        SetupGet(client, Existing(4242, (WorkItemFields.Title, "Same")));
+
+        ApplyResult result = await RunAsync(OnlineSettings(manifest, json: true), client);
+
+        result.ExitCode.ShouldBe(0, result.Output);
+        using JsonDocument document = JsonDocument.Parse(result.Output);
+        JsonElement item = document.RootElement.GetProperty("items")[0];
+        item.GetProperty("action").GetString().ShouldBe("update");
+        item.GetProperty("attachmentsToAdd")[0].GetString().ShouldBe("spec.pdf");
+        await client.DidNotReceive().UploadAttachmentAsync(
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Arg.Any<Stream>(),
+            Arg.Any<CancellationToken>());
+    }
+
     private static ApplySettings OnlineSettings(string manifest, bool json = false) => new()
     {
         Manifest = manifest,

@@ -50,6 +50,8 @@ internal sealed class ApplyDryRunItemJson
     public ApplyDryRunReconcileJson Reconcile { get; init; } = new();
 
     public ApplyDryRunLinkJson[] Links { get; init; } = [];
+
+    public string[] Attachments { get; init; } = [];
 }
 
 /// <summary>
@@ -116,6 +118,8 @@ internal sealed class ApplyOnlineDryRunItemJson
     public ApplyOnlineParentChangeJson? ParentChange { get; init; }
 
     public ApplyOnlineLinkChangeJson[] LinkChanges { get; init; } = [];
+
+    public string[] AttachmentsToAdd { get; init; } = [];
 
     public string? Error { get; init; }
 }

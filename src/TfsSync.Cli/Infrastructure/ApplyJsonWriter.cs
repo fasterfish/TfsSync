@@ -54,6 +54,7 @@ internal static class ApplyJsonWriter
                             TargetId = link.TargetId,
                         })
                     ],
+                    Attachments = [.. item.Attachments.Select(static attachment => attachment.EffectiveFileName)],
                 })
             ],
         };
@@ -144,6 +145,7 @@ internal static class ApplyJsonWriter
                             Target = change.Target,
                         })
                     ],
+                    AttachmentsToAdd = [.. item.AttachmentsToAdd],
                     Error = item.ErrorMessage,
                 })
             ],
