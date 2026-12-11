@@ -89,3 +89,10 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 - [x] Step 3: Core attachments & Markdown images (`WorkItemAttachment`, `TFSSYNC1027`/`TFSSYNC1028`, YAML/preset parsing, JSON schemas, `MarkdownImageRewriter`, `UploadAttachmentAsync`) + tests (ADR-0009).
 - [x] Step 4: Planner/Executor/Online/CLI wiring for attachments & local Markdown images (SHA-256 upload cache, `AttachedFile` dedup, `PlanRenderer`, `ApplyJsonWriter`) + tests.
 - [x] Step 5: Stage 5 parity audit (`examples/06-attachments-and-images/`, `docs/validation-codes.md`, `README.md`, `docs/SPEC.md`, `CHANGELOG.md`, `docs/PROGRESS.md`).
+
+## Phase 12: Manifest Variables, Reusable Templates, Rich Online Diffs & Selective Apply (ADR-0011, ADR-0012)
+- [x] Step 1: ADR-0011 & ADR-0012 accepted; Phase 12 planned.
+- [ ] Step 2: Core variables & template export (`vars:`, `TemplateInterpolator`, `TFSSYNC1029`/`TFSSYNC1030`, JSON schema, `WorkItemManifestExporter` template mode) + tests (ADR-0011).
+- [ ] Step 3: CLI `--var key=value` (`validate`, `apply`, `render-html`) and `pull --as-template` + tests (ADR-0011).
+- [ ] Step 4: Rich online field diffs (`old -> new` in `OnlinePlanEvaluator`, `PlanRenderer`, `--json`) and `apply --only` / `--with-children` + tests (ADR-0012).
+- [ ] Step 5: Stage 5 parity audit (`examples/07-vars-and-template/`, `docs/validation-codes.md`, `README.md`, `docs/SPEC.md`, `CHANGELOG.md`, `docs/PROGRESS.md`).

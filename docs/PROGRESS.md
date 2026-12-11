@@ -1,7 +1,7 @@
 # Project Progress
 
-- **Baseline**: `v0.11.1` patch release; Phases 0–6 and 8–11 closed (history in `CHANGELOG.md` and `docs/PLAN.md`); Phase 7 dropped.
-- **ADRs**: 0001 presets, 0002 Markdown→TFS HTML, 0003 dual REST client, 0004 packaging, 0005 manifest v0.8, 0006 `inspect --yaml`, 0007 `--markdown` export, 0008 `pull`, 0009 attachments/Markdown images, 0010 `query`/`init` — all Accepted.
+- **Baseline**: `v0.11.1` shipped; Phases 0–6 and 8–11 closed (history in `CHANGELOG.md` and `docs/PLAN.md`); Phase 7 dropped.
+- **ADRs**: 0001 presets, 0002 Markdown→TFS HTML, 0003 dual REST client, 0004 packaging, 0005 manifest v0.8, 0006 `inspect --yaml`, 0007 `--markdown` export, 0008 `pull`, 0009 attachments/Markdown images, 0010 `query`/`init`, 0011 manifest variables/templates, 0012 rich online diffs/selective apply — all Accepted.
 - **Last verified**: v0.11.1 — format clean, build 0 warnings, **876 passed**, 0 failed, 0 skipped.
 
 ## Active Manifest Invariants
@@ -10,13 +10,13 @@
 - Hierarchy is scalar `links.parent` (`int | string | null`; `null` detaches). Write-back is line-preserving and atomic; `--verbose` on `stderr`, `--json` keeps `stdout` JSON-only, exit codes `0`/`1`/`2`.
 - `attachments:` paths and local Markdown images stay sandboxed under the manifest directory (`TFSSYNC1027`/`TFSSYNC1028`); declared files match existing `AttachedFile` relations on `name` + `comment`, and inline images use content-addressed names so unchanged uploads are reused.
 
+## Phase 12 — Step 1 (complete)
+- ADR-0011 (`vars:` + `--var` interpolation, `TFSSYNC1029`/`TFSSYNC1030`, `pull --as-template`) and ADR-0012 (rich online `old -> new` field diffs, `apply --only`/`--with-children`) accepted; Phase 12 planned.
+
 ## v0.11.1 — Focused patch (complete)
 - Inline images use `<name>.<sha256-8>.<ext>` and reuse matching `System.Description` attachment URLs in `apply` and `apply --dry-run --online`; edited files still re-upload.
 - `examples/06-attachments-and-images/` ships a valid `architecture.png` (TFS serves `.svg` as `application/octet-stream` + `nosniff`, blocked in `<img>`).
 - Dry-run trees nest numeric `links.parent` children, and `query --assigned-to` documents quoting `'@Me'` in PowerShell.
 
-## v0.11.0 — Phase 11 (complete)
-- `query`/`init`, attachments coordinator, examples, ADRs 0009/0010, and the Stage 5 parity audit landed.
-
 ## Next Action
-Merge the `v0.11.1` PR to `main` and tag `v0.11.1`.
+Phase 12 Step 2 — Core `vars:` interpolation, `TFSSYNC1029`/`TFSSYNC1030`, JSON schema, and the `pull --as-template` exporter.
