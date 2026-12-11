@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/fasterfish/TfsSync/main/schemas/manifest.schema.json
+# Approach 6: Declarative attachments and local Markdown images (ADR-0009).
+# `defaults.attachments` is inherited by every item, the Feature adds an object-form
+# attachment plus an inline image, and the Task only inherits the shared checklist.
+#   tfssync validate examples/06-attachments-and-images/manifest.yaml
+#   tfssync apply examples/06-attachments-and-images/manifest.yaml --dry-run
+version: "1"
+
+tfs:
+  project: TfsSyncSandbox
+
+defaults:
+  attachments:
+    - ./assets/release-checklist.txt
+
+items:
+  - id: feat-attachments-demo
+    type: Feature
+    title: Attachments and local Markdown images
+    description: |
+      ## Architecture
+
+      Local assets are uploaded once per run and rewritten to attachment URLs.
+
+      ![Architecture diagram](./assets/architecture.svg)
+    attachments:
+      - path: ./assets/architecture.svg
+        name: architecture-diagram.svg
+        comment: "High-level architecture"
+
+  - id: task-verify-upload
+    type: Task
+    title: Verify attachments and image rewriting
+    links:
+      parent: feat-attachments-demo

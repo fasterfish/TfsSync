@@ -5,6 +5,27 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0] - 2026-12-11
+
+### Added
+
+- Declarative `attachments:` (manifest, `defaults`, presets, and JSON schemas) plus automatic upload and
+  `<img src>` rewriting for local Markdown images through
+  `POST {project}/_apis/wit/attachments`, with manifest-directory sandboxing
+  (`TFSSYNC1027`/`TFSSYNC1028`), per-run SHA-256 upload deduplication, idempotent `AttachedFile`
+  matching, and read-only dry-run/online display (ADR-0009).
+- `tfssync query` read-only table and `--json` output for raw `--wiql` or structured filters
+  (`--state`, `--type`, `--area`, `--iteration`, `--assigned-to`, `--tag`) with client-side `--top`
+  (ADR-0010).
+- `tfssync init` offline manifest scaffolding with `# yaml-language-server` schema hints,
+  `--with-presets`, and `--force` overwrite protection (ADR-0010).
+- `examples/06-attachments-and-images/` runnable example.
+
+### Changed
+
+- Decomposed `HtmlToMarkdownConverter` into compact internal tokenizer, parser, renderer, and
+  post-processor files without changing conversion behavior.
+
 ## [0.10.0] - 2026-12-10
 
 ### Added
@@ -164,6 +185,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Write-back is line-preserving (comments, blank lines, quoting, key order, CRLF/LF) and runs
   whenever at least one item was created, even if deferred linking failed.
 
+[0.11.0]: https://github.com/fasterfish/TfsSync/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/fasterfish/TfsSync/compare/v0.9.1...v0.10.0
 [0.9.0]: https://github.com/fasterfish/TfsSync/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/fasterfish/TfsSync/compare/v0.8.0...v0.8.1

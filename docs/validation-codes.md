@@ -32,7 +32,7 @@ are **warnings** that do not block execution. The v0.8 manifest surface is descr
 | [TFSSYNC1025](#tfssync1025) | Error | `links.parent` declares a sequence instead of a scalar. |
 | [TFSSYNC1026](#tfssync1026) | Error | `inherit` / `reconcile` targets a scalar field or `links.parent`. |
 | [TFSSYNC1027](#tfssync1027) | Error | A declared attachment or local Markdown image file is missing or cannot be read. |
-| [TFSSYNC1028](#tfssync1028) | Error | An attachment path is absolute, uses a `file:` URI, or escapes the manifest directory. |
+| [TFSSYNC1028](#tfssync1028) | Error | An `attachments:` path or local Markdown image path is absolute, uses a `file:` URI, or escapes the manifest directory. |
 | [TFSSYNC2000](#tfssync2000) | Warning | The manifest declares an unsupported schema version. |
 | [TFSSYNC2001](#tfssync2001) | Warning | The manifest does not declare a default project. |
 | [TFSSYNC2002](#tfssync2002) | Warning | The manifest does not declare any work items. |
@@ -240,19 +240,22 @@ fallback.
 
 `AttachmentFileNotFound` — an `attachments:` path, or a local image referenced from an inline
 `description` or a `descriptionFile`, does not exist or cannot be read (permissions, locking, or it
-is a directory).
+is a directory). Both `attachments:` and Markdown images are validated offline by `validate`,
+`render-html`, and `apply --dry-run`.
 
-**Resolve:** create the file beside the manifest, correct the path (it resolves from the manifest
-directory, or from the description file's directory for `descriptionFile` images), or grant read
-access.
+**Resolve:** create the file beside the manifest, correct the relative path, or grant read access.
+Inline `description` images resolve from the manifest directory; `descriptionFile` images resolve
+from the description file's directory. Both must still live inside the manifest-directory sandbox.
 
 ### TFSSYNC1028
 
-`AttachmentPathOutOfBounds` — an attachment path is blank, absolute (`/…`, `C:\…`), uses a `file:`
-URI, or resolves outside the manifest directory through `..` traversal or a sibling-prefix escape.
+`AttachmentPathOutOfBounds` — an `attachments:` path or local Markdown image path is blank,
+absolute (`/…`, `C:\…`), uses a `file:` URI, or resolves outside the manifest directory through
+`..` traversal or a sibling-prefix escape.
 
-**Resolve:** use a path relative to the manifest directory; local assets are always sandboxed under
-the manifest so a run never uploads arbitrary files from the machine.
+**Resolve:** use a relative path inside the manifest directory. Every local asset — whether declared
+in `attachments:` or referenced from `description` / `descriptionFile` Markdown — is sandboxed under
+the manifest, so a run never uploads arbitrary files from the machine.
 
 ## Warnings
 
