@@ -26,6 +26,16 @@ public sealed record WorkItemSpec
     public string? DescriptionFile { get; init; }
 
     /// <summary>
+    /// Gets the interpolated UTF-8 contents of <see cref="DescriptionFile"/> when the file was readable.
+    /// </summary>
+    public string? DescriptionFileContent { get; init; }
+
+    /// <summary>
+    /// Gets the Markdown description used for rendering and image validation.
+    /// </summary>
+    public string? EffectiveDescription => DescriptionFileContent ?? Description;
+
+    /// <summary>
     /// Gets the effective HTML rendering profile.
     /// </summary>
     public string? HtmlProfile { get; init; }

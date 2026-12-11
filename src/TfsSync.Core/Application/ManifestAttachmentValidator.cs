@@ -26,7 +26,18 @@ internal static class ManifestAttachmentValidator
         }
 
         ValidateAttachments(location, spec.Attachments, manifestDirectory, issues);
-        ValidateDescription(location, spec.Description, manifestDirectory, issues);
+        if (spec.DescriptionFileContent is { } content)
+        {
+            ValidateSources(
+                content,
+                manifestDirectory,
+                spec.DescriptionFile is null ? null : Path.GetDirectoryName(spec.DescriptionFile),
+                $"{location}.descriptionFile",
+                issues);
+            return;
+        }
+
+        ValidateDescription(location, spec.EffectiveDescription, manifestDirectory, issues);
         ValidateDescriptionFile(location, spec.DescriptionFile, manifestDirectory, issues);
     }
 

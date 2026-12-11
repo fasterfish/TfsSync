@@ -104,7 +104,8 @@ public sealed class ApplyOnlineDryRunTests
         result.Output.ShouldContain("UPDATE");
         result.Output.ShouldContain("UNCHANGED");
         result.Output.ShouldContain("CREATE");
-        result.Output.ShouldContain("FIELDS System.Title");
+        result.Output.ShouldContain("FIELD System.Title: Old title -> New title");
+        result.Output.ShouldContain("FIELD System.Title: Brand new");
         result.Output.ShouldContain("Online dry run");
         result.Output.ShouldContain("1 create(s), 1 update(s), 1 unchanged, 0 error(s)");
         result.FactoryCreateCount.ShouldBe(1);
@@ -158,11 +159,18 @@ public sealed class ApplyOnlineDryRunTests
         updated.GetProperty("action").GetString().ShouldBe("update");
         updated.GetProperty("currentRev").GetInt32().ShouldBe(3);
         updated.GetProperty("changedFields")[0].GetString().ShouldBe(WorkItemFields.Title);
+        JsonElement fieldChange = updated.GetProperty("fieldChanges")[0];
+        fieldChange.GetProperty("field").GetString().ShouldBe(WorkItemFields.Title);
+        fieldChange.GetProperty("currentValue").GetString().ShouldBe("Old title");
+        fieldChange.GetProperty("desiredValue").GetString().ShouldBe("New title");
 
         JsonElement created = items.EnumerateArray()
             .Single(item => item.GetProperty("localId").GetString() == "new-task");
         created.GetProperty("action").GetString().ShouldBe("create");
         created.GetProperty("id").ValueKind.ShouldBe(JsonValueKind.Null);
+        JsonElement createdFieldChange = created.GetProperty("fieldChanges")[0];
+        createdFieldChange.GetProperty("currentValue").ValueKind.ShouldBe(JsonValueKind.Null);
+        createdFieldChange.GetProperty("desiredValue").GetString().ShouldBe("Brand new");
 
         result.Output.ShouldNotContain("Sync plan");
     }
@@ -357,6 +365,46 @@ public sealed class ApplyOnlineDryRunTests
             Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task Apply_OnlineDryRun_FormatsDescriptionPreviews()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        const string LongText =
+            "This is a very long description that should definitely be truncated in the terminal preview because it exceeds the limit.";
+        string manifest = directory.WriteFile(
+            "manifest.yaml",
+            $"""
+            version: "1"
+            tfs:
+              project: P
+            items:
+              - id: 4242
+                title: "Long"
+                description: "{LongText}"
+              - id: 5000
+                title: "Markup"
+                description: "Text"
+            """);
+
+        ITfsClient client = Substitute.For<ITfsClient>();
+        SetupGet(
+            client,
+            Existing(4242, (WorkItemFields.Title, "Long"), (WorkItemFields.Description, "<p>Old</p>")));
+        SetupGet(
+            client,
+            Existing(
+                5000,
+                (WorkItemFields.Title, "Markup"),
+                (WorkItemFields.Description, "<p><strong>Text</strong></p>")));
+
+        ApplyResult result = await RunAsync(OnlineSettings(manifest), client);
+
+        result.ExitCode.ShouldBe(0, result.Output);
+        result.Output.ShouldContain($"FIELD System.Description: Old -> {LongText[..57]}...");
+        result.Output.ShouldNotContain(LongText);
+        result.Output.ShouldContain("FIELD System.Description: Text -> (HTML changed)");
+    }
+
     private static ApplySettings OnlineSettings(string manifest, bool json = false) => new()
     {
         Manifest = manifest,
@@ -375,6 +423,7 @@ public sealed class ApplyOnlineDryRunTests
             ColorSystem = ColorSystemSupport.NoColors,
             Out = new AnsiConsoleOutput(writer),
         });
+        console.Profile.Width = 240;
 
         using StringWriter diagnostics = new StringWriter();
         StderrDiagnosticLogger logger = new StderrDiagnosticLogger(diagnostics);

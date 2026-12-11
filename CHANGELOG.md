@@ -5,6 +5,28 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.0] - 2026-12-11
+
+### Added
+
+- Manifest variables (ADR-0011): root `vars:` string defaults plus repeatable
+  `--var KEY=VALUE` overrides on `validate`, `apply`, and `render-html`, with single-pass
+  `{{name}}` interpolation (`[A-Za-z_][A-Za-z0-9_-]*`, `\{{` escapes a literal `{{`) across
+  connection settings, item text, fields, link comments, attachments, and presets.
+  Unresolved placeholders fail with `TFSSYNC1029`; malformed names, values, placeholders, or
+  `--var` assignments fail with `TFSSYNC1030`. The manifest JSON schema declares `vars`, and
+  `examples/07-vars-and-template/` demonstrates defaults, overrides, and escaping.
+- Reusable template export through `tfssync pull --as-template` (ADR-0011): pulled numeric ids
+  become deterministic local string ids, internal `links.parent` and inter-item link targets are
+  rewritten to those ids, external numeric targets stay numeric, and `writeBack: false` is emitted
+  so repeated applies do not overwrite the template.
+- Rich read-only online diffs (ADR-0012): `OnlineFieldChange` exposes per-field current and desired
+  values, terminal output renders `FIELD <name>: old -> new` with collapsed whitespace, HTML-stripped
+  and truncated previews, and `--json` adds untruncated `fieldChanges` beside `changedFields`.
+- Selective execution (ADR-0012): `tfssync apply --only <ids>` and `--with-children` work across
+  `--dry-run`, `--dry-run --online`, and live `apply`, validating unknown selectors and missing
+  uncreated local `CREATE` dependencies with exit `2` before any HTTP call.
+
 ## [0.11.1] - 2026-12-11
 
 ### Fixed
@@ -200,6 +222,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Write-back is line-preserving (comments, blank lines, quoting, key order, CRLF/LF) and runs
   whenever at least one item was created, even if deferred linking failed.
 
+[0.12.0]: https://github.com/fasterfish/TfsSync/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/fasterfish/TfsSync/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/fasterfish/TfsSync/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/fasterfish/TfsSync/compare/v0.9.1...v0.10.0

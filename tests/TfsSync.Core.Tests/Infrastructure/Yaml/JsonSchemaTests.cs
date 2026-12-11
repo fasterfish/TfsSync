@@ -45,6 +45,25 @@ public sealed class JsonSchemaTests
     }
 
     [Fact]
+    public void ManifestSchema_DeclaresVarsAsValidatedScalarMap()
+    {
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(SchemaPath("manifest.schema.json")));
+        JsonElement vars = document.RootElement.GetProperty("properties").GetProperty("vars");
+
+        vars.GetProperty("type").GetString().ShouldBe("object");
+        vars.GetProperty("propertyNames").GetProperty("pattern").GetString()
+            .ShouldBe("^[A-Za-z_][A-Za-z0-9_-]*$");
+
+        HashSet<string> kinds =
+        [
+            .. vars.GetProperty("additionalProperties").GetProperty("type")
+                .EnumerateArray()
+                .Select(static kind => kind.GetString()!),
+        ];
+        kinds.ShouldBe(["string", "number", "boolean"]);
+    }
+
+    [Fact]
     public void PresetSchema_DeclaresEveryPresetYamlAlias()
     {
         using JsonDocument document = JsonDocument.Parse(File.ReadAllText(SchemaPath("preset.schema.json")));

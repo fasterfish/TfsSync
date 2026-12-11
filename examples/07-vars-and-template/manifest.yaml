@@ -1,0 +1,58 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/fasterfish/TfsSync/main/schemas/manifest.schema.json
+# Approach 7: Manifest variables and reusable templates (ADR-0011).
+# `vars` supplies defaults, and repeatable `--var KEY=VALUE` overrides them per run.
+# `writeBack: false` keeps a pulled template reusable across sprints and projects.
+#   tfssync validate examples/07-vars-and-template/manifest.yaml
+#   tfssync apply examples/07-vars-and-template/manifest.yaml --dry-run
+#   tfssync apply examples/07-vars-and-template/manifest.yaml --dry-run --var sprint=Sprint-43 --var owner=Bob
+#   tfssync apply examples/07-vars-and-template/manifest.yaml --dry-run --only release-epic --with-children
+version: "1"
+writeBack: false
+
+vars:
+  project: TfsSyncSandbox
+  sprint: Sprint 42
+  owner: Marat
+  area: Server
+  # A backslash directly before `{{` escapes the placeholder, so the path
+  # separator comes from a variable of its own.
+  pathSeparator: '\'
+
+tfs:
+  project: "{{project}}"
+
+inlinePresets:
+  - name: release-task
+    type: Task
+    fields:
+      Microsoft.VSTS.Common.Priority: 2
+      System.Tags: [release]
+
+defaults:
+  presets: [release-task]
+  fields:
+    System.AreaPath: "{{project}}{{pathSeparator}}{{area}}"
+    System.IterationPath: "{{project}}{{pathSeparator}}{{sprint}}"
+    System.AssignedTo: "{{owner}}"
+    System.Tags: ["{{sprint}}", "owner-{{owner}}"]
+
+items:
+  - id: release-epic
+    type: Epic
+    title: "{{sprint}} release epic"
+    description: |
+      Ship {{sprint}} for {{owner}} from the {{area}} area.
+
+      Placeholders expand once: `\{{sprint}}` stays literal, while {{sprint}} becomes a value.
+    fields:
+      Microsoft.VSTS.Common.Priority: 1
+
+  - id: release-qa
+    title: "QA sign-off for {{sprint}}"
+    links:
+      parent: release-epic
+
+  - id: release-deploy
+    title: "Deploy {{sprint}} to production"
+    links:
+      parent: release-epic

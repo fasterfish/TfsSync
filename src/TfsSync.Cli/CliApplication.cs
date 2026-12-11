@@ -147,7 +147,20 @@ public static class CliApplication
                     "--url",
                     "https://dev.azure.com/org/",
                     "--project",
-                    "MyProject");
+                    "MyProject")
+                .WithExample(
+                    "apply",
+                    "examples/07-vars-and-template/manifest.yaml",
+                    "--dry-run",
+                    "--var",
+                    "sprint=Sprint-43")
+                .WithExample(
+                    "apply",
+                    "examples/07-vars-and-template/manifest.yaml",
+                    "--dry-run",
+                    "--only",
+                    "release-epic",
+                    "--with-children");
 
             config.AddCommand<InspectCommand>("inspect")
                 .WithDescription("Fetches a work item and prints its fields and relations.")
@@ -172,7 +185,14 @@ public static class CliApplication
                     "SELECT [System.Id] FROM WorkItems WHERE [System.State] = 'Active'",
                     "--project",
                     "MyProject",
-                    "--markdown");
+                    "--markdown")
+                .WithExample(
+                    "pull",
+                    "4240",
+                    "--as-template",
+                    "--markdown",
+                    "--output",
+                    "template.yaml");
 
             config.AddCommand<QueryCommand>("query")
                 .WithDescription("Queries work items read-only and prints a table or JSON.")

@@ -127,6 +127,15 @@ internal static class ApplyJsonWriter
                     WorkItemType = item.PlanItem.WorkItemType,
                     Title = item.PlanItem.Title,
                     ChangedFields = [.. item.ChangedFields],
+                    FieldChanges =
+                    [
+                        .. item.FieldChanges.Select(static change => new ApplyOnlineFieldChangeJson
+                        {
+                            Field = change.Field,
+                            CurrentValue = change.CurrentValue,
+                            DesiredValue = change.DesiredValue,
+                        })
+                    ],
                     ParentChange = item.ParentDiff is { } parent
                         ? new ApplyOnlineParentChangeJson
                         {

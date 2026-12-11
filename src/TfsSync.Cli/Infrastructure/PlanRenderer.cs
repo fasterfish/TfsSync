@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Text;
 using TfsSync.Core.Application.Html;
 using TfsSync.Core.Application.Sync;
@@ -143,7 +144,14 @@ internal static class PlanRenderer
                 continue;
             }
 
-            if (evaluated.ChangedFields.Count > 0)
+            if (evaluated.FieldChanges.Count > 0)
+            {
+                foreach (OnlineFieldChange change in evaluated.FieldChanges)
+                {
+                    node.AddNode(FormatFieldChange(evaluated.Action, change));
+                }
+            }
+            else if (evaluated.ChangedFields.Count > 0)
             {
                 node.AddNode($"[grey]FIELDS {Markup.Escape(string.Join(", ", evaluated.ChangedFields))}[/]");
             }
@@ -184,6 +192,110 @@ internal static class PlanRenderer
             && nodes.TryGetValue("#" + parentId.ToString(CultureInfo.InvariantCulture), out TreeNode? numericParent)
                 ? numericParent
                 : null;
+    }
+
+    private static string FormatFieldChange(OnlinePlanAction action, OnlineFieldChange change)
+    {
+        string? current = change.CurrentValue;
+        string? desired = change.DesiredValue;
+        if (string.Equals(change.Field, WorkItemFields.Description, StringComparison.OrdinalIgnoreCase))
+        {
+            string currentText = StripHtml(current);
+            string desiredText = StripHtml(desired);
+            if (string.Equals(currentText, desiredText, StringComparison.Ordinal))
+            {
+                current = currentText;
+                desired = "(HTML changed)";
+            }
+            else
+            {
+                current = currentText;
+                desired = desiredText;
+            }
+        }
+
+        string field = Markup.Escape(change.Field);
+        return action == OnlinePlanAction.Create
+            ? $"[grey]FIELD {field}: {FormatPreview(desired)}[/]"
+            : $"[grey]FIELD {field}: {FormatPreview(current)} -> {FormatPreview(desired)}[/]";
+    }
+
+    private static string FormatPreview(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return "(none)";
+        }
+
+        string collapsed = CollapseWhitespace(value);
+        if (collapsed.Length == 0)
+        {
+            return "(none)";
+        }
+
+        if (collapsed.Length > 60)
+        {
+            collapsed = string.Concat(collapsed.AsSpan(0, 57), "...");
+        }
+
+        return Markup.Escape(collapsed);
+    }
+
+    private static string StripHtml(string? html)
+    {
+        if (string.IsNullOrEmpty(html))
+        {
+            return string.Empty;
+        }
+
+        StringBuilder text = new StringBuilder(html.Length);
+        bool insideTag = false;
+        foreach (char character in html)
+        {
+            if (character == '<')
+            {
+                insideTag = true;
+                text.Append(' ');
+                continue;
+            }
+
+            if (character == '>' && insideTag)
+            {
+                insideTag = false;
+                continue;
+            }
+
+            if (!insideTag)
+            {
+                text.Append(character);
+            }
+        }
+
+        return CollapseWhitespace(WebUtility.HtmlDecode(text.ToString()));
+    }
+
+    private static string CollapseWhitespace(string value)
+    {
+        StringBuilder collapsed = new StringBuilder(value.Length);
+        bool pendingSpace = false;
+        foreach (char character in value)
+        {
+            if (char.IsWhiteSpace(character))
+            {
+                pendingSpace = collapsed.Length > 0;
+                continue;
+            }
+
+            if (pendingSpace)
+            {
+                collapsed.Append(' ');
+                pendingSpace = false;
+            }
+
+            collapsed.Append(character);
+        }
+
+        return collapsed.ToString();
     }
 
     private static string FormatAction(OnlinePlanAction action) => action switch

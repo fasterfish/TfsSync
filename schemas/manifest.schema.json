@@ -16,6 +16,20 @@
         "number"
       ]
     },
+    "vars": {
+      "description": "String defaults expanded into `{{name}}` placeholders; repeatable `--var key=value` overrides take precedence.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"
+      },
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      }
+    },
     "presetsPaths": {
       "description": "Directories scanned for top-level `*.yaml` / `*.yml` preset files.",
       "$ref": "#/$defs/pathList"

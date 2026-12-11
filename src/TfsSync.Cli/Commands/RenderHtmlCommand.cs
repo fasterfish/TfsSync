@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using TfsSync.Core.Application;
 using TfsSync.Core.Application.Html;
 
 namespace TfsSync.Cli.Commands;
@@ -18,6 +20,13 @@ public sealed class RenderHtmlSettings : CliCommandSettings
     /// </summary>
     [CommandOption("--profile <PROFILE>")]
     public string? Profile { get; set; }
+
+    /// <summary>
+    /// Gets or sets the repeatable manifest variable overrides.
+    /// </summary>
+    [CommandOption("--var <KEY=VALUE>")]
+    [Description("Override a manifest variable (KEY=VALUE); repeat for multiple variables.")]
+    public string[]? Vars { get; set; }
 }
 
 /// <summary>
@@ -80,14 +89,30 @@ internal sealed class RenderHtmlCommand : Command<RenderHtmlSettings>
         string extension = Path.GetExtension(settings.Path);
         if (MarkdownExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase))
         {
-            return RenderMarkdownFile(console, settings.Path, profileOverride ?? HtmlStyleProfile.Default);
+            return RenderMarkdownFile(
+                console,
+                settings.Path,
+                profileOverride ?? HtmlStyleProfile.Default,
+                settings.Vars);
         }
 
-        return RenderManifest(console, settings.Path, profileOverride);
+        return RenderManifest(console, settings.Path, profileOverride, settings.Vars);
     }
 
-    private int RenderMarkdownFile(IAnsiConsole console, string path, HtmlStyleProfile profile)
+    private int RenderMarkdownFile(
+        IAnsiConsole console,
+        string path,
+        HtmlStyleProfile profile,
+        IReadOnlyList<string>? rawVariables)
     {
+        Result<IReadOnlyDictionary<string, string>> parsedVariables = CliVariableParser.Parse(rawVariables);
+        if (parsedVariables.IsFailure)
+        {
+            ReportWriter.WriteIssues(console, parsedVariables.Issues);
+            console.MarkupLine("[red]Invalid --var argument.[/]");
+            return ExitCodes.InvalidInput;
+        }
+
         string markdown;
         try
         {
@@ -104,13 +129,28 @@ internal sealed class RenderHtmlCommand : Command<RenderHtmlSettings>
             return ExitCodes.InvalidInput;
         }
 
+        if (parsedVariables.Value.Count > 0)
+        {
+            List<ValidationIssue> issues = [];
+            markdown = TemplateInterpolator.Interpolate(markdown, parsedVariables.Value, path, issues);
+            if (issues.Count > 0)
+            {
+                ReportWriter.WriteIssues(console, issues);
+                return ExitCodes.InvalidInput;
+            }
+        }
+
         WriteHtml(console, _canonicalizer.Canonicalize(markdown, profile));
         return ExitCodes.Success;
     }
 
-    private int RenderManifest(IAnsiConsole console, string path, HtmlStyleProfile? profileOverride)
+    private int RenderManifest(
+        IAnsiConsole console,
+        string path,
+        HtmlStyleProfile? profileOverride,
+        IReadOnlyList<string>? rawVariables)
     {
-        ValidatedManifest? validated = CommandSupport.Load(console, _manifests, path);
+        ValidatedManifest? validated = CommandSupport.Load(console, _manifests, path, rawVariables);
         if (validated is null)
         {
             return ExitCodes.InvalidInput;
@@ -121,26 +161,7 @@ internal sealed class RenderHtmlCommand : Command<RenderHtmlSettings>
             ResolvedWorkItem item = validated.Report.Items[index];
             string key = item.Id.LocalId
                 ?? (item.Id.TfsId is { } tfsId ? $"#{tfsId}" : $"item[{index}]");
-            string? markdown = item.Spec.Description;
-            if (markdown is null && !string.IsNullOrWhiteSpace(item.Spec.DescriptionFile))
-            {
-                try
-                {
-                    markdown = File.ReadAllText(item.Spec.DescriptionFile);
-                }
-                catch (IOException exception)
-                {
-                    console.MarkupLine(
-                        $"[red]{Markup.Escape(key)}: {Markup.Escape(exception.Message)}[/]");
-                    return ExitCodes.InvalidInput;
-                }
-                catch (UnauthorizedAccessException exception)
-                {
-                    console.MarkupLine(
-                        $"[red]{Markup.Escape(key)}: {Markup.Escape(exception.Message)}[/]");
-                    return ExitCodes.InvalidInput;
-                }
-            }
+            string? markdown = item.Spec.EffectiveDescription;
 
             HtmlStyleProfile profile = profileOverride
                 ?? HtmlStyleProfileParser.ParseOrDefault(item.Spec.HtmlProfile);

@@ -30,6 +30,15 @@ public sealed record ManifestDocument
     public WorkItemTemplate Defaults { get; init; } = new();
 
     /// <summary>
+    /// Gets the string variables declared under <c>vars</c>, available to <c>{{name}}</c> placeholders.
+    /// </summary>
+    /// <remarks>
+    /// Keys are matched ordinally. Repeatable <c>--var key=value</c> command-line overrides take
+    /// precedence over these defaults when the manifest is validated.
+    /// </remarks>
+    public IReadOnlyDictionary<string, string> Vars { get; init; } = FrozenDictionary<string, string>.Empty;
+
+    /// <summary>
     /// Gets the connection and project settings declared under <c>tfs</c>.
     /// </summary>
     public TfsSettings Tfs { get; init; } = new();
