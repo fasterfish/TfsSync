@@ -63,7 +63,7 @@ tfssync apply examples/01-presets-composition/manifest.yaml --project MyProject
 
 `pull` takes exactly one source: `pull <id>` (the item with its whole child subtree), `pull --ids 1,2,3`, or `pull --wiql "<query>"` (uses `--project` or `TFS_PROJECT`). `--depth` defaults to unlimited for `<id>` and to `0` for `--ids` / `--wiql`, so only the roots are exported unless you raise it. Items are emitted parent-first, and fields every item shares are deduplicated into `defaults.fields` unless `--no-defaults` is passed. `--markdown` converts descriptions, `--fields` / `--all-fields` filter them like `inspect`, and `--skip-server-readonly` queries `_apis/wit/fields` once per unique project. Clean YAML goes to `stdout` (`-v` diagnostics stay on `stderr`), or `-o` / `--output` writes it atomically as UTF-8.
 
-`query` is read-only and never writes to TFS. It prints a compact table (ID, type, state, assigned-to, title) or, with `--json`, one strict JSON object on `stdout` with `project`, `wiql`, `totalCount`, `returnedCount`, `truncated`, and `items`. Pass a raw `--wiql` query, or structured filters (`--state`, `--type`, `--area`, `--iteration`, `--assigned-to`, `--tag`); `--wiql` is mutually exclusive with the structured filter flags. `--assigned-to` accepts `@Me`. `--top` defaults to `50` and is applied client-side before the `workitemsbatch` fetch, so no server-specific `$top` is sent. The project comes from `--project` or `TFS_PROJECT`.
+`query` is read-only and never writes to TFS. It prints a compact table (ID, type, state, assigned-to, title) or, with `--json`, one strict JSON object on `stdout` with `project`, `wiql`, `totalCount`, `returnedCount`, `truncated`, and `items`. Pass a raw `--wiql` query, or structured filters (`--state`, `--type`, `--area`, `--iteration`, `--assigned-to`, `--tag`); `--wiql` is mutually exclusive with the structured filter flags. `--assigned-to` accepts `@Me`; quote it as `'@Me'` in PowerShell, which otherwise interprets unquoted `@Me` as splatting. `--top` defaults to `50` and is applied client-side before the `workitemsbatch` fetch, so no server-specific `$top` is sent. The project comes from `--project` or `TFS_PROJECT`.
 
 `init` is purely offline scaffolding. It writes a valid `manifest.yaml` whose first line is the `# yaml-language-server: $schema=...` hint, plus `tfs.project` (default `MyProject`) and starter parent/child items. `--with-presets` also creates `presets/team.yaml` and sets `presetsPaths: [./presets]`. Existing scaffold files are refused unless `--force` is passed.
 
@@ -124,7 +124,7 @@ Next: tfssync validate manifest.yaml
 ```
 
 ```text
-$ tfssync query --project MyProject --state Active --assigned-to @Me --top 10
+$ tfssync query --project MyProject --state Active --assigned-to '@Me' --top 10
 ┌──────┬───────┬────────┬─────────────┬─────────────────────────────────┐
 │ ID   │ Type  │ State  │ Assigned To │ Title                           │
 ├──────┼───────┼────────┼─────────────┼─────────────────────────────────┤
@@ -340,14 +340,18 @@ items:
     type: Feature
     title: "Attachments and local images"
     description: |
-      ![Architecture](./assets/diagram.svg)   # local Markdown image
+      ![Architecture](./assets/diagram.png)   # local Markdown image
     attachments:
-      - path: ./assets/diagram.svg
-        name: architecture-diagram.svg        # optional name shown in TFS
+      - path: ./assets/diagram.png
+        name: architecture-diagram.png        # optional name shown in TFS
         comment: "High-level architecture"    # optional comment
 ```
 
-Every path is relative to the manifest directory and sandboxed there: missing or unreadable files fail offline with `TFSSYNC1027`, and blank, absolute, `file:`-URI, or directory-escaping paths fail with `TFSSYNC1028`. `validate`, `render-html`, and `apply --dry-run` check them with no network access. On live `apply`, each unique file is uploaded once per run via `POST {project}/_apis/wit/attachments` with `application/octet-stream`, deduplicated by SHA-256, and linked as an `AttachedFile` relation; local `<img src>` values in `description` and `descriptionFile` are rewritten to the returned attachment URLs. Re-runs match existing `AttachedFile` relations by `name` and `comment`, so unchanged attachments stay idempotent. See [example 06](examples/06-attachments-and-images/manifest.yaml).
+Every path is relative to the manifest directory and sandboxed there: missing or unreadable files fail offline with `TFSSYNC1027`, and blank, absolute, `file:`-URI, or directory-escaping paths fail with `TFSSYNC1028`. `validate`, `render-html`, and `apply --dry-run` check them with no network access. On live `apply`, each unique file is uploaded once per run via `POST {project}/_apis/wit/attachments` with `application/octet-stream`, deduplicated by SHA-256, and linked as an `AttachedFile` relation; local `<img src>` values in `description` and `descriptionFile` are rewritten to the returned attachment URLs. Re-runs match existing `AttachedFile` relations by `name` and `comment`, so unchanged declared attachments stay idempotent. See [example 06](examples/06-attachments-and-images/manifest.yaml).
+
+Inline Markdown images upload under content-addressed file names (`<name>.<sha256-8>.<ext>`, for example `diagram.9f2c41ab.png`), so re-applying an unchanged image reuses the attachment URL already present in `System.Description` and reports `UNCHANGED` with zero re-uploads, while an edited image gets a new name and re-uploads automatically. Declarative `attachments:` keep their clean `name` unchanged.
+
+TFS / Azure DevOps serves `.svg` attachments with `application/octet-stream` and `X-Content-Type-Options: nosniff`, so browsers block `.svg` inside `<img>`; use `.png`, `.jpg`, or `.gif` for inline images (`.svg` still works as a downloadable `attachments:` file).
 
 ## Merge precedence
 

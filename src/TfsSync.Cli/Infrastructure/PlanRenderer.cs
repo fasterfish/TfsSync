@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using TfsSync.Core.Application.Html;
 using TfsSync.Core.Application.Sync;
@@ -39,8 +40,7 @@ internal static class PlanRenderer
                 label.Append(' ').Append(Markup.Escape(item.Title));
             }
 
-            TreeNode node = item.ParentReference is not null
-                && nodes.TryGetValue(item.ParentReference, out TreeNode? parent)
+            TreeNode node = FindParent(item, nodes) is { } parent
                 ? parent.AddNode(label.ToString())
                 : tree.AddNode(label.ToString());
 
@@ -131,8 +131,7 @@ internal static class PlanRenderer
                 label.Append(' ').Append(Markup.Escape(item.Title));
             }
 
-            TreeNode node = item.ParentReference is not null
-                && nodes.TryGetValue(item.ParentReference, out TreeNode? parent)
+            TreeNode node = FindParent(item, nodes) is { } parent
                 ? parent.AddNode(label.ToString())
                 : tree.AddNode(label.ToString());
 
@@ -171,6 +170,20 @@ internal static class PlanRenderer
         console.MarkupLine(
             $"[grey]{evaluation.CreateCount} create(s), {evaluation.UpdateCount} update(s), "
             + $"{evaluation.UnchangedCount} unchanged, {evaluation.ErrorCount} error(s).[/]");
+    }
+
+    private static TreeNode? FindParent(SyncPlanItem item, Dictionary<string, TreeNode> nodes)
+    {
+        if (item.ParentReference is { } parentReference
+            && nodes.TryGetValue(parentReference, out TreeNode? localParent))
+        {
+            return localParent;
+        }
+
+        return item.ParentId is { } parentId
+            && nodes.TryGetValue("#" + parentId.ToString(CultureInfo.InvariantCulture), out TreeNode? numericParent)
+                ? numericParent
+                : null;
     }
 
     private static string FormatAction(OnlinePlanAction action) => action switch

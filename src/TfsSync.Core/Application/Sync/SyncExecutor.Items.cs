@@ -147,7 +147,12 @@ public sealed partial class SyncExecutor
                     : null);
 
         IReadOnlyList<WorkItemPatchOperation> plannedOperations =
-            await coordinator.RewriteDescriptionImagesAsync(item, effectiveProject, item.Operations, cancellationToken)
+            await coordinator.RewriteDescriptionImagesAsync(
+                    item,
+                    effectiveProject,
+                    item.Operations,
+                    cancellationToken,
+                    existingDescriptionHtml: existing.Fields.GetValueOrDefault(WorkItemFields.Description))
                 .ConfigureAwait(false);
 
         List<WorkItemPatchOperation> operations = new List<WorkItemPatchOperation>(
