@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using Spectre.Console;
 using TfsSync.Cli.Commands;
 using TfsSync.Cli.Infrastructure;
@@ -27,6 +28,7 @@ public sealed class PullCommandTests
         output.ShouldContain("--skip-server-readonly");
         output.ShouldContain("--markdown");
         output.ShouldContain("--no-defaults");
+        output.ShouldContain("--as-template");
     }
 
     [Fact]
@@ -373,6 +375,110 @@ public sealed class PullCommandTests
 
         result.ExitCode.ShouldBe(1);
         result.Output.ShouldContain("server exploded");
+    }
+
+    [Fact]
+    public async Task Pull_AsTemplate_ExportsLocalIdsAndRewritesInternalLinks()
+    {
+        PullSettings settings = CreateSettings();
+        settings.Id = 100;
+        settings.AsTemplate = true;
+        ITfsClient client = Substitute.For<ITfsClient>();
+        TfsWorkItem parent = CreateWorkItem(100, "Parent", childId: 101);
+        TfsWorkItem child = CreateWorkItem(101, "Child", parentId: 100);
+        child = child with
+        {
+            Relations =
+            [
+                .. child.Relations,
+                new TfsWorkItemRelation { Rel = "System.LinkTypes.Related", TargetId = 999 },
+                new TfsWorkItemRelation { Rel = "System.LinkTypes.Dependency-Reverse", TargetId = 100 },
+            ],
+        };
+        SetupTree(client, parent, child);
+
+        PullResult result = await RunPullAsync(settings, client);
+
+        result.ExitCode.ShouldBe(0, result.Output);
+        result.Output.ShouldStartWith("version: \"1\"");
+        result.Output.ShouldContain("writeBack: false");
+        result.Output.ShouldContain("  - id: user-story-parent");
+        result.Output.ShouldContain("  - id: user-story-child");
+        result.Output.ShouldContain("      parent: user-story-parent");
+        result.Output.ShouldContain("      predecessor:");
+        result.Output.ShouldContain("        - target: user-story-parent");
+        result.Output.ShouldContain("      related:");
+        result.Output.ShouldContain("        - target: 999");
+        result.Output.ShouldNotContain("  - id: 100");
+        result.Output.ShouldNotContain("  - id: 101");
+
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        string path = directory.WriteFile("template.yaml", result.Output);
+        RunWithoutConnectionEnvironment(() =>
+        {
+            (int validateExit, string validateOutput) = CliRunner.Run("validate", path);
+            validateExit.ShouldBe(0, validateOutput);
+
+            (int applyExit, string applyOutput) = CliRunner.Run("apply", path, "--dry-run", "--json");
+            applyExit.ShouldBe(0, applyOutput);
+            using JsonDocument document = JsonDocument.Parse(applyOutput);
+            JsonElement items = document.RootElement.GetProperty("items");
+            items.GetArrayLength().ShouldBe(2);
+            foreach (JsonElement item in items.EnumerateArray())
+            {
+                item.GetProperty("operation").GetString().ShouldBe("create");
+            }
+        });
+    }
+
+    [Fact]
+    public async Task Pull_AsTemplate_WithMarkdownAndOutput_WritesValidatedYaml()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        string path = Path.Combine(directory.Path, "template.yaml");
+        PullSettings settings = CreateSettings();
+        settings.Id = 42;
+        settings.AsTemplate = true;
+        settings.Markdown = true;
+        settings.Output = path;
+        ITfsClient client = Substitute.For<ITfsClient>();
+        SetupTree(
+            client,
+            CreateWorkItem(42, "Epic", description: "<div><p>Hello <strong>world</strong></p></div>"));
+
+        PullResult result = await RunPullAsync(settings, client);
+
+        result.ExitCode.ShouldBe(0, result.Output);
+        result.Output.ShouldContain("Wrote 1 work item(s) to");
+        string yaml = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
+        yaml.ShouldContain("writeBack: false");
+        yaml.ShouldContain("  - id: user-story-epic");
+        yaml.ShouldContain("Hello **world**");
+
+        RunWithoutConnectionEnvironment(() =>
+        {
+            (int validateExit, string validateOutput) = CliRunner.Run("validate", path);
+            validateExit.ShouldBe(0, validateOutput);
+            (int applyExit, string applyOutput) = CliRunner.Run("apply", path, "--dry-run");
+            applyExit.ShouldBe(0, applyOutput);
+        });
+    }
+
+    private static void RunWithoutConnectionEnvironment(Action action)
+    {
+        string? previousUrl = Environment.GetEnvironmentVariable("TFS_URL");
+        string? previousAuth = Environment.GetEnvironmentVariable("TFS_AUTH");
+        Environment.SetEnvironmentVariable("TFS_URL", null);
+        Environment.SetEnvironmentVariable("TFS_AUTH", null);
+        try
+        {
+            action();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("TFS_URL", previousUrl);
+            Environment.SetEnvironmentVariable("TFS_AUTH", previousAuth);
+        }
     }
 
     private static PullSettings CreateSettings() =>

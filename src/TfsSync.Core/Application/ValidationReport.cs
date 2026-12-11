@@ -24,6 +24,11 @@ public sealed class ValidationReport
     public IReadOnlyList<ResolvedWorkItem> Items { get; }
 
     /// <summary>
+    /// Gets the interpolated <c>tfs</c> settings when validation ran over a manifest; otherwise <see langword="null"/>.
+    /// </summary>
+    public TfsSettings? Tfs { get; init; }
+
+    /// <summary>
     /// Gets a value indicating whether at least one error was reported.
     /// </summary>
     public bool HasErrors => Issues.Any(static issue => issue.Severity == ValidationSeverity.Error);

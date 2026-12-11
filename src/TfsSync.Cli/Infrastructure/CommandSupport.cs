@@ -14,6 +14,7 @@ internal static class CommandSupport
     /// <param name="console">The target console.</param>
     /// <param name="manifests">The manifest service.</param>
     /// <param name="path">The manifest path.</param>
+    /// <param name="rawVariables">The repeatable <c>--var key=value</c> assignments, or <see langword="null"/>.</param>
     /// <param name="suppressWarnings">
     /// When <see langword="true"/>, warnings are not written unless validation also produced errors.
     /// </param>
@@ -22,12 +23,21 @@ internal static class CommandSupport
         IAnsiConsole console,
         ManifestService manifests,
         string path,
+        IReadOnlyList<string>? rawVariables = null,
         bool suppressWarnings = false)
     {
         ArgumentNullException.ThrowIfNull(console);
         ArgumentNullException.ThrowIfNull(manifests);
 
-        Result<ValidatedManifest> result = manifests.Load(path);
+        Result<IReadOnlyDictionary<string, string>> parsedVariables = CliVariableParser.Parse(rawVariables);
+        if (parsedVariables.IsFailure)
+        {
+            ReportWriter.WriteIssues(console, parsedVariables.Issues);
+            console.MarkupLine("[red]Invalid --var argument.[/]");
+            return null;
+        }
+
+        Result<ValidatedManifest> result = manifests.Load(path, parsedVariables.Value);
         if (result.IsFailure)
         {
             ReportWriter.WriteIssues(console, result.Issues);

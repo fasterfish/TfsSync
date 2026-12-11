@@ -1,6 +1,7 @@
 using YamlDotNet.Core;
 using YamlDotNet.Core.Events;
 using YamlDotNet.Serialization;
+using TfsSync.Core.Application;
 
 namespace TfsSync.Core.Infrastructure.Yaml;
 
@@ -97,6 +98,7 @@ public sealed class ManifestLoader
         string? version = ReadVersion(model.Version, normalizedSource, issues);
 
         IReadOnlyList<string> presetPaths = BuildPresetPaths(model, normalizedSource, issues);
+        IReadOnlyDictionary<string, string> variables = BuildVariables(model.Vars, normalizedSource, issues);
         TfsSettings tfs = BuildTfsSettings(model.Tfs, normalizedSource, issues);
         WorkItemTemplate defaults = BuildDefaults(model.Defaults, normalizedSource, issues);
         bool writeBack = ReadWriteBack(model, normalizedSource, issues);
@@ -133,6 +135,7 @@ public sealed class ManifestLoader
             SourcePath = normalizedSource,
             Defaults = defaults,
             Tfs = tfs,
+            Vars = variables,
             WriteBack = writeBack,
             InlinePresets = inlinePresets,
             Items = items,
@@ -348,6 +351,44 @@ public sealed class ManifestLoader
         }
 
         return result;
+    }
+
+    private static FrozenDictionary<string, string> BuildVariables(
+        Dictionary<string, object?>? model,
+        string? sourcePath,
+        List<ValidationIssue> issues)
+    {
+        if (model is null || model.Count == 0)
+        {
+            return FrozenDictionary<string, string>.Empty;
+        }
+
+        Dictionary<string, string> variables = new(model.Count, StringComparer.Ordinal);
+        foreach (KeyValuePair<string, object?> pair in model)
+        {
+            string location = YamlDocumentSupport.CombineLocation(sourcePath, $"vars.{pair.Key}");
+            if (!TemplateInterpolator.IsValidVariableName(pair.Key))
+            {
+                issues.Add(YamlDocumentSupport.CreateSchemaIssue(
+                    ValidationCodes.InvalidVariable,
+                    $"Variable name '{pair.Key}' is invalid; use [A-Za-z_][A-Za-z0-9_-]*.",
+                    location));
+                continue;
+            }
+
+            if (!YamlDocumentSupport.TryConvertScalar(pair.Value, out string value))
+            {
+                issues.Add(YamlDocumentSupport.CreateSchemaIssue(
+                    ValidationCodes.InvalidVariable,
+                    $"Variable '{pair.Key}' must be a string, number, or boolean.",
+                    location));
+                continue;
+            }
+
+            variables[pair.Key] = value;
+        }
+
+        return variables.ToFrozenDictionary(StringComparer.Ordinal);
     }
 
     private static WorkItem? BuildNode(WorkItemYaml model, string location, List<ValidationIssue> issues)

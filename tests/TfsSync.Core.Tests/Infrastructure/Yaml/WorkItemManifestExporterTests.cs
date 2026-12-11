@@ -486,6 +486,70 @@ public sealed class WorkItemManifestExporterTests
         plan.Value.Items[1].Tags.ShouldBe(["alpha", "beta"]);
     }
 
+    [Fact]
+    public void Export_AsTemplate_EmitsWriteBackFalseAndDeterministicLocalId()
+    {
+        TfsWorkItem workItem = CreateWorkItem();
+
+        string yaml = WorkItemManifestExporter.Export(workItem, asTemplate: true);
+
+        yaml.ReplaceLineEndings("\n").ShouldStartWith("version: \"1\"\nwriteBack: false\nitems:");
+        yaml.ShouldContain("  - id: user-story-hello");
+        yaml.ReplaceLineEndings("\n").ShouldContain("      parent: 7");
+        WorkItemManifestExporter.Export(workItem, asTemplate: true).ShouldBe(yaml);
+    }
+
+    [Fact]
+    public void ExportMany_AsTemplate_RewritesInternalTargetsAndRoundTrips()
+    {
+        TfsWorkItem parent = CreateExportItem(1, "Auth Flow", "parent-note", "Demo");
+        TfsWorkItem child = CreateExportItem(2, "Auth Flow", "child-note", "Demo", parentId: 1);
+        child = child with
+        {
+            Relations =
+            [
+                .. child.Relations,
+                CreateRelation("System.LinkTypes.Related", 1),
+                CreateRelation("System.LinkTypes.Related", 99),
+            ],
+        };
+
+        string yaml = WorkItemManifestExporter.ExportMany([child, parent], asTemplate: true);
+        string normalized = yaml.ReplaceLineEndings("\n");
+
+        normalized.ShouldStartWith("version: \"1\"\nwriteBack: false\n");
+        normalized.ShouldContain("  - id: feature-auth-flow\n");
+        normalized.ShouldContain("  - id: feature-auth-flow-2\n");
+        normalized.ShouldContain("      parent: feature-auth-flow");
+        normalized.ShouldContain("        - target: feature-auth-flow");
+        normalized.ShouldContain("        - target: 99");
+        WorkItemManifestExporter.ExportMany([child, parent], asTemplate: true).ShouldBe(yaml);
+
+        Result<ManifestDocument> loaded = new ManifestLoader().Parse(yaml);
+        loaded.IsSuccess.ShouldBeTrue();
+        ValidationReport report = ManifestValidator.Validate(
+            loaded.Value,
+            new PresetResolver(new PresetCatalog([])));
+
+        report.HasErrors.ShouldBeFalse();
+        report.Items.Count.ShouldBe(2);
+        ResolvedWorkItem root = report.Items[0];
+        root.Id.LocalId.ShouldBe("feature-auth-flow");
+        ResolvedWorkItem second = report.Items[1];
+        second.Id.LocalId.ShouldBe("feature-auth-flow-2");
+        second.Parent.ShouldNotBeNull().LocalId.ShouldBe("feature-auth-flow");
+        second.Links.ShouldContain(link => link.TargetLocalId == "feature-auth-flow");
+        second.Links.ShouldContain(link => link.TargetId == 99);
+
+        Result<SyncPlan> plan = SyncPlanner.Create(
+            report.Items,
+            null,
+            new MarkdownCanonicalizer(new HtmlTransformer()));
+
+        plan.IsSuccess.ShouldBeTrue();
+        plan.Value.Items.Count.ShouldBe(2);
+    }
+
     private static TfsWorkItem CreateExportItem(
         int id,
         string title,

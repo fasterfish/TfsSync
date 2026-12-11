@@ -15,11 +15,16 @@ internal sealed class ManifestService
     /// Loads and validates the manifest stored in <paramref name="path"/>.
     /// </summary>
     /// <param name="path">The path of the manifest YAML file.</param>
+    /// <param name="variableOverrides">
+    /// Optional repeatable <c>--var key=value</c> overrides that win over the manifest <c>vars</c>.
+    /// </param>
     /// <returns>
     /// A successful result with the manifest and report, or a failed result when the manifest or
     /// its presets cannot be loaded.
     /// </returns>
-    public Result<ValidatedManifest> Load(string path)
+    public Result<ValidatedManifest> Load(
+        string path,
+        IReadOnlyDictionary<string, string>? variableOverrides = null)
     {
         Result<ManifestDocument> manifest = _manifestLoader.Load(path);
         if (manifest.IsFailure)
@@ -35,9 +40,14 @@ internal sealed class ManifestService
 
         ValidationReport report = ManifestValidator.Validate(
             manifest.Value,
-            new PresetResolver(presets.Value));
+            new PresetResolver(presets.Value),
+            variableOverrides);
 
-        return Result.Ok(new ValidatedManifest(manifest.Value, report));
+        ManifestDocument effectiveManifest = report.Tfs is null
+            ? manifest.Value
+            : manifest.Value with { Tfs = report.Tfs };
+
+        return Result.Ok(new ValidatedManifest(effectiveManifest, report));
     }
 }
 

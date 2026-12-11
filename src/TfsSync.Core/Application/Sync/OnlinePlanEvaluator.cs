@@ -67,6 +67,16 @@ public sealed record OnlineParentDiff(
     bool Detached);
 
 /// <summary>
+/// Represents the current and desired value of one field that an online dry run would change.
+/// </summary>
+/// <param name="Field">The Azure DevOps field reference name.</param>
+/// <param name="CurrentValue">
+/// The current server value, or <see langword="null"/> when the item is created or the value is absent.
+/// </param>
+/// <param name="DesiredValue">The desired value, or <see langword="null"/> when the field is removed.</param>
+public sealed record OnlineFieldChange(string Field, string? CurrentValue, string? DesiredValue);
+
+/// <summary>
 /// Represents the read-only online evaluation of one planned work item.
 /// </summary>
 /// <param name="PlanItem">The planned work item that was evaluated.</param>
@@ -89,6 +99,11 @@ public sealed record OnlinePlanItem(
     /// Gets the effective file names of the attachments an apply would upload.
     /// </summary>
     public IReadOnlyList<string> AttachmentsToAdd { get; init; } = [];
+
+    /// <summary>
+    /// Gets the per-field current and desired values; empty when no field would change.
+    /// </summary>
+    public IReadOnlyList<OnlineFieldChange> FieldChanges { get; init; } = [];
 }
 
 /// <summary>
@@ -139,7 +154,7 @@ public sealed class OnlinePlanEvaluation
 /// The evaluator only calls <see cref="ITfsClient.GetWorkItemAsync"/>; it never creates or updates
 /// work items, which keeps <c>apply --dry-run --online</c> strictly read-only.
 /// </remarks>
-public sealed class OnlinePlanEvaluator
+public sealed partial class OnlinePlanEvaluator
 {
     private readonly ITfsClient _client;
     private readonly IDiagnosticLogger _logger;
@@ -187,11 +202,16 @@ public sealed class OnlinePlanEvaluator
     private static OnlinePlanItem EvaluateCreate(SyncPlanItem item)
     {
         List<string> changedFields = [];
+        List<OnlineFieldChange> fieldChanges = [];
         foreach (WorkItemPatchOperation operation in item.Operations)
         {
             if (FieldOperationFilter.GetFieldName(operation) is { } fieldName)
             {
                 changedFields.Add(fieldName);
+                fieldChanges.Add(new OnlineFieldChange(
+                    fieldName,
+                    CurrentValue: null,
+                    DesiredValue: FormatOperationValue(operation.Value)));
             }
         }
 
@@ -200,6 +220,10 @@ public sealed class OnlinePlanEvaluator
             && !changedFields.Contains(WorkItemFields.Tags, StringComparer.OrdinalIgnoreCase))
         {
             changedFields.Add(WorkItemFields.Tags);
+            fieldChanges.Add(new OnlineFieldChange(
+                WorkItemFields.Tags,
+                CurrentValue: null,
+                DesiredValue: string.Join("; ", item.Tags)));
         }
 
         OnlineParentDiff? parentDiff = item.RequiresParentLink
@@ -229,184 +253,7 @@ public sealed class OnlinePlanEvaluator
             ErrorMessage: null)
         {
             AttachmentsToAdd = attachmentsToAdd,
-        };
-    }
-
-    private async Task<OnlinePlanItem> EvaluateUpdateAsync(
-        SyncPlanItem item,
-        CancellationToken cancellationToken)
-    {
-        bool parentManaged = item.ClearsParent || item.ParentReference is not null || item.ParentId is not null;
-
-        if (item.Operations.Count == 0
-            && !item.TagsDeclared
-            && !parentManaged
-            && item.LinkTypes.Count == 0
-            && item.Attachments.Count == 0)
-        {
-            return Unchanged(item, currentRev: null);
-        }
-
-        TfsWorkItem existing;
-        try
-        {
-            existing = await _client
-                .GetWorkItemAsync(item.TfsId!.Value, cancellationToken)
-                .ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception exception) when (exception is TfsApiException or HttpRequestException)
-        {
-            _logger.Log("online", $"{item.Reference}: could not read current state: {exception.Message}");
-            return new OnlinePlanItem(
-                item,
-                OnlinePlanAction.Error,
-                CurrentRev: null,
-                ChangedFields: [],
-                ParentDiff: null,
-                LinkChanges: [],
-                exception.Message);
-        }
-
-        IReadOnlyList<WorkItemAttachment> missingAttachments =
-            AttachmentSyncCoordinator.FindMissingAttachments(item.Attachments, existing);
-        List<string> attachmentsToAdd = missingAttachments
-            .Select(static attachment => attachment.EffectiveFileName)
-            .ToList();
-
-        IReadOnlyList<WorkItemPatchOperation> fieldOperations =
-            await AttachmentSyncCoordinator.ReuseExistingDescriptionImagesReadOnlyAsync(
-                    item,
-                    existing.Fields.GetValueOrDefault(WorkItemFields.Description),
-                    item.Operations,
-                    cancellationToken)
-                .ConfigureAwait(false);
-
-        List<string> changedFields = [];
-        foreach (WorkItemPatchOperation operation in fieldOperations)
-        {
-            if (!FieldOperationFilter.IsRedundantFieldOperation(operation, existing.Fields)
-                && FieldOperationFilter.GetFieldName(operation) is { } fieldName)
-            {
-                changedFields.Add(fieldName);
-            }
-        }
-
-        if (item.TagsDeclared
-            && WorkItemDiffer.BuildTagsOperation(
-                item.Tags,
-                declared: true,
-                item.Reconcile.GetField(WorkItemFields.Tags),
-                existing.Fields) is not null)
-        {
-            changedFields.Add(WorkItemFields.Tags);
-        }
-
-        OnlineParentDiff? parentDiff = null;
-        if (parentManaged)
-        {
-            int? currentParentId = GetCurrentParentId(existing);
-            if (item.ParentReference is { } parentLocal)
-            {
-                parentDiff = new OnlineParentDiff(currentParentId, null, parentLocal, Detached: false);
-            }
-            else
-            {
-                WorkItemDiffer.RelationDiff diff = WorkItemDiffer.DiffParent(
-                    item.ClearsParent ? null : item.ParentId,
-                    existing);
-                if (!diff.IsEmpty)
-                {
-                    parentDiff = new OnlineParentDiff(
-                        currentParentId,
-                        item.ParentId,
-                        DesiredParentLocalId: null,
-                        item.ClearsParent);
-                }
-            }
-        }
-
-        List<OnlineLinkChange> linkChanges = [];
-        foreach (string relationType in item.LinkTypes.OrderBy(
-            static type => type,
-            StringComparer.OrdinalIgnoreCase))
-        {
-            List<int> externalTargets = [];
-            List<string> localTargets = [];
-            foreach (WorkItemLink link in item.Links)
-            {
-                if (!string.Equals(link.RelationType, relationType, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                if (link.TargetId is { } targetId)
-                {
-                    externalTargets.Add(targetId);
-                }
-
-                if (link.TargetLocalId is { } localId)
-                {
-                    localTargets.Add(localId);
-                }
-            }
-
-            WorkItemDiffer.RelationDiff diff = WorkItemDiffer.DiffLinkType(
-                relationType,
-                item.Reconcile.GetLink(relationType),
-                externalTargets,
-                existing);
-
-            foreach (int removeIndex in diff.RemoveIndexes)
-            {
-                int? removedTarget = removeIndex >= 0 && removeIndex < existing.Relations.Count
-                    ? GetTargetId(existing.Relations[removeIndex])
-                    : null;
-                linkChanges.Add(new OnlineLinkChange(
-                    relationType,
-                    OnlineLinkChangeKind.Remove,
-                    removedTarget is { } id ? "#" + id.ToString(CultureInfo.InvariantCulture) : "#?"));
-            }
-
-            foreach (int targetId in diff.AddTargets)
-            {
-                linkChanges.Add(new OnlineLinkChange(
-                    relationType,
-                    OnlineLinkChangeKind.Add,
-                    "#" + targetId.ToString(CultureInfo.InvariantCulture)));
-            }
-
-            foreach (string localId in localTargets)
-            {
-                linkChanges.Add(new OnlineLinkChange(relationType, OnlineLinkChangeKind.Add, localId));
-            }
-        }
-
-        _logger.Log(
-            "online",
-            $"{item.Reference}: {changedFields.Count} field(s), "
-            + $"parent change: {(parentDiff is null ? "no" : "yes")}, "
-            + $"{linkChanges.Count} link change(s), "
-            + $"{attachmentsToAdd.Count} attachment(s) to add");
-
-        if (changedFields.Count == 0 && parentDiff is null && linkChanges.Count == 0 && attachmentsToAdd.Count == 0)
-        {
-            return Unchanged(item, existing.Rev);
-        }
-
-        return new OnlinePlanItem(
-            item,
-            OnlinePlanAction.Update,
-            existing.Rev,
-            changedFields,
-            parentDiff,
-            linkChanges,
-            ErrorMessage: null)
-        {
-            AttachmentsToAdd = attachmentsToAdd,
+            FieldChanges = fieldChanges,
         };
     }
 
@@ -419,6 +266,14 @@ public sealed class OnlinePlanEvaluator
             ParentDiff: null,
             LinkChanges: [],
             ErrorMessage: null);
+
+    private static string? FormatOperationValue(object? value) => value switch
+    {
+        null => null,
+        string text => text,
+        IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
+        _ => value.ToString(),
+    };
 
     private static string FormatTarget(WorkItemLink link)
     {

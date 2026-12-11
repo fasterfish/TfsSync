@@ -115,6 +115,8 @@ internal sealed class ApplyOnlineDryRunItemJson
 
     public string[] ChangedFields { get; init; } = [];
 
+    public ApplyOnlineFieldChangeJson[] FieldChanges { get; init; } = [];
+
     public ApplyOnlineParentChangeJson? ParentChange { get; init; }
 
     public ApplyOnlineLinkChangeJson[] LinkChanges { get; init; } = [];
@@ -122,6 +124,18 @@ internal sealed class ApplyOnlineDryRunItemJson
     public string[] AttachmentsToAdd { get; init; } = [];
 
     public string? Error { get; init; }
+}
+
+/// <summary>
+/// One changed field inside <see cref="ApplyOnlineDryRunItemJson"/>.
+/// </summary>
+internal sealed class ApplyOnlineFieldChangeJson
+{
+    public string Field { get; init; } = string.Empty;
+
+    public string? CurrentValue { get; init; }
+
+    public string? DesiredValue { get; init; }
 }
 
 /// <summary>

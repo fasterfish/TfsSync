@@ -59,6 +59,84 @@ public sealed class OnlinePlanEvaluatorTests
     }
 
     [Fact]
+    public async Task EvaluateAsync_Create_ReportsFieldChangesWithoutCurrentValues()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+
+        OnlinePlanEvaluation evaluation = await EvaluateAsync(
+            client,
+            Item("child", title: "Child", tags: ["a", "b"], tagsDeclared: true));
+
+        OnlinePlanItem item = evaluation.Items.ShouldHaveSingleItem();
+        item.Action.ShouldBe(OnlinePlanAction.Create);
+        item.FieldChanges.ShouldBe(
+        [
+            new OnlineFieldChange(WorkItemFields.Title, CurrentValue: null, DesiredValue: "Child"),
+            new OnlineFieldChange(WorkItemFields.Tags, CurrentValue: null, DesiredValue: "a; b"),
+        ]);
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_Update_ReportsFieldChangesForScalarAndTags()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        SetupGet(
+            client,
+            Existing(
+                10,
+                rev: 3,
+                fields: Fields((WorkItemFields.Title, "Old"), (WorkItemFields.Tags, "a"))));
+
+        OnlinePlanEvaluation evaluation = await EvaluateAsync(
+            client,
+            Item(10, title: "New", tags: ["b"], tagsDeclared: true));
+
+        OnlinePlanItem item = evaluation.Items.ShouldHaveSingleItem();
+        item.FieldChanges.ShouldBe(
+        [
+            new OnlineFieldChange(WorkItemFields.Title, "Old", "New"),
+            new OnlineFieldChange(WorkItemFields.Tags, "a", "a; b"),
+        ]);
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_Update_TagsReplaceClear_ReportsEmptyDesiredTags()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        SetupGet(client, Existing(10, fields: Fields((WorkItemFields.Tags, "a; b"))));
+
+        OnlinePlanEvaluation evaluation = await EvaluateAsync(
+            client,
+            Item(
+                10,
+                tags: [],
+                tagsDeclared: true,
+                reconcile: Reconcile(fields: new Dictionary<string, ReconcileMode>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [WorkItemFields.Tags] = ReconcileMode.Replace,
+                })));
+
+        OnlinePlanItem item = evaluation.Items.ShouldHaveSingleItem();
+        item.FieldChanges.ShouldBe([new OnlineFieldChange(WorkItemFields.Tags, "a; b", string.Empty)]);
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_Update_ReportsDescriptionFieldChange()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        SetupGet(client, Existing(10, fields: Fields((WorkItemFields.Description, "<p>Old</p>"))));
+
+        OnlinePlanEvaluation evaluation = await EvaluateAsync(client, Item(10, description: "New"));
+
+        OnlinePlanItem item = evaluation.Items.ShouldHaveSingleItem();
+        OnlineFieldChange change = item.FieldChanges.ShouldHaveSingleItem();
+        change.Field.ShouldBe(WorkItemFields.Description);
+        change.CurrentValue.ShouldBe("<p>Old</p>");
+        change.DesiredValue.ShouldNotBeNull();
+        change.DesiredValue.ShouldContain("New");
+    }
+
+    [Fact]
     public async Task EvaluateAsync_Update_ReportsChangedFieldsAndTags()
     {
         ITfsClient client = Substitute.For<ITfsClient>();

@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 namespace TfsSync.Cli.Commands;
 
 /// <summary>
@@ -10,6 +12,13 @@ public sealed class ValidateSettings : CliCommandSettings
     /// </summary>
     [CommandArgument(0, "<manifest>")]
     public string Manifest { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the repeatable manifest variable overrides.
+    /// </summary>
+    [CommandOption("--var <KEY=VALUE>")]
+    [Description("Override a manifest variable (KEY=VALUE); repeat for multiple variables.")]
+    public string[]? Vars { get; set; }
 }
 
 /// <summary>
@@ -47,7 +56,11 @@ internal sealed class ValidateCommand : Command<ValidateSettings>
         _logger.IsEnabled = settings.Verbose;
         _logger.Log("cli", $"validate: loading manifest '{settings.Manifest}'");
 
-        ValidatedManifest? validated = CommandSupport.Load(_console, _manifests, settings.Manifest);
+        ValidatedManifest? validated = CommandSupport.Load(
+            _console,
+            _manifests,
+            settings.Manifest,
+            settings.Vars);
         if (validated is null)
         {
             _logger.Log("cli", "validate: manifest loading or validation failed");
