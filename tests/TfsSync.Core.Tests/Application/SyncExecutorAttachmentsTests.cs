@@ -1,4 +1,6 @@
 using System.Collections.Frozen;
+using System.Security.Cryptography;
+using System.Text;
 using TfsSync.Core.Application.Api;
 using TfsSync.Core.Application.Html;
 using TfsSync.Core.Application.Sync;
@@ -38,11 +40,12 @@ public sealed class SyncExecutorAttachmentsTests
             .ExecuteAsync(plan, TestContext.Current.CancellationToken);
 
         result.Items.ShouldHaveSingleItem().Outcome.ShouldBe(SyncItemOutcome.Created);
-        uploads.ShouldBe(["arch.png", "spec.pdf"]);
+        string imageFileName = ContentAddressedName("arch.png", "png-bytes");
+        uploads.ShouldBe([imageFileName, "spec.pdf"]);
 
         IReadOnlyList<WorkItemPatchOperation> operations = creates.ShouldHaveSingleItem();
         string description = DescriptionHtml(operations);
-        description.ShouldContain(references["arch.png"].Url.AbsoluteUri);
+        description.ShouldContain(references[imageFileName].Url.AbsoluteUri);
         description.ShouldNotContain("./arch.png");
 
         List<WorkItemRelationReference> relationReferences = RelationReferences(operations);
@@ -226,6 +229,87 @@ public sealed class SyncExecutorAttachmentsTests
         message.ShouldContain("missing.pdf");
         uploads.ShouldBeEmpty();
     }
+
+    [Fact]
+    public async Task Update_UnchangedLocalMarkdownImage_ReusesExistingAttachmentUrlAndReturnsUnchanged()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        directory.WriteFile("arch.png", "png-bytes");
+
+        SyncPlan plan = CreatePlan(directory, Item(id: 10, description: "![arch](./arch.png)"));
+        string existingUrl = ExistingImageUrl(ContentAddressedName("arch.png", "png-bytes"));
+        string existingDescription = WithImageUrl(plan.Items[0].DescriptionHtml!, existingUrl);
+
+        ITfsClient client = Substitute.For<ITfsClient>();
+        List<string> uploads = [];
+        SetupUploads(client, uploads);
+        SetupGet(
+            client,
+            Existing(10, rev: 4, fields: Fields((WorkItemFields.Description, existingDescription))));
+
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
+
+        result.Items.ShouldHaveSingleItem().Outcome.ShouldBe(SyncItemOutcome.Unchanged);
+        uploads.ShouldBeEmpty();
+        await client.DidNotReceive().UploadAttachmentAsync(
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Arg.Any<Stream>(),
+            Arg.Any<CancellationToken>());
+        await client.DidNotReceive().UpdateWorkItemAsync(
+            Arg.Any<int>(),
+            Arg.Any<IReadOnlyList<WorkItemPatchOperation>>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Update_ModifiedLocalMarkdownImage_UploadsNewVersionAndUpdatesDescription()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        directory.WriteFile("arch.png", "old-bytes");
+
+        SyncPlan plan = CreatePlan(directory, Item(id: 10, description: "![arch](./arch.png)"));
+        string oldUrl = ExistingImageUrl(ContentAddressedName("arch.png", "old-bytes"));
+        string existingDescription = WithImageUrl(plan.Items[0].DescriptionHtml!, oldUrl);
+
+        directory.WriteFile("arch.png", "new-bytes");
+
+        ITfsClient client = Substitute.For<ITfsClient>();
+        List<string> uploads = [];
+        Dictionary<string, TfsAttachmentReference> references = SetupUploads(client, uploads);
+        SetupGet(
+            client,
+            Existing(10, rev: 4, fields: Fields((WorkItemFields.Description, existingDescription))));
+        List<IReadOnlyList<WorkItemPatchOperation>> updates = [];
+        SetupUpdate(client, updates);
+
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
+
+        string newFileName = ContentAddressedName("arch.png", "new-bytes");
+        result.Items.ShouldHaveSingleItem().Outcome.ShouldBe(SyncItemOutcome.Updated);
+        uploads.ShouldBe([newFileName]);
+
+        string description = DescriptionHtml(updates.ShouldHaveSingleItem());
+        description.ShouldContain(references[newFileName].Url.AbsoluteUri);
+        description.ShouldNotContain("./arch.png");
+    }
+
+    private static string ContentAddressedName(string fileName, string content)
+    {
+        string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content)))[..8].ToLowerInvariant();
+        string extension = Path.GetExtension(fileName);
+        return extension.Length == 0
+            ? $"{fileName}.{hash}"
+            : $"{fileName[..^extension.Length]}.{hash}{extension}";
+    }
+
+    private static string ExistingImageUrl(string fileName) =>
+        $"https://dev.azure.com/org/_apis/wit/attachments/{Guid.NewGuid():N}?fileName={Uri.EscapeDataString(fileName)}";
+
+    private static string WithImageUrl(string html, string url) =>
+        html.Replace("./arch.png", url, StringComparison.Ordinal);
 
     private static SyncPlan CreatePlan(TemporaryDirectory directory, params ResolvedWorkItem[] items) =>
         CreatePlan("P", directory, items);

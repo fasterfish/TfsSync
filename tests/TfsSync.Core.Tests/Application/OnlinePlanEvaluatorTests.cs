@@ -1,10 +1,13 @@
 using System.Collections.Frozen;
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using TfsSync.Core.Application.Api;
 using TfsSync.Core.Application.Html;
 using TfsSync.Core.Application.Sync;
 using TfsSync.Core.Domain;
 using TfsSync.Core.Infrastructure.Markdown;
+using TfsSync.Core.Tests.TestSupport;
 
 namespace TfsSync.Core.Tests.Application;
 
@@ -440,6 +443,76 @@ public sealed class OnlinePlanEvaluatorTests
             Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task Evaluate_UpdateWithUnchangedLocalMarkdownImage_ReturnsUnchangedWithoutUploading()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        directory.WriteFile("arch.png", "png-bytes");
+
+        Result<SyncPlan> plan = CreatePlan(directory, Item(10, description: "![arch](./arch.png)"));
+        plan.IsSuccess.ShouldBeTrue();
+        string existingUrl = ExistingImageUrl(ContentAddressedName("arch.png", "png-bytes"));
+        string existingDescription = WithImageUrl(plan.Value.Items[0].DescriptionHtml!, existingUrl);
+
+        ITfsClient client = Substitute.For<ITfsClient>();
+        SetupGet(client, Existing(10, fields: Fields((WorkItemFields.Description, existingDescription))));
+
+        OnlinePlanEvaluation evaluation = await new OnlinePlanEvaluator(client)
+            .EvaluateAsync(plan.Value, TestContext.Current.CancellationToken);
+
+        OnlinePlanItem result = evaluation.Items.ShouldHaveSingleItem();
+        result.Action.ShouldBe(OnlinePlanAction.Unchanged);
+        result.ChangedFields.ShouldBeEmpty();
+        await client.DidNotReceive().UploadAttachmentAsync(
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Arg.Any<Stream>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Evaluate_UpdateWithModifiedLocalMarkdownImage_ReportsDescriptionChangeWithoutUploading()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        directory.WriteFile("arch.png", "old-bytes");
+
+        Result<SyncPlan> plan = CreatePlan(directory, Item(10, description: "![arch](./arch.png)"));
+        plan.IsSuccess.ShouldBeTrue();
+        string oldUrl = ExistingImageUrl(ContentAddressedName("arch.png", "old-bytes"));
+        string existingDescription = WithImageUrl(plan.Value.Items[0].DescriptionHtml!, oldUrl);
+        directory.WriteFile("arch.png", "new-bytes");
+
+        ITfsClient client = Substitute.For<ITfsClient>();
+        SetupGet(client, Existing(10, fields: Fields((WorkItemFields.Description, existingDescription))));
+
+        OnlinePlanEvaluation evaluation = await new OnlinePlanEvaluator(client)
+            .EvaluateAsync(plan.Value, TestContext.Current.CancellationToken);
+
+        OnlinePlanItem result = evaluation.Items.ShouldHaveSingleItem();
+        result.Action.ShouldBe(OnlinePlanAction.Update);
+        result.ChangedFields.ShouldBe([WorkItemFields.Description]);
+        await client.DidNotReceive().UploadAttachmentAsync(
+            Arg.Any<string>(),
+            Arg.Any<string>(),
+            Arg.Any<Stream>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    private static string ContentAddressedName(string fileName, string content)
+    {
+        string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content)))[..8].ToLowerInvariant();
+        string extension = Path.GetExtension(fileName);
+        return extension.Length == 0
+            ? $"{fileName}.{hash}"
+            : $"{fileName[..^extension.Length]}.{hash}{extension}";
+    }
+
+    private static string ExistingImageUrl(string fileName) =>
+        $"https://dev.azure.com/org/_apis/wit/attachments/{Guid.NewGuid():N}?fileName={Uri.EscapeDataString(fileName)}";
+
+    private static string WithImageUrl(string html, string url) =>
+        html.Replace("./arch.png", url, StringComparison.Ordinal);
+
     private static async Task<OnlinePlanEvaluation> EvaluateAsync(ITfsClient client, params ResolvedWorkItem[] items)
     {
         Result<SyncPlan> plan = CreatePlan(items);
@@ -450,6 +523,9 @@ public sealed class OnlinePlanEvaluatorTests
 
     private static Result<SyncPlan> CreatePlan(params ResolvedWorkItem[] items) =>
         SyncPlanner.Create(items, "P", Canonicalizer);
+
+    private static Result<SyncPlan> CreatePlan(TemporaryDirectory directory, params ResolvedWorkItem[] items) =>
+        SyncPlanner.Create(items, "P", Canonicalizer, manifestDirectory: directory.Path);
 
     private static void SetupGet(ITfsClient client, TfsWorkItem existing)
     {

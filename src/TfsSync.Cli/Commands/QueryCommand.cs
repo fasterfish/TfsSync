@@ -52,10 +52,11 @@ public sealed class QuerySettings : TfsConnectionSettings
     public string? IterationPath { get; set; }
 
     /// <summary>
-    /// Gets or sets the <c>System.AssignedTo</c> filter; <c>@Me</c> is supported.
+    /// Gets or sets the <c>System.AssignedTo</c> filter; <c>@Me</c> is supported and must be quoted
+    /// as <c>'@Me'</c> in PowerShell, which otherwise treats unquoted <c>@Me</c> as splatting.
     /// </summary>
     [CommandOption("--assigned-to <USER>")]
-    [Description("Filter by System.AssignedTo. Use @Me for the current user.")]
+    [Description("Filter by System.AssignedTo (supports @Me; quote '@Me' in PowerShell).")]
     public string? AssignedTo { get; set; }
 
     /// <summary>

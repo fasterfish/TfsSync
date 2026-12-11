@@ -15,6 +15,7 @@ internal sealed class AttachmentSyncCoordinator
 {
     private const string NameAttribute = "name";
     private const string CommentAttribute = "comment";
+    private const string NameFileName = "fileName";
 
     private static readonly IEqualityComparer<(string Project, string Sha256, string FileName)> UploadKeyComparer =
         new UploadKeyEqualityComparer();
@@ -139,12 +140,91 @@ internal sealed class AttachmentSyncCoordinator
     }
 
     /// <summary>
+    /// Builds a content-addressed file name from the first eight SHA-256 hex characters.
+    /// </summary>
+    /// <param name="fileName">The original file name, with or without an extension.</param>
+    /// <param name="sha256Hex">The SHA-256 hash as hexadecimal text.</param>
+    /// <returns><c>architecture.&lt;hash8&gt;.png</c> or <c>diagram.&lt;hash8&gt;</c>.</returns>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="fileName"/> is blank or <paramref name="sha256Hex"/> has fewer than eight characters.
+    /// </exception>
+    public static string BuildContentAddressedFileName(string fileName, string sha256Hex)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sha256Hex);
+        if (sha256Hex.Length < 8)
+        {
+            throw new ArgumentException("The SHA-256 hash must contain at least eight hex characters.", nameof(sha256Hex));
+        }
+
+        string hash = sha256Hex[..8].ToLowerInvariant();
+        string extension = Path.GetExtension(fileName);
+        return extension.Length == 0
+            ? $"{fileName}.{hash}"
+            : $"{fileName[..^extension.Length]}.{hash}{extension}";
+    }
+
+    /// <summary>
+    /// Appends a <c>fileName</c> query parameter when the URL does not already carry one.
+    /// </summary>
+    /// <param name="url">The absolute attachment URL.</param>
+    /// <param name="fileName">The file name to advertise in the query string.</param>
+    /// <returns>The original URL, or one with an escaped <c>fileName</c> parameter.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="url"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="fileName"/> is blank.</exception>
+    public static Uri EnsureFileNameQueryParameter(Uri url, string fileName)
+    {
+        ArgumentNullException.ThrowIfNull(url);
+        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+
+        if (TryGetQueryParameter(url, NameFileName, out _))
+        {
+            return url;
+        }
+
+        string query = url.Query;
+        string prefix = query.Length > 1 ? query[1..] + "&" : string.Empty;
+        UriBuilder builder = new(url)
+        {
+            Query = prefix + NameFileName + "=" + Uri.EscapeDataString(fileName),
+        };
+        return builder.Uri;
+    }
+
+    /// <summary>
+    /// Collects attachment image URLs already present in an existing description, keyed by file name.
+    /// </summary>
+    /// <param name="existingDescriptionHtml">The current <c>System.Description</c> HTML, or <see langword="null"/>.</param>
+    /// <returns>Absolute <c>/_apis/wit/attachments/</c> image URLs keyed case-insensitively by <c>fileName</c>.</returns>
+    public static Dictionary<string, Uri> ExtractExistingDescriptionImageUrls(string? existingDescriptionHtml)
+    {
+        Dictionary<string, Uri> result = new(StringComparer.OrdinalIgnoreCase);
+        foreach (string source in MarkdownImageRewriter.ExtractAllImageSourcesFromHtml(existingDescriptionHtml))
+        {
+            if (!Uri.TryCreate(source, UriKind.Absolute, out Uri? url)
+                || !url.AbsolutePath.Contains("/_apis/wit/attachments/", StringComparison.OrdinalIgnoreCase)
+                || !TryGetQueryParameter(url, NameFileName, out string fileName)
+                || string.IsNullOrWhiteSpace(fileName))
+            {
+                continue;
+            }
+
+            result.TryAdd(fileName.Trim(), url);
+        }
+
+        return result;
+    }
+
+    /// <summary>
     /// Uploads local Markdown images and rewrites the <c>System.Description</c> operation.
     /// </summary>
     /// <param name="item">The planned item whose description may contain local images.</param>
     /// <param name="project">The project that receives the uploads.</param>
     /// <param name="operations">The planned field operations.</param>
     /// <param name="cancellationToken">A token that cancels the uploads.</param>
+    /// <param name="existingDescriptionHtml">
+    /// The current server description; matching content-addressed images are reused without uploading.
+    /// </param>
     /// <returns>The operations with any local image sources replaced by attachment URLs.</returns>
     /// <exception cref="TfsApiException">
     /// The plan has no manifest directory or project, an image path escapes the manifest, or the file
@@ -154,29 +234,13 @@ internal sealed class AttachmentSyncCoordinator
         SyncPlanItem item,
         string? project,
         IReadOnlyList<WorkItemPatchOperation> operations,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? existingDescriptionHtml = null)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(operations);
 
-        int descriptionIndex = -1;
-        string descriptionHtml = string.Empty;
-        for (int index = 0; index < operations.Count; index++)
-        {
-            WorkItemPatchOperation operation = operations[index];
-            if (string.Equals(
-                    operation.Path,
-                    WorkItemPatchOperation.FieldPath(WorkItemFields.Description),
-                    StringComparison.OrdinalIgnoreCase)
-                && operation.Value is string html)
-            {
-                descriptionIndex = index;
-                descriptionHtml = html;
-                break;
-            }
-        }
-
-        if (descriptionIndex < 0)
+        if (!TryGetDescriptionOperation(operations, out int descriptionIndex, out string descriptionHtml))
         {
             return operations;
         }
@@ -189,34 +253,94 @@ internal sealed class AttachmentSyncCoordinator
 
         string manifestDirectory = RequireManifestDirectory(item);
         string uploadProject = RequireProject(project, item);
+        Dictionary<string, Uri> existingImages = ExtractExistingDescriptionImageUrls(existingDescriptionHtml);
+        Dictionary<string, Uri> replacements = new Dictionary<string, Uri>(StringComparer.Ordinal);
+        foreach (string source in sources)
+        {
+            string fullPath = ResolveImagePath(manifestDirectory, item.DescriptionBaseDirectory, source);
+            string sha256 = await ComputeSha256Async(fullPath, cancellationToken).ConfigureAwait(false);
+            string uploadFileName = BuildContentAddressedFileName(Path.GetFileName(fullPath), sha256);
+            if (existingImages.TryGetValue(uploadFileName, out Uri? existingUrl))
+            {
+                _logger.Log("attachment", $"reused existing description image '{uploadFileName}'");
+                replacements[source] = existingUrl;
+                continue;
+            }
+
+            TfsAttachmentReference uploaded = await UploadAsync(
+                    uploadProject,
+                    fullPath,
+                    uploadFileName,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            replacements[source] = EnsureFileNameQueryParameter(uploaded.Url, uploadFileName);
+        }
+
+        string rewritten = MarkdownImageRewriter.RewriteHtmlImageSources(descriptionHtml, replacements);
+        return ReplaceDescriptionOperation(operations, descriptionIndex, rewritten);
+    }
+
+    /// <summary>
+    /// Rewrites local description images to attachment URLs already present on the server, without writing.
+    /// </summary>
+    /// <param name="item">The planned item whose description may contain local images.</param>
+    /// <param name="existingDescriptionHtml">The current server description, or <see langword="null"/>.</param>
+    /// <param name="operations">The planned field operations.</param>
+    /// <param name="cancellationToken">A token that cancels the hash computation.</param>
+    /// <returns>
+    /// The operations with reusable image sources replaced; unmatched images stay local so the diff
+    /// still reports an update. Returns <paramref name="operations"/> when nothing can be reused.
+    /// </returns>
+    public static async Task<IReadOnlyList<WorkItemPatchOperation>> ReuseExistingDescriptionImagesReadOnlyAsync(
+        SyncPlanItem item,
+        string? existingDescriptionHtml,
+        IReadOnlyList<WorkItemPatchOperation> operations,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ArgumentNullException.ThrowIfNull(operations);
+
+        if (!TryGetDescriptionOperation(operations, out int descriptionIndex, out string descriptionHtml)
+            || string.IsNullOrWhiteSpace(item.ManifestDirectory))
+        {
+            return operations;
+        }
+
+        IReadOnlyList<string> sources = MarkdownImageRewriter.ExtractLocalImageSourcesFromHtml(descriptionHtml);
+        Dictionary<string, Uri> existingImages = ExtractExistingDescriptionImageUrls(existingDescriptionHtml);
+        if (sources.Count == 0 || existingImages.Count == 0)
+        {
+            return operations;
+        }
+
         Dictionary<string, Uri> replacements = new Dictionary<string, Uri>(StringComparer.Ordinal);
         foreach (string source in sources)
         {
             string localPath = StripQueryAndFragment(Uri.UnescapeDataString(source));
             AttachmentPathResolution resolution = AttachmentPathResolver.Resolve(
-                manifestDirectory,
+                item.ManifestDirectory,
                 localPath,
                 item.DescriptionBaseDirectory);
-            string fullPath = RequireResolvedFile(resolution, source);
-            TfsAttachmentReference uploaded = await UploadAsync(
-                    uploadProject,
-                    fullPath,
-                    Path.GetFileName(fullPath),
-                    cancellationToken)
-                .ConfigureAwait(false);
-            replacements[source] = uploaded.Url;
+            if (!resolution.IsSuccess || resolution.FullPath is not { } fullPath)
+            {
+                continue;
+            }
+
+            string sha256 = await ComputeSha256Async(fullPath, cancellationToken).ConfigureAwait(false);
+            string uploadFileName = BuildContentAddressedFileName(Path.GetFileName(fullPath), sha256);
+            if (existingImages.TryGetValue(uploadFileName, out Uri? existingUrl))
+            {
+                replacements[source] = existingUrl;
+            }
+        }
+
+        if (replacements.Count == 0)
+        {
+            return operations;
         }
 
         string rewritten = MarkdownImageRewriter.RewriteHtmlImageSources(descriptionHtml, replacements);
-        List<WorkItemPatchOperation> updated = new List<WorkItemPatchOperation>(operations.Count);
-        for (int index = 0; index < operations.Count; index++)
-        {
-            updated.Add(index == descriptionIndex
-                ? operations[index] with { Value = rewritten }
-                : operations[index]);
-        }
-
-        return updated;
+        return ReplaceDescriptionOperation(operations, descriptionIndex, rewritten);
     }
 
     /// <summary>
@@ -261,6 +385,87 @@ internal sealed class AttachmentSyncCoordinator
         }
 
         return operations;
+    }
+
+    private static bool TryGetDescriptionOperation(
+        IReadOnlyList<WorkItemPatchOperation> operations,
+        out int index,
+        out string html)
+    {
+        for (int candidate = 0; candidate < operations.Count; candidate++)
+        {
+            WorkItemPatchOperation operation = operations[candidate];
+            if (string.Equals(
+                    operation.Path,
+                    WorkItemPatchOperation.FieldPath(WorkItemFields.Description),
+                    StringComparison.OrdinalIgnoreCase)
+                && operation.Value is string value)
+            {
+                index = candidate;
+                html = value;
+                return true;
+            }
+        }
+
+        index = -1;
+        html = string.Empty;
+        return false;
+    }
+
+    private static List<WorkItemPatchOperation> ReplaceDescriptionOperation(
+        IReadOnlyList<WorkItemPatchOperation> operations,
+        int descriptionIndex,
+        string rewritten)
+    {
+        List<WorkItemPatchOperation> updated = new List<WorkItemPatchOperation>(operations.Count);
+        for (int index = 0; index < operations.Count; index++)
+        {
+            updated.Add(index == descriptionIndex
+                ? operations[index] with { Value = rewritten }
+                : operations[index]);
+        }
+
+        return updated;
+    }
+
+    private static string ResolveImagePath(string manifestDirectory, string? baseDirectory, string source)
+    {
+        string localPath = StripQueryAndFragment(Uri.UnescapeDataString(source));
+        AttachmentPathResolution resolution = AttachmentPathResolver.Resolve(
+            manifestDirectory,
+            localPath,
+            baseDirectory);
+        return RequireResolvedFile(resolution, source);
+    }
+
+    private static bool TryGetQueryParameter(Uri url, string name, out string value)
+    {
+        value = string.Empty;
+        string query = url.Query;
+        if (query.Length <= 1)
+        {
+            return false;
+        }
+
+        foreach (string pair in query[1..].Split('&'))
+        {
+            if (pair.Length == 0)
+            {
+                continue;
+            }
+
+            int separator = pair.IndexOf('=');
+            string key = Uri.UnescapeDataString(separator < 0 ? pair : pair[..separator]);
+            if (!string.Equals(key, name, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            value = separator < 0 ? string.Empty : Uri.UnescapeDataString(pair[(separator + 1)..]);
+            return true;
+        }
+
+        return false;
     }
 
     private async Task<TfsAttachmentReference> UploadAsync(
