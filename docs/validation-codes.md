@@ -33,6 +33,8 @@ are **warnings** that do not block execution. The v0.8 manifest surface is descr
 | [TFSSYNC1026](#tfssync1026) | Error | `inherit` / `reconcile` targets a scalar field or `links.parent`. |
 | [TFSSYNC1027](#tfssync1027) | Error | A declared attachment or local Markdown image file is missing or cannot be read. |
 | [TFSSYNC1028](#tfssync1028) | Error | An `attachments:` path or local Markdown image path is absolute, uses a `file:` URI, or escapes the manifest directory. |
+| [TFSSYNC1029](#tfssync1029) | Error | A `{{name}}` placeholder references a variable that is not declared in `vars` or `--var`. |
+| [TFSSYNC1030](#tfssync1030) | Error | A variable name, `vars` entry, placeholder, or `--var` argument is malformed. |
 | [TFSSYNC2000](#tfssync2000) | Warning | The manifest declares an unsupported schema version. |
 | [TFSSYNC2001](#tfssync2001) | Warning | The manifest does not declare a default project. |
 | [TFSSYNC2002](#tfssync2002) | Warning | The manifest does not declare any work items. |
@@ -256,6 +258,25 @@ absolute (`/…`, `C:\…`), uses a `file:` URI, or resolves outside the manifes
 **Resolve:** use a relative path inside the manifest directory. Every local asset — whether declared
 in `attachments:` or referenced from `description` / `descriptionFile` Markdown — is sandboxed under
 the manifest, so a run never uploads arbitrary files from the machine.
+
+### TFSSYNC1029
+
+`UndefinedVariable` — a `{{name}}` placeholder in interpolated text names a variable that is not
+declared under `vars` and is not supplied by a repeatable `--var key=value` override.
+
+**Resolve:** add the variable to the manifest `vars` block or pass `--var name=value`. Variables are
+matched by exact, case-sensitive name (`Ordinal`), and values are inserted literally: placeholders
+inside a variable value are not expanded again.
+
+### TFSSYNC1030
+
+`InvalidVariable` — a variable name, `vars` entry, placeholder, or `--var` argument is malformed.
+Names must match `[A-Za-z_][A-Za-z0-9_-]*`; a `vars` value must be a string, number, or boolean
+(sequence and mapping values are rejected); `{{` must be closed with `}}`; and `\{{` is the escape
+for a literal `{{`.
+
+**Resolve:** rename the variable to a valid identifier, convert the value to a scalar, close the
+placeholder, or escape the literal braces.
 
 ## Warnings
 

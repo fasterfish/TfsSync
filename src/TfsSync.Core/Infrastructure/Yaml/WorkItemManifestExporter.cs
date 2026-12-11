@@ -37,21 +37,34 @@ public static class WorkItemManifestExporter
     /// The optional converter that turns the raw HTML description into Markdown; when supplied the
     /// description is exported as Markdown and <c>htmlProfile</c> is omitted.
     /// </param>
+    /// <param name="asTemplate">
+    /// A value indicating whether the item is exported as a reusable template: the numeric id becomes a
+    /// deterministic local id, internal link targets become local ids, and <c>writeBack: false</c> is emitted.
+    /// </param>
     /// <returns>A YAML document ending with a newline.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="workItem"/> is <see langword="null"/>.</exception>
     public static string Export(
         TfsWorkItem workItem,
         IReadOnlyDictionary<string, string>? fields = null,
-        IHtmlToMarkdownConverter? markdownConverter = null)
+        IHtmlToMarkdownConverter? markdownConverter = null,
+        bool asTemplate = false)
     {
         ArgumentNullException.ThrowIfNull(workItem);
 
         IReadOnlyDictionary<string, string> source = fields ?? workItem.Fields;
+        IReadOnlyDictionary<int, string>? localIds = asTemplate
+            ? ManifestTemplateSupport.BuildLocalIds([workItem])
+            : null;
         StringBuilder builder = new StringBuilder();
         builder.AppendLine("version: \"1\"");
+        if (asTemplate)
+        {
+            builder.AppendLine("writeBack: false");
+        }
+
         AppendProject(builder, GetField(workItem.Fields, TeamProjectField));
         builder.AppendLine("items:");
-        AppendItem(builder, workItem, FilterEditableFields(source), [], markdownConverter);
+        AppendItem(builder, workItem, FilterEditableFields(source), [], markdownConverter, localIds);
         return builder.ToString();
     }
 
@@ -72,28 +85,36 @@ public static class WorkItemManifestExporter
     /// A value indicating whether editable fields shared by every item are factored into
     /// <c>defaults.fields</c>; <see langword="false"/> keeps every field on each item.
     /// </param>
+    /// <param name="asTemplate">
+    /// A value indicating whether the items are exported as reusable templates: numeric ids become
+    /// deterministic local ids, internal link targets become local ids, and <c>writeBack: false</c> is emitted.
+    /// </param>
     /// <returns>A YAML document ending with a newline.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="workItems"/> is <see langword="null"/>.</exception>
     public static string ExportMany(
         IReadOnlyList<TfsWorkItem> workItems,
         Func<TfsWorkItem, IReadOnlyDictionary<string, string>>? fieldSelector = null,
         IHtmlToMarkdownConverter? markdownConverter = null,
-        bool extractDefaults = true)
+        bool extractDefaults = true,
+        bool asTemplate = false)
     {
         ArgumentNullException.ThrowIfNull(workItems);
 
         if (workItems.Count == 0)
         {
-            return "version: \"1\"\nitems: []\n";
+            return asTemplate ? "version: \"1\"\nwriteBack: false\nitems: []\n" : "version: \"1\"\nitems: []\n";
         }
 
         if (workItems.Count == 1)
         {
             TfsWorkItem single = workItems[0];
-            return Export(single, fieldSelector?.Invoke(single), markdownConverter);
+            return Export(single, fieldSelector?.Invoke(single), markdownConverter, asTemplate);
         }
 
         List<TfsWorkItem> ordered = OrderParentFirst(workItems);
+        IReadOnlyDictionary<int, string>? localIds = asTemplate
+            ? ManifestTemplateSupport.BuildLocalIds(ordered)
+            : null;
         List<Dictionary<string, string>> editable = new List<Dictionary<string, string>>(ordered.Count);
         foreach (TfsWorkItem item in ordered)
         {
@@ -104,12 +125,17 @@ public static class WorkItemManifestExporter
 
         StringBuilder builder = new StringBuilder();
         builder.AppendLine("version: \"1\"");
+        if (asTemplate)
+        {
+            builder.AppendLine("writeBack: false");
+        }
+
         AppendProject(builder, FindSharedProject(ordered));
         AppendDefaults(builder, shared);
         builder.AppendLine("items:");
         for (int index = 0; index < ordered.Count; index++)
         {
-            AppendItem(builder, ordered[index], editable[index], shared, markdownConverter);
+            AppendItem(builder, ordered[index], editable[index], shared, markdownConverter, localIds);
         }
 
         return builder.ToString();
@@ -134,9 +160,10 @@ public static class WorkItemManifestExporter
         TfsWorkItem workItem,
         IReadOnlyDictionary<string, string> editableFields,
         IReadOnlyList<SharedField> shared,
-        IHtmlToMarkdownConverter? markdownConverter)
+        IHtmlToMarkdownConverter? markdownConverter,
+        IReadOnlyDictionary<int, string>? localIds)
     {
-        builder.Append("  - id: ").AppendLine(workItem.Id.ToString(CultureInfo.InvariantCulture));
+        builder.Append("  - id: ").AppendLine(FormatTarget(workItem.Id, localIds));
         AppendOptionalScalar(builder, "    type: ", GetField(workItem.Fields, WorkItemTypeField));
         AppendOptionalScalar(builder, "    title: ", GetField(workItem.Fields, WorkItemFields.Title));
         AppendDescription(builder, GetField(workItem.Fields, WorkItemFields.Description), markdownConverter);
@@ -148,7 +175,7 @@ public static class WorkItemManifestExporter
         }
 
         AppendFields(builder, remaining, indent: 4);
-        AppendLinks(builder, workItem.Relations);
+        AppendLinks(builder, workItem.Relations, localIds);
     }
 
     private static List<TfsWorkItem> OrderParentFirst(IReadOnlyList<TfsWorkItem> workItems)
@@ -473,7 +500,10 @@ public static class WorkItemManifestExporter
         }
     }
 
-    private static void AppendLinks(StringBuilder builder, IReadOnlyList<TfsWorkItemRelation> relations)
+    private static void AppendLinks(
+        StringBuilder builder,
+        IReadOnlyList<TfsWorkItemRelation> relations,
+        IReadOnlyDictionary<int, string>? localIds)
     {
         int? parentId = null;
         Dictionary<string, List<ExportedLinkTarget>> groups = new Dictionary<string, List<ExportedLinkTarget>>(StringComparer.OrdinalIgnoreCase);
@@ -541,7 +571,7 @@ public static class WorkItemManifestExporter
         if (parentId is { } parent)
         {
             builder.Append("      ").Append(LinkAliasSupport.ParentKey).Append(": ")
-                .AppendLine(parent.ToString(CultureInfo.InvariantCulture));
+                .AppendLine(FormatTarget(parent, localIds));
         }
 
         foreach (string alias in groupOrder)
@@ -549,7 +579,7 @@ public static class WorkItemManifestExporter
             builder.Append("      ").Append(Quote(alias)).AppendLine(":");
             foreach (ExportedLinkTarget target in groups[alias])
             {
-                builder.Append("        - target: ").AppendLine(target.Id.ToString(CultureInfo.InvariantCulture));
+                builder.Append("        - target: ").AppendLine(FormatTarget(target.Id, localIds));
                 if (target.Comment is { } comment)
                 {
                     builder.Append("          comment: ").AppendLine(Quote(comment));
@@ -557,6 +587,11 @@ public static class WorkItemManifestExporter
             }
         }
     }
+
+    private static string FormatTarget(int id, IReadOnlyDictionary<int, string>? localIds) =>
+        localIds is not null && localIds.TryGetValue(id, out string? localId)
+            ? Quote(localId)
+            : id.ToString(CultureInfo.InvariantCulture);
 
     private static string Quote(string value)
     {

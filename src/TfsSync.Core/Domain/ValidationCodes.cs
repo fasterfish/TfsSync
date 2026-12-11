@@ -95,6 +95,12 @@ public static class ValidationCodes
     /// <summary>An attachment path is absolute, uses a <c>file:</c> URI, or escapes the manifest directory.</summary>
     public const string AttachmentPathOutOfBounds = "TFSSYNC1028";
 
+    /// <summary>A <c>{{name}}</c> placeholder references a variable that is not declared in <c>vars</c> or <c>--var</c>.</summary>
+    public const string UndefinedVariable = "TFSSYNC1029";
+
+    /// <summary>A variable name, <c>vars</c> entry, placeholder, or <c>--var</c> argument is malformed.</summary>
+    public const string InvalidVariable = "TFSSYNC1030";
+
     /// <summary>The manifest declares an unsupported schema version.</summary>
     public const string UnsupportedVersion = "TFSSYNC2000";
 

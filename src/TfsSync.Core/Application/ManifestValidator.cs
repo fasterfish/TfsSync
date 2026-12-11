@@ -16,16 +16,28 @@ public static class ManifestValidator
     /// </summary>
     /// <param name="manifest">The manifest to validate.</param>
     /// <param name="presets">The resolver that flattens preset <c>presets</c> lists.</param>
+    /// <param name="variableOverrides">
+    /// Optional repeatable <c>--var key=value</c> overrides; they win over the manifest <c>vars</c>.
+    /// </param>
     /// <returns>A report containing all issues and, when no errors occurred, the resolved items.</returns>
     /// <exception cref="ArgumentNullException">
     /// <paramref name="manifest"/> or <paramref name="presets"/> is <see langword="null"/>.
     /// </exception>
-    public static ValidationReport Validate(ManifestDocument manifest, PresetResolver presets)
+    public static ValidationReport Validate(
+        ManifestDocument manifest,
+        PresetResolver presets,
+        IReadOnlyDictionary<string, string>? variableOverrides = null)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         ArgumentNullException.ThrowIfNull(presets);
 
         List<ValidationIssue> issues = [];
+        TemplateInterpolator.ValidateVariables(manifest.Vars, "vars", issues);
+        TemplateInterpolator.ValidateVariables(variableOverrides, "--var", issues);
+        IReadOnlyDictionary<string, string> variables = ManifestInterpolator.MergeVariables(
+            manifest.Vars,
+            variableOverrides);
+        manifest = ManifestInterpolator.Interpolate(manifest, variables, issues);
         string? manifestDirectory = ResolveManifestDirectory(manifest);
         if (!string.Equals(manifest.Version, "1", StringComparison.Ordinal))
         {
@@ -64,7 +76,7 @@ public static class ManifestValidator
         LinkAliasSupport.ReportReservedAliases("defaults", manifest.Defaults.LinkAliases, issues);
         ValidateHtmlProfile(manifest.Defaults.HtmlProfile, "defaults.htmlProfile", issues);
 
-        DefaultsContext defaults = ResolveDefaults(manifest, presets, issues);
+        DefaultsContext defaults = ResolveDefaults(manifest, presets, variables, issues);
         Dictionary<string, string> declaredLocalIds = WorkItemIdValidator.CollectLocalIds(manifest, issues);
 
         HashSet<string> localIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -76,6 +88,7 @@ public static class ManifestValidator
                 manifest.Items[index],
                 $"items[{index}]",
                 presets,
+                variables,
                 declaredLocalIds,
                 localIds,
                 defaults,
@@ -96,6 +109,7 @@ public static class ManifestValidator
     private static DefaultsContext ResolveDefaults(
         ManifestDocument manifest,
         PresetResolver presets,
+        IReadOnlyDictionary<string, string> variables,
         List<ValidationIssue> issues)
     {
         Preset? preset = null;
@@ -104,7 +118,7 @@ public static class ManifestValidator
             Result<Preset> result = presets.Resolve(manifest.Defaults.Presets);
             if (result.IsSuccess)
             {
-                preset = result.Value;
+                preset = ManifestInterpolator.InterpolatePreset(result.Value, variables, issues);
             }
             else
             {
@@ -169,6 +183,7 @@ public static class ManifestValidator
         WorkItem node,
         string path,
         PresetResolver presets,
+        IReadOnlyDictionary<string, string> variables,
         IReadOnlyDictionary<string, string> declaredLocalIds,
         HashSet<string> localIds,
         DefaultsContext defaults,
@@ -187,7 +202,7 @@ public static class ManifestValidator
 
         if (usesItemPresets)
         {
-            preset = ResolveItemPresets(node.Presets, $"{path}.presets", presets, issues);
+            preset = ResolveItemPresets(node.Presets, $"{path}.presets", presets, variables, issues);
             aliases = FieldAliasSupport.MergeWithBuiltIns(
             [
                 defaults.FieldAliases,
@@ -263,6 +278,7 @@ public static class ManifestValidator
         }
 
         string? resolvedDescriptionFile = null;
+        string? descriptionFileContent = null;
         if (!string.IsNullOrWhiteSpace(descriptionFile))
         {
             resolvedDescriptionFile = ResolveDescriptionFile(manifest, descriptionFile);
@@ -275,6 +291,14 @@ public static class ManifestValidator
                     Message = $"Description file '{descriptionFile}' does not exist.",
                     Location = $"{path}.descriptionFile",
                 });
+            }
+            else
+            {
+                descriptionFileContent = ReadDescriptionFile(
+                    resolvedDescriptionFile,
+                    $"{path}.descriptionFile",
+                    variables,
+                    issues);
             }
         }
 
@@ -381,6 +405,7 @@ public static class ManifestValidator
             Title = title,
             Description = description,
             DescriptionFile = resolvedDescriptionFile,
+            DescriptionFileContent = descriptionFileContent,
             HtmlProfile = htmlProfile,
             Attachments = attachments,
             Fields = scalarFields,
@@ -409,12 +434,13 @@ public static class ManifestValidator
         IReadOnlyList<string> presetNames,
         string location,
         PresetResolver presets,
+        IReadOnlyDictionary<string, string> variables,
         List<ValidationIssue> issues)
     {
         Result<Preset> result = presets.Resolve(presetNames);
         if (result.IsSuccess)
         {
-            return result.Value;
+            return ManifestInterpolator.InterpolatePreset(result.Value, variables, issues);
         }
 
         foreach (ValidationIssue issue in result.Issues)
@@ -511,6 +537,25 @@ public static class ManifestValidator
             ? Directory.GetCurrentDirectory()
             : Path.GetDirectoryName(manifest.SourcePath) ?? Directory.GetCurrentDirectory();
         return Path.GetFullPath(Path.Combine(baseDirectory, descriptionFile));
+    }
+
+    private static string? ReadDescriptionFile(
+        string path,
+        string location,
+        IReadOnlyDictionary<string, string> variables,
+        List<ValidationIssue> issues)
+    {
+        string content;
+        try
+        {
+            content = File.ReadAllText(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+
+        return TemplateInterpolator.Interpolate(content, variables, location, issues);
     }
 
     private static string? ResolveManifestDirectory(ManifestDocument manifest)

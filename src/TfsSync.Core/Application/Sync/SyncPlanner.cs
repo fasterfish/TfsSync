@@ -480,7 +480,7 @@ public static class SyncPlanner
         IDescriptionCanonicalizer canonicalizer,
         List<ValidationIssue> issues)
     {
-        string? markdown = item.Spec.Description;
+        string? markdown = item.Spec.EffectiveDescription;
         if (markdown is null && !string.IsNullOrWhiteSpace(item.Spec.DescriptionFile))
         {
             try

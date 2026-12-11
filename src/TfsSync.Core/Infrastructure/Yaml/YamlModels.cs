@@ -163,6 +163,9 @@ internal sealed class ManifestYaml
     [YamlMember(Alias = "defaults")]
     public ManifestDefaultsYaml? Defaults { get; set; }
 
+    [YamlMember(Alias = "vars")]
+    public Dictionary<string, object?>? Vars { get; set; }
+
     [YamlMember(Alias = "writeBack")]
     public object? WriteBack
     {
