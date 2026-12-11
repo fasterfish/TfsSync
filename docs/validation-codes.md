@@ -273,7 +273,9 @@ inside a variable value are not expanded again.
 `InvalidVariable` — a variable name, `vars` entry, placeholder, or `--var` argument is malformed.
 Names must match `[A-Za-z_][A-Za-z0-9_-]*`; a `vars` value must be a string, number, or boolean
 (sequence and mapping values are rejected); `{{` must be closed with `}}`; and `\{{` is the escape
-for a literal `{{`.
+for a literal `{{`. A `--var KEY=VALUE` assignment splits on the first `=` (so a value may contain
+`=` or be empty), an empty key or a missing `=` is rejected, and repeating a key keeps the last
+value.
 
 **Resolve:** rename the variable to a valid identifier, convert the value to a scalar, close the
 placeholder, or escape the literal braces.

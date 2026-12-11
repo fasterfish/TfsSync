@@ -95,4 +95,4 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 - [x] Step 2: Core variables & template export (`vars:`, `TemplateInterpolator`, `TFSSYNC1029`/`TFSSYNC1030`, JSON schema, `WorkItemManifestExporter` template mode) + tests (ADR-0011).
 - [x] Step 3: CLI `--var key=value` (`validate`, `apply`, `render-html`) and `pull --as-template` + tests (ADR-0011).
 - [x] Step 4: Rich online field diffs (`old -> new` in `OnlinePlanEvaluator`, `PlanRenderer`, `--json`) and `apply --only` / `--with-children` + tests (ADR-0012).
-- [ ] Step 5: Stage 5 parity audit (`examples/07-vars-and-template/`, `docs/validation-codes.md`, `README.md`, `docs/SPEC.md`, `CHANGELOG.md`, `docs/PROGRESS.md`).
+- [x] Step 5: Stage 5 parity audit (`examples/07-vars-and-template/`, `docs/validation-codes.md`, `README.md`, `docs/SPEC.md`, `CHANGELOG.md`, `docs/PROGRESS.md`).
