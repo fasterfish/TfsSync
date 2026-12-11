@@ -2,7 +2,6 @@ using System.ComponentModel;
 using TfsSync.Core.Application.Api;
 using TfsSync.Core.Application.Html;
 using TfsSync.Core.Application.Sync;
-using TfsSync.Core.Infrastructure.Yaml;
 
 namespace TfsSync.Cli.Commands;
 
@@ -62,12 +61,26 @@ public sealed class ApplySettings : TfsConnectionSettings
     [CommandOption("--var <KEY=VALUE>")]
     [Description("Override a manifest variable (KEY=VALUE); repeat for multiple variables.")]
     public string[]? Vars { get; set; }
+
+    /// <summary>
+    /// Gets or sets the local ids or numeric TFS ids that restrict the run.
+    /// </summary>
+    [CommandOption("--only <IDS>")]
+    [Description("Apply or preview only the named local ids or numeric TFS ids (comma-separated or repeated).")]
+    public string[]? Only { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether <c>--only</c> also includes in-manifest descendants.
+    /// </summary>
+    [CommandOption("--with-children")]
+    [Description("With --only, also include in-manifest descendants of the selected items.")]
+    public bool WithChildren { get; set; }
 }
 
 /// <summary>
 /// Creates and updates work items parent-first, isolating branch failures.
 /// </summary>
-internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
+internal sealed partial class ApplyCommand : AsyncCommand<ApplySettings>
 {
     private readonly ManifestService _manifests;
     private readonly IDescriptionCanonicalizer _canonicalizer;
@@ -136,6 +149,12 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
             return ExitCodes.InvalidInput;
         }
 
+        if (settings.WithChildren && (settings.Only is null || settings.Only.Length == 0))
+        {
+            messages.MarkupLine("[red]--with-children requires --only.[/]");
+            return ExitCodes.InvalidInput;
+        }
+
         ValidatedManifest? validated = CommandSupport.Load(
             messages,
             _manifests,
@@ -160,6 +179,19 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
         if (plan is null)
         {
             return ExitCodes.InvalidInput;
+        }
+
+        if (settings.Only is { Length: > 0 })
+        {
+            Result<SyncPlan> selection = SyncPlanSelector.Select(plan, settings.Only, settings.WithChildren);
+            if (selection.IsFailure)
+            {
+                ReportWriter.WriteIssues(messages, selection.Issues);
+                messages.MarkupLine("[red]Invalid --only selection.[/]");
+                return ExitCodes.InvalidInput;
+            }
+
+            plan = selection.Value;
         }
 
         _logger.Log("cli", $"apply: plan contains {plan.Items.Count} work item(s)");
@@ -336,84 +368,6 @@ internal sealed class ApplyCommand : AsyncCommand<ApplySettings>
         {
             messages.MarkupLine("[yellow]Apply cancelled.[/]");
             return ExitCodes.RuntimeError;
-        }
-    }
-
-    private int WriteBackCreatedIds(
-        IAnsiConsole console,
-        ApplySettings settings,
-        ValidatedManifest validated,
-        SyncPlan plan,
-        SyncExecutionResult result,
-        bool quiet,
-        out bool applied)
-    {
-        applied = false;
-        Dictionary<string, int> createdIds = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        for (int index = 0; index < result.Items.Count && index < plan.Items.Count; index++)
-        {
-            // Match on the planned operation, not only the final outcome: a create whose deferred
-            // linking failed still exists in TFS, so its new id must be written back to avoid
-            // creating a duplicate on the next run.
-            if (plan.Items[index].Operation == SyncOperationKind.Create
-                && result.Items[index].Id is { } id)
-            {
-                createdIds[result.Items[index].Reference] = id;
-            }
-        }
-
-        if (createdIds.Count == 0)
-        {
-            return ExitCodes.Success;
-        }
-
-        string path = validated.Manifest.SourcePath ?? Path.GetFullPath(settings.Manifest);
-        try
-        {
-            string yaml = File.ReadAllText(path);
-            string patched = ManifestIdPatcher.Patch(yaml, createdIds);
-            if (string.Equals(yaml, patched, StringComparison.Ordinal))
-            {
-                return ExitCodes.Success;
-            }
-
-            WriteAtomically(path, patched);
-            applied = true;
-            _logger.Log("cli", $"apply: wrote back {createdIds.Count} created id(s) to '{path}'");
-            if (!quiet)
-            {
-                console.MarkupLine($"[green]Wrote back {createdIds.Count} created id(s) to {Markup.Escape(path)}.[/]");
-            }
-        }
-        catch (IOException exception)
-        {
-            console.MarkupLine($"[red]Could not write ids back to the manifest: {Markup.Escape(exception.Message)}[/]");
-            return ExitCodes.RuntimeError;
-        }
-        catch (UnauthorizedAccessException exception)
-        {
-            console.MarkupLine($"[red]Could not write ids back to the manifest: {Markup.Escape(exception.Message)}[/]");
-            return ExitCodes.RuntimeError;
-        }
-
-        return ExitCodes.Success;
-    }
-
-    private static void WriteAtomically(string path, string content)
-    {
-        string directory = Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".";
-        string tempPath = Path.Combine(directory, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
-        try
-        {
-            File.WriteAllText(tempPath, content);
-            File.Move(tempPath, path, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(tempPath))
-            {
-                File.Delete(tempPath);
-            }
         }
     }
 
