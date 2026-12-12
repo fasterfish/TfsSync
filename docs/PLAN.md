@@ -96,3 +96,8 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 - [x] Step 3: CLI `--var key=value` (`validate`, `apply`, `render-html`) and `pull --as-template` + tests (ADR-0011).
 - [x] Step 4: Rich online field diffs (`old -> new` in `OnlinePlanEvaluator`, `PlanRenderer`, `--json`) and `apply --only` / `--with-children` + tests (ADR-0012).
 - [x] Step 5: Stage 5 parity audit (`examples/07-vars-and-template/`, `docs/validation-codes.md`, `README.md`, `docs/SPEC.md`, `CHANGELOG.md`, `docs/PROGRESS.md`).
+
+## Phase 13: Code Hygiene & Batched Online Dry-Run
+- [x] Step 1: Split WorkItemManifestExporter.cs (709 lines) into compact files (<= 300 lines each) without behavior changes.
+- [ ] Step 2: Split TfsHttpClient.cs (775 lines) into cohesive partial files without behavior changes.
+- [ ] Step 3: Batch OnlinePlanEvaluator reads via GetWorkItemsBatchAsync (with per-item error fallback) + tests + v0.13.0 release notes.
