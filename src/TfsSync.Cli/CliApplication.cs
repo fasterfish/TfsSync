@@ -112,6 +112,7 @@ public static class CliApplication
         app.Configure(config =>
         {
             config.ConfigureConsole(resolvedConsole);
+            config.UseStrictParsing();
             config.SetApplicationName("tfssync");
             config.SetApplicationVersion(ResolveVersion());
             config.SetExceptionHandler((exception, _) =>

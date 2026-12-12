@@ -64,6 +64,42 @@ public sealed class DescriptionHtmlComparerTests
     }
 
     [Fact]
+    public void AreEquivalent_TfsNormalizedVoidElementsImgBrHr_ReturnsTrue()
+    {
+        const string Desired =
+            "<p><img src=\"https://tfs/attachments/id?fileName=arch.5be29390.png\" alt=\"Architecture diagram\" /></p>\n"
+            + "<br />\n"
+            + "<hr />\n";
+        const string Current =
+            "<p><img src=\"https://tfs/attachments/id?fileName=arch.5be29390.png\" alt=\"Architecture diagram\"> </p>\n"
+            + "<br>\n"
+            + "<hr>\n";
+
+        DescriptionHtmlComparer.AreEquivalent(Current, Desired).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void AreEquivalent_VoidElementUnquotedAttributeAdjacentToSelfClose_ReturnsTrue()
+    {
+        DescriptionHtmlComparer.AreEquivalent("<img src=\"diagram.png\">", "<img src=diagram.png/>").ShouldBeTrue();
+    }
+
+    [Fact]
+    public void AreEquivalent_VoidElementSrcChange_ReturnsFalse()
+    {
+        DescriptionHtmlComparer
+            .AreEquivalent(
+                "<p><img src=\"diagram-changed.png\" alt=\"Diagram\"> </p>",
+                "<p><img src=\"diagram.png\" alt=\"Diagram\" /></p>")
+            .ShouldBeFalse();
+        DescriptionHtmlComparer
+            .AreEquivalent(
+                "<p><img src=\"diagram.png\" alt=\"Changed\"> </p>",
+                "<p><img src=\"diagram.png\" alt=\"Diagram\" /></p>")
+            .ShouldBeFalse();
+    }
+
+    [Fact]
     public void AreEquivalent_TextChange_ReturnsFalse()
     {
         const string Desired = "<p>Original text.</p>";

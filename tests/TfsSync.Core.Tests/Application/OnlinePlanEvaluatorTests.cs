@@ -530,7 +530,9 @@ public sealed class OnlinePlanEvaluatorTests
         Result<SyncPlan> plan = CreatePlan(directory, Item(10, description: "![arch](./arch.png)"));
         plan.IsSuccess.ShouldBeTrue();
         string existingUrl = ExistingImageUrl(ContentAddressedName("arch.png", "png-bytes"));
-        string existingDescription = WithImageUrl(plan.Value.Items[0].DescriptionHtml!, existingUrl);
+        string existingDescription = WithImageUrl(plan.Value.Items[0].DescriptionHtml!, existingUrl)
+            .Replace(" />", "> ", StringComparison.Ordinal);
+        existingDescription.ShouldNotContain("/>");
 
         ITfsClient client = Substitute.For<ITfsClient>();
         SetupGet(client, Existing(10, fields: Fields((WorkItemFields.Description, existingDescription))));

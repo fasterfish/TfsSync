@@ -5,6 +5,16 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.12.1] - 2026-12-12
+
+### Fixed
+
+- Normalized HTML void-element self-closing syntax (`<img ... />`, `<br />`, `<hr />`) in
+  `DescriptionHtmlComparer`, so on-prem TFS stripping `/>` on save no longer causes false-positive
+  `System.Description` updates for unchanged Markdown images or horizontal rules.
+- Enabled strict CLI option parsing (`UseStrictParsing`) so unknown flags fail with exit code `2`
+  instead of being silently ignored.
+
 ## [0.12.0] - 2026-12-11
 
 ### Added
@@ -222,6 +232,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Write-back is line-preserving (comments, blank lines, quoting, key order, CRLF/LF) and runs
   whenever at least one item was created, even if deferred linking failed.
 
+[0.12.1]: https://github.com/fasterfish/TfsSync/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/fasterfish/TfsSync/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/fasterfish/TfsSync/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/fasterfish/TfsSync/compare/v0.10.0...v0.11.0
