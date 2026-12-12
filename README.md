@@ -1,5 +1,10 @@
 # TfsSync
 
+[![CI](https://github.com/fasterfish/TfsSync/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/fasterfish/TfsSync/actions/workflows/ci.yml)
+[![NuGet](https://img.shields.io/nuget/v/TfsSync.svg)](https://www.nuget.org/packages/TfsSync)
+[![GitHub Release](https://img.shields.io/github/v/release/fasterfish/TfsSync.svg)](https://github.com/fasterfish/TfsSync/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 `tfssync` creates and updates work items in **self-hosted TFS / Azure DevOps Server** and **Azure DevOps Services (Cloud)** from one flat YAML manifest. Items inherit cascading presets and carry Markdown descriptions rendered to canonical TFS HTML.
 
 - **Offline-first** — `validate`, `render-html`, and `apply --dry-run` need no server.
@@ -14,7 +19,7 @@
    dotnet tool install -g TfsSync
    ```
 
-   Alternatively, download the single-file binary for `win-x64`, `linux-x64`, or `osx-arm64` from [GitHub Releases](https://github.com/fasterfish/TfsSync/releases) and extract `tfssync.exe` / `tfssync`; it needs no .NET runtime or container.
+   Alternatively, download the single-file binary for `win-x64`, `linux-x64`, `linux-arm64`, or `osx-arm64` from [GitHub Releases](https://github.com/fasterfish/TfsSync/releases) and extract `tfssync.exe` / `tfssync`; it needs no .NET runtime or container.
 2. Validate and preview a bundled example entirely offline:
 
 ```bash
@@ -46,6 +51,8 @@ $env:TFS_PAT = "<token>"
 tfssync apply examples/01-presets-composition/manifest.yaml --project MyProject
 ```
 
+`--auth ntlm` uses Windows Integrated Authentication out of the box on Windows, whereas Linux/macOS requires a Kerberos ticket (`kinit`) or `--auth pat` with `TFS_PAT`.
+
 ## CLI reference
 
 | Command | Description |
@@ -53,13 +60,13 @@ tfssync apply examples/01-presets-composition/manifest.yaml --project MyProject
 | `validate <manifest> [--var <KEY=VALUE>]` | Loads the manifest, resolves presets and variables, and reports issues offline. |
 | `render-html <path> [--profile <plain\|default\|inline-styled>] [--var <KEY=VALUE>]` | Renders Markdown or every manifest description to TFS HTML on `stdout`. |
 | `apply <manifest> [--project <name>] [--dry-run] [--online] [--only <ids>] [--with-children] [--var <KEY=VALUE>] [--write-back\|--no-write-back] [--json]` | Plans or executes creates, updates, parent links, and declared `links`. |
-| `inspect <id> [--yaml] [--markdown] [--fields <list>] [--all-fields] [--skip-server-readonly]` | Fetches one work item and prints its fields and relations, or exports it as a single-item v0.8 YAML manifest. |
-| `pull [<id>] [--ids <list>] [--wiql <query>] [--project <name>] [--depth <n>] [-o\|--output <path>] [--fields <list>] [--all-fields] [--skip-server-readonly] [--markdown] [--no-defaults] [--as-template]` | Exports a work item subtree, a list of ids, or WIQL results as one v0.8 YAML manifest. |
+| `inspect <id> [--yaml] [--markdown] [--fields <list>] [--all-fields] [--skip-server-readonly]` | Fetches one work item and prints its fields and relations, or exports it as a single-item `version: "1"` YAML manifest. |
+| `pull [<id>] [--ids <list>] [--wiql <query>] [--project <name>] [--depth <n>] [-o\|--output <path>] [--fields <list>] [--all-fields] [--skip-server-readonly] [--markdown] [--no-defaults] [--as-template]` | Exports a work item subtree, a list of ids, or WIQL results as one `version: "1"` YAML manifest. |
 | `query [--wiql <query>] [--project <name>] [--state <state>] [--type <type>] [--area <path>] [--iteration <path>] [--assigned-to <user>] [--tag <tag>] [--top <n>] [--json]` | Queries work items read-only and prints a table or strict JSON. |
 | `init [directory] [--project <name>] [--url <url>] [--auth <mode>] [--with-presets] [--force]` | Scaffolds a manifest and optional presets directory offline. |
 | `--version` | Prints the CLI version. |
 
-`apply` accepts `--url`, `--auth`, and `--api-version`; repeatable `--var KEY=VALUE` overrides manifest `vars` before validation, and `--only <ids>` (comma-separated or repeated local ids / numeric TFS ids, optionally with `--with-children`) restricts the run to a subset of the plan. `inspect` accepts the connection options but no `--project`. By default `inspect` filters to editable fields offline; `--fields` takes comma-separated reference names or trailing-wildcard masks such as `Custom.*,Microsoft.VSTS.*`, and `--all-fields` also shows system, audit, and read-only fields. `--skip-server-readonly` is optional: it queries project field metadata (`_apis/wit/fields`) and hides the fields the server marks read-only. `--yaml` writes a single-item v0.8 manifest to `stdout` with the raw HTML `description` unchanged; the export also declares `tfs.project` when the item reports one and sets `htmlProfile: plain` so raw TFS HTML is not wrapped again on `render-html` or `apply`. `--markdown` (with `--yaml`) converts that HTML to Markdown, emits a clean `description: |` block, and omits `htmlProfile: plain`; `--markdown` without `--yaml` exits `2`. `--dry-run` plans without writing, `--dry-run --online` queries the current TFS state read-only and reports `CREATE` / `UPDATE` / `UNCHANGED` / `ERROR` with `FIELD <name>: old -> new` previews (HTML-stripped for descriptions and truncated at 60 characters), the parent diff, and link additions and removals (`--online` without `--dry-run` exits `2`, `--json` mirrors the same tree plus untruncated `fieldChanges`, and plain `--dry-run` stays strictly offline with zero requests), `--json` replaces tables with one JSON object (stdout stays strictly JSON-only; errors and warnings go to `stderr`), and `--write-back` / `--no-write-back` override root `writeBack` (passing both exits `2`). An `apply --dry-run --json` item also reports `clearsParent`, `tagsDeclared`, `tags`, and the effective `reconcile` policy. Offline dry-run plans list `ATTACH <name>` for declared attachments and `IMAGE <src>` for local Markdown images (`attachments` in `--json`); `apply --dry-run --online` adds `+ ATTACH <name>` for missing files (`attachmentsToAdd` in `--json`) and stays read-only with zero uploads. `-v` / `--verbose` sends diagnostics to `stderr`, keeping stdout clean for tables, HTML, and `--json`. `--help` is available on every command.
+`apply` accepts `--url`, `--auth`, and `--api-version`; repeatable `--var KEY=VALUE` overrides manifest `vars` before validation, and `--only <ids>` (comma-separated or repeated local ids / numeric TFS ids, optionally with `--with-children`) restricts the run to a subset of the plan. `inspect` accepts the connection options but no `--project`. By default `inspect` filters to editable fields offline; `--fields` takes comma-separated reference names or trailing-wildcard masks such as `Custom.*,Microsoft.VSTS.*`, and `--all-fields` also shows system, audit, and read-only fields. `--skip-server-readonly` is optional: it queries project field metadata (`_apis/wit/fields`) and hides the fields the server marks read-only. `--yaml` writes a single-item `version: "1"` manifest to `stdout` with the raw HTML `description` unchanged; the export also declares `tfs.project` when the item reports one and sets `htmlProfile: plain` so raw TFS HTML is not wrapped again on `render-html` or `apply`. `--markdown` (with `--yaml`) converts that HTML to Markdown, emits a clean `description: |` block, and omits `htmlProfile: plain`; `--markdown` without `--yaml` exits `2`. `--dry-run` plans without writing, `--dry-run --online` queries the current TFS state read-only and reports `CREATE` / `UPDATE` / `UNCHANGED` / `ERROR` with `FIELD <name>: old -> new` previews (HTML-stripped for descriptions and truncated at 60 characters), the parent diff, and link additions and removals (`--online` without `--dry-run` exits `2`, `--json` mirrors the same tree plus untruncated `fieldChanges`, and plain `--dry-run` stays strictly offline with zero requests), `--json` replaces tables with one JSON object (stdout stays strictly JSON-only; errors and warnings go to `stderr`), and `--write-back` / `--no-write-back` override root `writeBack` (passing both exits `2`). An `apply --dry-run --json` item also reports `clearsParent`, `tagsDeclared`, `tags`, and the effective `reconcile` policy. Offline dry-run plans list `ATTACH <name>` for declared attachments and `IMAGE <src>` for local Markdown images (`attachments` in `--json`); `apply --dry-run --online` adds `+ ATTACH <name>` for missing files (`attachmentsToAdd` in `--json`) and stays read-only with zero uploads. `-v` / `--verbose` sends diagnostics to `stderr`, keeping stdout clean for tables, HTML, and `--json`. `--help` is available on every command.
 
 `pull` takes exactly one source: `pull <id>` (the item with its whole child subtree), `pull --ids 1,2,3`, or `pull --wiql "<query>"` (uses `--project` or `TFS_PROJECT`). `--depth` defaults to unlimited for `<id>` and to `0` for `--ids` / `--wiql`, so only the roots are exported unless you raise it. Items are emitted parent-first, and fields every item shares are deduplicated into `defaults.fields` unless `--no-defaults` is passed. `--markdown` converts descriptions, `--fields` / `--all-fields` filter them like `inspect`, and `--skip-server-readonly` queries `_apis/wit/fields` once per unique project. Clean YAML goes to `stdout` (`-v` diagnostics stay on `stderr`), or `-o` / `--output` writes it atomically as UTF-8. `--as-template` exports the same tree as a reusable template: numeric ids become deterministic local string ids, internal `links.parent` and inter-item link targets are rewritten to those ids (external numeric targets stay numeric), and `writeBack: false` is emitted so repeated applies do not edit the template.
 
@@ -103,18 +110,18 @@ The `[cli]` lines go to `stderr`; stdout is the same plan table and summary show
 ```text
 $ tfssync apply examples/05-pulled-subtree-markdown/manifest.yaml --dry-run --online
 Online dry run
-├── UPDATE 4240 YAML-based Work Item Sync
+├── UPDATE #4240 YAML-based Work Item Sync
 │   └── FIELD System.State: Active -> Closed
-├── UPDATE 4241 Implement cascading YAML preset resolver
+├── UPDATE #4241 Implement cascading YAML preset resolver
 │   ├── FIELD Microsoft.VSTS.Scheduling.RemainingWork: 6 -> 8
-│   └── + Related -> 4242
-└── UPDATE 4242 Batch work items through workitemsbatch
+│   └── + Related -> #4242
+└── UPDATE #4242 Batch work items through workitemsbatch
     └── PARENT #4260 -> #4240
 0 create(s), 3 update(s), 0 unchanged, 0 error(s).
 Online dry run — read current TFS state; no changes were written.
 ```
 
-`--dry-run --online` sends only reads (`GET`); the tree lists the fields that would actually change, parent moves, link `+` / `-` differences, and `+ ATTACH` lines for missing files. It exits `1` when any item reports `ERROR`.
+`--dry-run --online` sends only read-only requests (batched `workitemsbatch` reads with per-item `GET` fallback); the tree lists the fields that would actually change, parent moves, link `+` / `-` differences, and `+ ATTACH` lines for missing files. It exits `1` when any item reports `ERROR`.
 
 ```text
 $ tfssync init ./sprint --project MyProject --with-presets
@@ -240,7 +247,7 @@ Runnable examples:
 | 06 — Attachments & local images | [examples/06-attachments-and-images/manifest.yaml](examples/06-attachments-and-images/manifest.yaml) | Shared `defaults.attachments` inheritance, an object-form attachment, and a local Markdown image rewritten on live `apply`. |
 | 07 — Variables & reusable templates | [examples/07-vars-and-template/manifest.yaml](examples/07-vars-and-template/manifest.yaml) | `vars:` defaults with `--var` overrides, `{{name}}` placeholders with `\{{` escaping, and a parent/child tree for `--only` / `--with-children`. |
 
-Each example validates and plans offline with the same commands as the [Quick start](#quick-start). The v0.8 manifest shape:
+Each example validates and plans offline with the same commands as the [Quick start](#quick-start). The `version: "1"` manifest shape:
 
 ```yaml
 version: "1"                        # other values emit TFSSYNC2000
@@ -348,7 +355,7 @@ items:
         comment: "High-level architecture"    # optional comment
 ```
 
-Every path is relative to the manifest directory and sandboxed there: missing or unreadable files fail offline with `TFSSYNC1027`, and blank, absolute, `file:`-URI, or directory-escaping paths fail with `TFSSYNC1028`. `validate`, `render-html`, and `apply --dry-run` check them with no network access. On live `apply`, each unique file is uploaded once per run via `POST {project}/_apis/wit/attachments` with `application/octet-stream`, deduplicated by SHA-256, and linked as an `AttachedFile` relation; local `<img src>` values in `description` and `descriptionFile` are rewritten to the returned attachment URLs. Re-runs match existing `AttachedFile` relations by `name` and `comment`, so unchanged declared attachments stay idempotent. See [example 06](examples/06-attachments-and-images/manifest.yaml).
+Every path is relative to the manifest directory and sandboxed there: missing or unreadable files fail offline with `TFSSYNC1027`, and blank, absolute, `file:`-URI, or directory-escaping paths fail with `TFSSYNC1028`. The sandbox also resolves symbolic links and NTFS junctions across every path segment, so a link whose real target escapes the manifest directory is rejected with `TFSSYNC1028`. `validate`, `render-html`, and `apply --dry-run` check them with no network access. On live `apply`, each unique file is uploaded once per run via `POST {project}/_apis/wit/attachments` with `application/octet-stream`, deduplicated by SHA-256, and linked as an `AttachedFile` relation; local `<img src>` values in `description` and `descriptionFile` are rewritten to the returned attachment URLs. Re-runs match existing `AttachedFile` relations by `name` and `comment`, so unchanged declared attachments stay idempotent. See [example 06](examples/06-attachments-and-images/manifest.yaml).
 
 Inline Markdown images upload under content-addressed file names (`<name>.<sha256-8>.<ext>`, for example `diagram.9f2c41ab.png`), so re-applying an unchanged image reuses the attachment URL already present in `System.Description` and reports `UNCHANGED` with zero re-uploads, while an edited image gets a new name and re-uploads automatically. Declarative `attachments:` keep their clean `name` unchanged.
 
@@ -396,12 +403,12 @@ items:
 ```text
 $ tfssync apply examples/05-pulled-subtree-markdown/manifest.yaml --dry-run --online
 Online dry run
-├── UPDATE 4240 YAML-based Work Item Sync
+├── UPDATE #4240 YAML-based Work Item Sync
 │   └── FIELD System.State: Active -> Closed
-├── UPDATE 4241 Implement cascading YAML preset resolver
+├── UPDATE #4241 Implement cascading YAML preset resolver
 │   ├── FIELD Microsoft.VSTS.Scheduling.RemainingWork: 6 -> 8
-│   └── + Related -> 4242
-└── UPDATE 4242 Batch work items through workitemsbatch
+│   └── + Related -> #4242
+└── UPDATE #4242 Batch work items through workitemsbatch
     └── PARENT #4260 -> #4240
 0 create(s), 3 update(s), 0 unchanged, 0 error(s).
 Online dry run — read current TFS state; no changes were written.
@@ -478,11 +485,15 @@ Both mirror the `fields` / `links` shape and apply only to collections: `System.
 | `default` | Sanitized HTML wrapped in `<div class="tfs-description-content">`. |
 | `inline-styled` | Wrapped HTML plus inline styles for tables, code, and blockquotes so formatting survives the TFS Web UI without admin CSS. |
 
-Markdown uses Markdig (`UseAdvancedExtensions()`): CommonMark plus GFM tables, task lists, fenced code, and blockquotes. `<style>`, `<script>`, `<iframe>`, `<object>`, and `<embed>` elements are stripped, as are `on*` attributes and `javascript:` URLs inside real tags; plain text and code blocks are left untouched. Local Markdown images are validated offline and uploaded as TFS attachments on live `apply`; see [Attachments & local Markdown images](#attachments--local-markdown-images).
+Markdown uses Markdig (`UseAdvancedExtensions()`): CommonMark plus GFM tables, task lists, fenced code, and blockquotes. `HtmlTransformer` strips `<script>`, `<style>`, `<iframe>`, `<object>`, and `<embed>` elements, event-handler (`on*`) attributes, and scriptable URL schemes (`javascript:`, `vbscript:`, `data:text/html`), including nested or slash-separated forms such as `<img/onerror=...>`; replays reach a fixed point, so nested unsafe elements cannot survive, and plain text and code blocks are left untouched. Local Markdown images are validated offline and uploaded as TFS attachments on live `apply`; see [Attachments & local Markdown images](#attachments--local-markdown-images).
 
 ## Validation
 
 Validation codes are stable: `TFSSYNC1xxx` errors block `apply`, `TFSSYNC2xxx` are warnings. See [docs/validation-codes.md](docs/validation-codes.md) for every code and its resolution hint.
+
+## Versioning & stability
+
+`0.x` releases follow SemVer on the path to `v1.0.0`. Starting with `v1.0.0`, SemVer guarantees stability of CLI commands and flags, exit codes (`0` / `1` / `2`), `version: "1"` manifests, and additive-only `--json` output; `TfsSync.Core` internals are not published as a stable NuGet SDK.
 
 ## Development
 
@@ -496,4 +507,4 @@ dotnet test --solution TfsSync.slnx -c Release --filter "Category!=Integration"
 
 Tests: **unit + architecture** (`TfsSync.Core.Tests`, `TfsSync.Architecture.Tests`, offline); **CLI contracts** (`TfsSync.Cli.Tests`, offline); **live E2E** (`TfsSync.Integration.Tests`, `Category=Integration`, skipped without `TFS_INTEGRATION_*`). ADRs live in `docs/adr/`.
 
-[MIT](LICENSE)
+[MIT](LICENSE) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Changelog](CHANGELOG.md)

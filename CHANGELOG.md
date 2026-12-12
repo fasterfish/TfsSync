@@ -5,6 +5,36 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.0] - 2026-12-12
+
+### Security
+
+- Resolved symbolic links and NTFS junctions across path segments in `AttachmentPathResolver`,
+  rejecting attachments or local Markdown images whose real target escapes the manifest directory
+  (`TFSSYNC1028`).
+- Hardened `HtmlTransformer` against nested unsafe-element bypasses (fixed-point stripping),
+  quote-splitting `>` inside attributes, slash-separated attributes (`<img/onerror=...>`), and
+  HTML-entity-encoded `javascript:` / `vbscript:` / `data:text/html` URL schemes.
+
+### Fixed
+
+- Reported unreadable `descriptionFile` files with `TFSSYNC1005` instead of silently treating the
+  description as empty.
+- Handled percent-sign and HTML-encoded ampersand (`&amp;`) local image filenames safely without
+  throwing `UriFormatException`, and avoided hashing inline image files twice per upload.
+- Added transient retry (`429` / `503` with `Retry-After` / backoff) to `UploadAttachmentAsync` and
+  capped inline non-JSON error snippets in `TfsApiException.Message` at 250 characters while keeping
+  full `ResponseBody` truncation at 4096 characters.
+
+### Changed
+
+- Added OSS repository infrastructure (`CODE_OF_CONDUCT.md`, `.github/dependabot.yml`,
+  `.github/ISSUE_TEMPLATE/config.yml`), documented the trust model in `SECURITY.md`, refreshed
+  `.env.example`, enabled `PublishRepositoryUrl` / `PackageReleaseNotes`, expanded `ci.yml` triggers
+  (`fix/**`, `chore/**`), and added `linux-arm64` single-file binaries to `release.yml`.
+- Standardized user-facing CLI descriptions, `README.md`, and `docs/SPEC.md` on `version: "1"`
+  manifest wording and documented cross-OS NTLM/PAT auth and SemVer stability guarantees.
+
 ## [0.13.0] - 2026-12-12
 
 ### Changed
@@ -243,6 +273,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Write-back is line-preserving (comments, blank lines, quoting, key order, CRLF/LF) and runs
   whenever at least one item was created, even if deferred linking failed.
 
+[0.14.0]: https://github.com/fasterfish/TfsSync/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/fasterfish/TfsSync/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/fasterfish/TfsSync/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/fasterfish/TfsSync/compare/v0.11.1...v0.12.0

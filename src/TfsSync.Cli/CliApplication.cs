@@ -173,7 +173,7 @@ public static class CliApplication
                 .WithExample("inspect", "42", "--yaml", "--markdown");
 
             config.AddCommand<PullCommand>("pull")
-                .WithDescription("Pulls work items, subtrees, or WIQL results into a v0.8 YAML manifest.")
+                .WithDescription("Pulls work items, subtrees, or WIQL results into a YAML manifest.")
                 .WithExample(
                     "pull",
                     "4240",
