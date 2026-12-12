@@ -99,7 +99,7 @@ public sealed class PullSettings : TfsConnectionSettings
 }
 
 /// <summary>
-/// Pulls work items, subtrees, or WIQL results into a v0.8 YAML manifest.
+/// Pulls work items, subtrees, or WIQL results into a YAML manifest.
 /// </summary>
 internal sealed class PullCommand : AsyncCommand<PullSettings>
 {

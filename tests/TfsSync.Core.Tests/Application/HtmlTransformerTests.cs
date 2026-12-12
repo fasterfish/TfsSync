@@ -180,4 +180,57 @@ public sealed class HtmlTransformerTests
 
         second.ShouldBe(first);
     }
+
+    [Fact]
+    public void Transform_NestedScriptBypass_IsFullyStripped()
+    {
+        string result = _transformer.Transform(
+            "<scr<script></script>ipt>alert(1)</script>",
+            HtmlStyleProfile.Plain);
+
+        result.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Transform_NestedStyleBypass_IsFullyStripped()
+    {
+        string result = _transformer.Transform(
+            "<sty<style></style>le>body{color:red}</style>",
+            HtmlStyleProfile.Plain);
+
+        result.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("<img alt=\">\" onerror=\"alert(1)\">", "<img alt=\">\">")]
+    [InlineData("<img/onerror=alert(1) src=x>", "<img src=x>")]
+    [InlineData("<a/href=\"javascript:alert(1)\">x</a>", "<a>x</a>")]
+    [InlineData("<a href=\"&#106;avascript:alert(1)\">x</a>", "<a>x</a>")]
+    [InlineData("<a href=\"vbscript:msgbox(1)\">x</a>", "<a>x</a>")]
+    [InlineData("<a href=\"  java&#x09;script:alert(1)\">x</a>", "<a>x</a>")]
+    [InlineData("<img src=\"data:text/html;base64,AAAA\">", "<img>")]
+    [InlineData("<form action=\"javascript:alert(1)\">x</form>", "<form>x</form>")]
+    [InlineData("<button formaction=\"javascript:alert(1)\">x</button>", "<button>x</button>")]
+    public void Transform_QuotedAndEntityEncodedUnsafeAttributes_AreSanitized(string html, string expected)
+    {
+        string result = _transformer.Transform(html, HtmlStyleProfile.Plain);
+
+        result.ShouldNotContain("onerror", Case.Insensitive);
+        result.ShouldNotContain("javascript:", Case.Insensitive);
+        result.ShouldNotContain("vbscript:", Case.Insensitive);
+        result.ShouldNotContain("data:text/html", Case.Insensitive);
+        result.ShouldBe(expected);
+    }
+
+    [Fact]
+    public void Transform_DangerousSchemesOutsideTags_AndInsideCode_ArePreserved()
+    {
+        const string Html =
+            "<p>javascript:alert(1) and vbscript:msgbox(1) stay prose</p>"
+            + "<pre><code>&#106;avascript:alert(1)</code></pre>";
+
+        string result = _transformer.Transform(Html, HtmlStyleProfile.Plain);
+
+        result.ShouldBe(Html);
+    }
 }

@@ -19,6 +19,8 @@ public sealed record AttachmentPathResolution(string? FullPath, string? ErrorCod
 /// </summary>
 public static class AttachmentPathResolver
 {
+    private const int MaxLinkHops = 16;
+
     /// <summary>
     /// Resolves <paramref name="rawPath"/> to a readable file inside <paramref name="manifestDirectory"/>.
     /// </summary>
@@ -30,9 +32,17 @@ public static class AttachmentPathResolver
     public static AttachmentPathResolution Resolve(
         string manifestDirectory,
         string rawPath,
-        string? baseDirectory = null)
+        string? baseDirectory = null) =>
+        Resolve(manifestDirectory, rawPath, baseDirectory, ResolveLinkTarget);
+
+    internal static AttachmentPathResolution Resolve(
+        string manifestDirectory,
+        string rawPath,
+        string? baseDirectory,
+        Func<string, string?> resolveLinkTarget)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(manifestDirectory);
+        ArgumentNullException.ThrowIfNull(resolveLinkTarget);
 
         if (string.IsNullOrWhiteSpace(rawPath))
         {
@@ -81,6 +91,18 @@ public static class AttachmentPathResolver
                 return FileNotFound(path);
             }
 
+            string realRoot = ResolveRealPath(manifestRoot, resolveLinkTarget);
+            if (!realRoot.EndsWith(Path.DirectorySeparatorChar))
+            {
+                realRoot += Path.DirectorySeparatorChar;
+            }
+
+            if (!ResolveRealPath(candidate, resolveLinkTarget).StartsWith(realRoot, comparison))
+            {
+                return OutOfBounds(
+                    $"Attachment path '{path}' escapes the manifest directory via a symbolic link.");
+            }
+
             using FileStream stream = File.OpenRead(candidate);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -89,6 +111,83 @@ public static class AttachmentPathResolver
         }
 
         return new AttachmentPathResolution(candidate, null, null);
+    }
+
+    private static string? ResolveLinkTarget(string path)
+    {
+        try
+        {
+            FileSystemInfo? target = null;
+            if (Directory.Exists(path))
+            {
+                target = Directory.ResolveLinkTarget(path, returnFinalTarget: true);
+            }
+            else if (File.Exists(path))
+            {
+                target = File.ResolveLinkTarget(path, returnFinalTarget: true);
+            }
+
+            return target?.FullName;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    // Real-path resolution must walk every segment: File.ResolveLinkTarget only inspects the final
+    // segment, so a symlinked or junction ancestor directory would otherwise stay undetected.
+    private static string ResolveRealPath(string path, Func<string, string?> resolveLinkTarget)
+    {
+        string current = Path.GetFullPath(path);
+        for (int hop = 0; hop < MaxLinkHops; hop++)
+        {
+            (string resolved, bool replaced) = ResolveFirstLink(current, resolveLinkTarget);
+            if (!replaced)
+            {
+                return current;
+            }
+
+            current = resolved;
+        }
+
+        return current;
+    }
+
+    private static (string Path, bool Replaced) ResolveFirstLink(
+        string path,
+        Func<string, string?> resolveLinkTarget)
+    {
+        string? root = Path.GetPathRoot(path);
+        if (string.IsNullOrEmpty(root))
+        {
+            return (path, false);
+        }
+
+        string combined = root;
+        string[] segments = path[root.Length..].Split(
+            [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
+            StringSplitOptions.RemoveEmptyEntries);
+        for (int index = 0; index < segments.Length; index++)
+        {
+            combined = Path.Combine(combined, segments[index]);
+            string? target = resolveLinkTarget(combined);
+            if (string.IsNullOrEmpty(target))
+            {
+                continue;
+            }
+
+            string resolvedTarget = Path.IsPathRooted(target)
+                ? target
+                : Path.Combine(Path.GetDirectoryName(combined) ?? combined, target);
+            string[] remaining = segments[(index + 1)..];
+            string resolved = remaining.Length == 0
+                ? resolvedTarget
+                : Path.Combine(resolvedTarget, Path.Combine(remaining));
+            return (Path.GetFullPath(resolved), true);
+        }
+
+        return (path, false);
     }
 
     private static bool HasWindowsDrivePrefix(string path) =>

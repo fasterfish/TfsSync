@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/fasterfish/TfsSync/security/advisories/new
+    about: Report vulnerabilities privately via GitHub Security Advisories; never in a public issue.
+  - name: Security policy
+    url: https://github.com/fasterfish/TfsSync/blob/main/SECURITY.md
+    about: Supported versions, trust model, and coordinated disclosure process.

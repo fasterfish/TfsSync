@@ -20,10 +20,10 @@ public sealed class InspectSettings : TfsConnectionSettings
     public int Id { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether a single-item v0.8 YAML manifest is written to stdout.
+    /// Gets or sets a value indicating whether a single-item YAML manifest is written to stdout.
     /// </summary>
     [CommandOption("--yaml")]
-    [Description("Emit a single-item v0.8 YAML manifest on stdout instead of a table.")]
+    [Description("Emit a single-item YAML manifest on stdout instead of a table.")]
     public bool Yaml { get; set; }
 
     /// <summary>

@@ -43,7 +43,10 @@ Releases are SemVer tags on verified `main`.
 - **REST**: trailing `/` on base URLs, no hardcoded `/tfs/`, `api-version=6.0`, escaped segments,
   `application/json-patch+json`; keep NTLM and PAT (`Basic Base64(":pat")`).
 - **Secrets**: never read, print, log, or commit `.env`, `TFS_PAT`, `TFS_INTEGRATION_PAT`, or
-  `Authorization` headers (the schema rejects `tfs.pat`); never leak credentials or URLs in errors.
+  `Authorization` headers (the schema rejects `tfs.pat`); never leak credentials or URLs in errors;
+  never put real private/corporate server hostnames, internal project names, or personal emails in
+  code, tests, examples, `docs/PROGRESS.md`, or commit messages — use neutral placeholders such as
+  `tfs.local`, `MyProject`, `TfsSyncSandbox`.
 - **Diagnostics**: `IDiagnosticLogger` (default `NullDiagnosticLogger.Instance`); `--verbose` to
   `stderr` via `StderrDiagnosticLogger(TextWriter)`.
 - **Links**: hierarchy is scalar `links.parent` (`int | string | null`; legacy `parent`/`parentId`

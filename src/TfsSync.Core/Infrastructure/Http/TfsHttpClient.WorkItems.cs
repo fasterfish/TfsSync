@@ -160,12 +160,12 @@ public sealed partial class TfsHttpClient
         }
         catch (JsonException exception)
         {
-            string? snippet = Truncate(payloadText);
+            string? snippet = TruncateForMessage(payloadText);
             throw new TfsApiException(
                 $"The TFS server returned a non-JSON WIQL response with HTTP {(int)response.StatusCode} "
                 + $"({response.ReasonPhrase ?? "Unknown"}). Response snippet: {snippet}",
                 response.StatusCode,
-                snippet,
+                Truncate(payloadText),
                 exception);
         }
 
@@ -217,12 +217,12 @@ public sealed partial class TfsHttpClient
         }
         catch (JsonException exception)
         {
-            string? snippet = Truncate(body);
+            string? snippet = TruncateForMessage(body);
             throw new TfsApiException(
                 $"The TFS server returned a non-JSON work item response with HTTP {(int)response.StatusCode} "
                 + $"({response.ReasonPhrase ?? "Unknown"}). Response snippet: {snippet}",
                 response.StatusCode,
-                snippet,
+                Truncate(body),
                 exception);
         }
 
@@ -242,12 +242,12 @@ public sealed partial class TfsHttpClient
         }
         catch (JsonException exception)
         {
-            string? snippet = Truncate(body);
+            string? snippet = TruncateForMessage(body);
             throw new TfsApiException(
                 $"The TFS server returned a non-JSON work items batch response with HTTP "
                 + $"{(int)response.StatusCode} ({response.ReasonPhrase ?? "Unknown"}). Response snippet: {snippet}",
                 response.StatusCode,
-                snippet,
+                Truncate(body),
                 exception);
         }
     }

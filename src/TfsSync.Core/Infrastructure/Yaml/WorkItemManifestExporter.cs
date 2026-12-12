@@ -4,7 +4,7 @@ using TfsSync.Core.Application.Html;
 namespace TfsSync.Core.Infrastructure.Yaml;
 
 /// <summary>
-/// Exports fetched work items as v0.8 manifest documents that can be edited and re-applied.
+/// Exports fetched work items as <c>version: "1"</c> manifest documents that can be edited and re-applied.
 /// </summary>
 public static partial class WorkItemManifestExporter
 {
@@ -12,7 +12,7 @@ public static partial class WorkItemManifestExporter
     private const string WorkItemTypeField = "System.WorkItemType";
 
     /// <summary>
-    /// Serializes <paramref name="workItem"/> into a single-item v0.8 manifest.
+    /// Serializes <paramref name="workItem"/> into a single-item <c>version: "1"</c> manifest.
     /// </summary>
     /// <param name="workItem">The work item returned by the server.</param>
     /// <param name="fields">
@@ -54,7 +54,7 @@ public static partial class WorkItemManifestExporter
     }
 
     /// <summary>
-    /// Serializes multiple work items into a single v0.8 manifest with parent-first ordering and
+    /// Serializes multiple work items into a single <c>version: "1"</c> manifest with parent-first ordering and
     /// optional <c>defaults:</c> deduplication of shared editable fields.
     /// </summary>
     /// <param name="workItems">The work items returned by the server, in discovery order.</param>

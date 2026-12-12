@@ -88,6 +88,39 @@ public sealed class ManifestValidatorTests
     }
 
     [Fact]
+    public void Validate_UnreadableDescriptionFile_ReportsDescriptionFileUnreadable()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        string descriptionPath = directory.WriteFile("description.md", "# Body");
+        ManifestDocument manifest = CreateManifest(
+            Path.Combine(directory.Path, "manifest.yaml"),
+            new WorkItem
+            {
+                Id = WorkItemId.FromTfsId(1),
+                Title = "Root",
+                DescriptionFile = "description.md",
+            });
+
+        ValidationReport report;
+        using (FileStream locked = new(
+            descriptionPath,
+            FileMode.Open,
+            FileAccess.ReadWrite,
+            FileShare.None))
+        {
+            report = Validate(manifest);
+            locked.CanRead.ShouldBeTrue();
+        }
+
+        report.HasErrors.ShouldBeTrue();
+        ValidationIssue issue = report.Issues.Single(
+            candidate => candidate.Code == ValidationCodes.DescriptionFileUnreadable);
+        issue.Severity.ShouldBe(ValidationSeverity.Error);
+        issue.Message.ShouldBe("Description file 'description.md' could not be read.");
+        issue.Location.ShouldBe("items[0].descriptionFile");
+    }
+
+    [Fact]
     public void Validate_AnonymousCreateWithoutTypeOrTitle_ReportsMissingValues()
     {
         ManifestDocument manifest = CreateManifest(new WorkItem());

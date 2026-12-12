@@ -19,7 +19,9 @@
     <PackageProjectUrl>https://github.com/fasterfish/TfsSync</PackageProjectUrl>
     <RepositoryUrl>https://github.com/fasterfish/TfsSync.git</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageReleaseNotes>https://github.com/fasterfish/TfsSync/blob/main/CHANGELOG.md</PackageReleaseNotes>
   </PropertyGroup>
 
   <ItemGroup>

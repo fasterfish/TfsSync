@@ -37,7 +37,7 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 ## Phase 4: Dual-Compatible TFS / Azure DevOps REST Client `[ADR-REQUIRED]`
 - [x] Write **ADR-0003** (HTTP client design, Server `/tfs/Collection/` + Cloud `dev.azure.com/org/` URL compatibility, `api-version=6.0`, NTLM vs PAT auth, `System.Text.Json` source generation, retry policy).
 - [x] Implement `TfsClientOptions`, `ITfsClient`, `TfsHttpClient`, `WorkItemPatchBuilder`, `TfsJsonContext` (source-generated), and `TfsApiException`.
-- [ ] Add `DeleteWorkItemAsync` to `ITfsClient` (needed for E2E cleanup in Phase 7).
+- [~] Add `DeleteWorkItemAsync` to `ITfsClient` (needed for E2E cleanup in Phase 7) — dropped with Phase 7.
 - [x] Add unit tests via custom `MockHttpMessageHandler`: Server & Cloud URLs, `$User%20Story` escaping, `application/json-patch+json`, PAT Basic header, NTLM handler option, `GET`/`POST`/`PATCH`/`DELETE`, error codes (400/401/403/404/429/500), cancellation.
 - [x] Verify format, Release build (0 warnings), and all offline tests.
 
@@ -101,3 +101,8 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 - [x] Step 1: Split WorkItemManifestExporter.cs (709 lines) into compact files (<= 300 lines each) without behavior changes.
 - [x] Step 2: Split TfsHttpClient.cs (775 lines) into cohesive partial files without behavior changes.
 - [x] Step 3: Batch OnlinePlanEvaluator reads via GetWorkItemsBatchAsync (with per-item error fallback) + tests + v0.13.0 release notes.
+
+## Phase 14: Security, Reliability & OSS Readiness (v0.14.0)
+- [x] Step 1: Security & reliability fixes — real-path symlink sandbox (`TFSSYNC1028`), fixed-point/quote-aware/entity-decoded HTML sanitization, unreadable `descriptionFile` (`TFSSYNC1005`), safe `%` image paths + single SHA-256 hash, attachment upload retries and 250-char HTTP snippets + regression tests.
+- [x] Step 2: OSS & packaging hygiene — review repository metadata, workflows, release notes, and public docs for external contributors.
+- [x] Step 3: Stage 5 parity audit — README/help/examples/validation codes/`CHANGELOG.md` aligned for the `v0.14.0` release gate.

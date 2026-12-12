@@ -31,12 +31,12 @@ public sealed partial class TfsHttpClient
         }
         catch (JsonException exception)
         {
-            string? snippet = Truncate(body);
+            string? snippet = TruncateForMessage(body);
             throw new TfsApiException(
                 $"The TFS server returned a non-JSON field response with HTTP "
                 + $"{(int)response.StatusCode} ({response.ReasonPhrase ?? "Unknown"}). Response snippet: {snippet}",
                 response.StatusCode,
-                snippet,
+                Truncate(body),
                 exception);
         }
 
@@ -65,33 +65,74 @@ public sealed partial class TfsHttpClient
         Uri uri = BuildAttachmentUri(project, fileName);
         using MemoryStream buffer = new();
         await content.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
-        buffer.Position = 0;
-        using HttpRequestMessage request = new(HttpMethod.Post, uri);
-        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(JsonMediaType));
-        using StreamContent streamContent = new(buffer);
-        streamContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-        request.Content = streamContent;
 
-        long started = Stopwatch.GetTimestamp();
-        using HttpResponseMessage response = await _httpClient
-            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-            .ConfigureAwait(false);
-
-        HttpStatusCode statusCode = response.StatusCode;
-        if (_logger.IsEnabled)
+        int attempt = 0;
+        while (true)
         {
-            long elapsedMilliseconds = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
-            _logger.Log(
-                "http",
-                $"{HttpMethod.Post.Method} {uri.AbsoluteUri} -> {(int)statusCode} "
-                + $"{response.ReasonPhrase} ({elapsedMilliseconds}ms)");
-        }
+            using HttpRequestMessage request = new(HttpMethod.Post, uri);
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(JsonMediaType));
+            using ByteArrayContent streamContent = new(buffer.GetBuffer(), 0, (int)buffer.Length);
+            streamContent.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+            request.Content = streamContent;
 
-        if (statusCode == HttpStatusCode.NonAuthoritativeInformation || !response.IsSuccessStatusCode)
-        {
-            throw await CreateApiExceptionAsync(response, uri, cancellationToken).ConfigureAwait(false);
-        }
+            long started = Stopwatch.GetTimestamp();
+            using HttpResponseMessage response = await _httpClient
+                .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                .ConfigureAwait(false);
 
+            HttpStatusCode statusCode = response.StatusCode;
+            if (_logger.IsEnabled)
+            {
+                long elapsedMilliseconds = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                _logger.Log(
+                    "http",
+                    $"{HttpMethod.Post.Method} {uri.AbsoluteUri} -> {(int)statusCode} "
+                    + $"{response.ReasonPhrase} ({elapsedMilliseconds}ms)");
+            }
+
+            if (statusCode == HttpStatusCode.NonAuthoritativeInformation)
+            {
+                throw await CreateApiExceptionAsync(response, uri, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (response.IsSuccessStatusCode)
+            {
+                return await ReadAttachmentReferenceAsync(response, cancellationToken).ConfigureAwait(false);
+            }
+
+            TimeSpan delay;
+            try
+            {
+                if (attempt >= _options.MaxRetries
+                    || !IsTransient(HttpMethod.Post, response.StatusCode, isIdempotent: false))
+                {
+                    throw await CreateApiExceptionAsync(response, uri, cancellationToken).ConfigureAwait(false);
+                }
+
+                delay = GetRetryDelay(response, attempt);
+            }
+            finally
+            {
+                response.Dispose();
+            }
+
+            if (_logger.IsEnabled)
+            {
+                _logger.Log(
+                    "http",
+                    $"{HttpMethod.Post.Method} {uri.AbsoluteUri} -> {(int)statusCode}; "
+                    + $"retrying in {(long)delay.TotalMilliseconds}ms (attempt {attempt + 1}/{_options.MaxRetries})");
+            }
+
+            await Task.Delay(delay, _timeProvider, cancellationToken).ConfigureAwait(false);
+            attempt++;
+        }
+    }
+
+    private static async Task<TfsAttachmentReference> ReadAttachmentReferenceAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
         string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(body))
         {
@@ -108,12 +149,12 @@ public sealed partial class TfsHttpClient
         }
         catch (JsonException exception)
         {
-            string? snippet = Truncate(body);
+            string? snippet = TruncateForMessage(body);
             throw new TfsApiException(
                 $"The TFS server returned a non-JSON attachment response with HTTP {(int)response.StatusCode} "
                 + $"({response.ReasonPhrase ?? "Unknown"}). Response snippet: {snippet}",
                 response.StatusCode,
-                snippet,
+                Truncate(body),
                 exception);
         }
 

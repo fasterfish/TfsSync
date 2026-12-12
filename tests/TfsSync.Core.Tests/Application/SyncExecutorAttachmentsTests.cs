@@ -298,6 +298,60 @@ public sealed class SyncExecutorAttachmentsTests
         description.ShouldNotContain("./arch.png");
     }
 
+    [Fact]
+    public async Task ExecuteAsync_Create_HtmlEncodedAmpersandImage_UploadsAndRewrites()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        directory.WriteFile("r&d.png", "rd-bytes");
+
+        ITfsClient client = Substitute.For<ITfsClient>();
+        List<string> uploads = [];
+        Dictionary<string, TfsAttachmentReference> references = SetupUploads(client, uploads);
+        List<IReadOnlyList<WorkItemPatchOperation>> creates = [];
+        SetupCreate(client, creates);
+
+        SyncPlan plan = CreatePlan(
+            directory,
+            Item("task", title: "Task", description: "![r](./r&d.png)"));
+        plan.Items[0].DescriptionHtml!.ShouldContain("r&amp;d.png");
+
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
+
+        string fileName = ContentAddressedName("r&d.png", "rd-bytes");
+        result.Items.ShouldHaveSingleItem().Outcome.ShouldBe(SyncItemOutcome.Created);
+        uploads.ShouldBe([fileName]);
+
+        string description = DescriptionHtml(creates.ShouldHaveSingleItem());
+        description.ShouldContain("/_apis/wit/attachments/");
+        description.ShouldNotContain("r&amp;d.png");
+        description.ShouldNotContain("./r&d.png");
+        references.ContainsKey(fileName).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Create_ImageFileNameWithPercent_UploadsWithoutFormatException()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        directory.WriteFile("100%_chart.png", "chart-bytes");
+
+        ITfsClient client = Substitute.For<ITfsClient>();
+        List<string> uploads = [];
+        SetupUploads(client, uploads);
+        List<IReadOnlyList<WorkItemPatchOperation>> creates = [];
+        SetupCreate(client, creates);
+
+        SyncPlan plan = CreatePlan(
+            directory,
+            Item("task", title: "Task", description: "![chart](./100%_chart.png)"));
+
+        SyncExecutionResult result = await new SyncExecutor(client, BaseUrl)
+            .ExecuteAsync(plan, TestContext.Current.CancellationToken);
+
+        result.Items.ShouldHaveSingleItem().Outcome.ShouldBe(SyncItemOutcome.Created);
+        uploads.ShouldBe([ContentAddressedName("100%_chart.png", "chart-bytes")]);
+    }
+
     private static string ContentAddressedName(string fileName, string content)
     {
         string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content)))[..8].ToLowerInvariant();
