@@ -5,6 +5,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.13.0] - 2026-12-12
+
+### Changed
+
+- `apply --dry-run --online` (`OnlinePlanEvaluator`) now prefetches 2 or more managed `UPDATE`
+  work items in chunked `workitemsbatch` requests instead of issuing N sequential `GET` calls,
+  automatically falling back to per-item reads on missing items or batch errors to preserve
+  per-item error isolation.
+- Split `WorkItemManifestExporter` and `TfsHttpClient` into compact, cohesive partial files
+  without changing public APIs or runtime behavior.
+
 ## [0.12.1] - 2026-12-12
 
 ### Fixed
@@ -232,6 +243,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Write-back is line-preserving (comments, blank lines, quoting, key order, CRLF/LF) and runs
   whenever at least one item was created, even if deferred linking failed.
 
+[0.13.0]: https://github.com/fasterfish/TfsSync/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/fasterfish/TfsSync/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/fasterfish/TfsSync/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/fasterfish/TfsSync/compare/v0.11.0...v0.11.1

@@ -176,6 +176,45 @@ public sealed class ApplyOnlineDryRunTests
     }
 
     [Fact]
+    public async Task Apply_OnlineDryRun_MultipleExistingItems_UsesSingleBatchRead()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        string manifest = directory.WriteFile(
+            "manifest.yaml",
+            """
+            version: "1"
+            tfs:
+              project: P
+            items:
+              - id: 4242
+                title: "New 4242"
+              - id: 5000
+                title: "New 5000"
+            """);
+
+        IReadOnlyList<TfsWorkItem> existing =
+        [
+            Existing(4242, (WorkItemFields.Title, "Old 4242")),
+            Existing(5000, (WorkItemFields.Title, "Old 5000")),
+        ];
+        ITfsClient client = Substitute.For<ITfsClient>();
+        client.GetWorkItemsBatchAsync(Arg.Any<IReadOnlyList<int>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(existing));
+
+        ApplyResult result = await RunAsync(OnlineSettings(manifest), client);
+
+        result.ExitCode.ShouldBe(0, result.Output);
+        result.Output.ShouldContain("FIELD System.Title: Old 4242 -> New 4242");
+        result.Output.ShouldContain("FIELD System.Title: Old 5000 -> New 5000");
+        result.Output.ShouldContain("0 create(s), 2 update(s), 0 unchanged, 0 error(s)");
+
+        await client.Received(1).GetWorkItemsBatchAsync(
+            Arg.Is<IReadOnlyList<int>>(ids => ids.SequenceEqual(new[] { 4242, 5000 })),
+            Arg.Any<CancellationToken>());
+        await client.DidNotReceive().GetWorkItemAsync(Arg.Any<int>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task Apply_OnlineDryRun_ItemError_ReturnsRuntimeError()
     {
         using TemporaryDirectory directory = new TemporaryDirectory();
