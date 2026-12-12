@@ -6,6 +6,8 @@ on:
       - main
       - 'auto/**'
       - 'feat/**'
+      - 'fix/**'
+      - 'chore/**'
   pull_request:
   workflow_dispatch:
 

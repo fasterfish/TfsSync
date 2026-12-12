@@ -104,5 +104,5 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 
 ## Phase 14: Security, Reliability & OSS Readiness (v0.14.0)
 - [x] Step 1: Security & reliability fixes — real-path symlink sandbox (`TFSSYNC1028`), fixed-point/quote-aware/entity-decoded HTML sanitization, unreadable `descriptionFile` (`TFSSYNC1005`), safe `%` image paths + single SHA-256 hash, attachment upload retries and 250-char HTTP snippets + regression tests.
-- [ ] Step 2: OSS & packaging hygiene — review repository metadata, workflows, release notes, and public docs for external contributors.
+- [x] Step 2: OSS & packaging hygiene — review repository metadata, workflows, release notes, and public docs for external contributors.
 - [ ] Step 3: Stage 5 parity audit — README/help/examples/validation codes/`CHANGELOG.md` aligned for the `v0.14.0` release gate.
