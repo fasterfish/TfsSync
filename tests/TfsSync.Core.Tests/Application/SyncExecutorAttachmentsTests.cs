@@ -238,7 +238,9 @@ public sealed class SyncExecutorAttachmentsTests
 
         SyncPlan plan = CreatePlan(directory, Item(id: 10, description: "![arch](./arch.png)"));
         string existingUrl = ExistingImageUrl(ContentAddressedName("arch.png", "png-bytes"));
-        string existingDescription = WithImageUrl(plan.Items[0].DescriptionHtml!, existingUrl);
+        string existingDescription = WithImageUrl(plan.Items[0].DescriptionHtml!, existingUrl)
+            .Replace(" />", "> ", StringComparison.Ordinal);
+        existingDescription.ShouldNotContain("/>");
 
         ITfsClient client = Substitute.For<ITfsClient>();
         List<string> uploads = [];

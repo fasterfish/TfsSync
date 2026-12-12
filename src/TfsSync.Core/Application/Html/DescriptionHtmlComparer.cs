@@ -10,7 +10,8 @@ namespace TfsSync.Core.Application.Html;
 /// <remarks>
 /// The normalization is deterministic and only affects markup outside <c>&lt;pre&gt;</c> and
 /// <c>&lt;code&gt;</c> content: line endings, insignificant trailing whitespace before closing
-/// block/cell tags, and simple unquoted attribute values. Code content is compared verbatim.
+/// block/cell tags, simple unquoted attribute values, and the self-closing syntax of HTML void
+/// elements. Code content is compared verbatim.
 /// </remarks>
 internal static partial class DescriptionHtmlComparer
 {
@@ -43,6 +44,25 @@ internal static partial class DescriptionHtmlComparer
             "article",
             "header",
             "footer",
+        }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly FrozenSet<string> VoidElements =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "area",
+            "base",
+            "br",
+            "col",
+            "embed",
+            "hr",
+            "img",
+            "input",
+            "link",
+            "meta",
+            "param",
+            "source",
+            "track",
+            "wbr",
         }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
@@ -104,7 +124,11 @@ internal static partial class DescriptionHtmlComparer
                 string tagName = ReadTagName(tag);
                 bool isClosing = IsClosingTag(tag);
 
-                builder.Append(NormalizeAttributes(tag));
+                string normalizedTag = protectedDepth == 0 && !isClosing && VoidElements.Contains(tagName)
+                    ? NormalizeVoidElementClosing(tag)
+                    : tag;
+
+                builder.Append(NormalizeAttributes(normalizedTag));
 
                 if (IsProtectedElement(tagName))
                 {
@@ -133,6 +157,9 @@ internal static partial class DescriptionHtmlComparer
         builder.Append(protectedDepth > 0 ? tail : TrimBeforeClosingBlockTag(tail, string.Empty));
         return builder.ToString();
     }
+
+    private static string NormalizeVoidElementClosing(string tag) =>
+        VoidElementClosingRegex().Replace(tag, ">");
 
     private static string NormalizeAttributes(string tag) =>
         UnquotedAttributeRegex().Replace(
@@ -168,6 +195,9 @@ internal static partial class DescriptionHtmlComparer
 
     [GeneratedRegex(@"<(?:/\s*)?(?<name>[A-Za-z][A-Za-z0-9:-]*)", RegexOptions.IgnoreCase, 1000)]
     private static partial Regex TagNameRegex();
+
+    [GeneratedRegex(@"\s*/?>$", RegexOptions.None, 1000)]
+    private static partial Regex VoidElementClosingRegex();
 
     [GeneratedRegex(@"(?<=\s)(?<name>[A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*(?<value>[^\s""'=<>`]+)", RegexOptions.None, 1000)]
     private static partial Regex UnquotedAttributeRegex();
