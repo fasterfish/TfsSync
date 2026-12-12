@@ -28,6 +28,16 @@ public sealed class CliCommandTests
     }
 
     [Fact]
+    public void UnknownOption_ReturnsInvalidInput()
+    {
+        (int pullExit, _) = CliRunner.Run("pull", "123", "--unknown-flag");
+        pullExit.ShouldBe(ExitCodes.InvalidInput);
+
+        (int validateExit, _) = CliRunner.Run("validate", "manifest.yaml", "--bogus");
+        validateExit.ShouldBe(ExitCodes.InvalidInput);
+    }
+
+    [Fact]
     public void Apply_DryRun_Verbose_WritesCliDiagnosticsWithoutChangingStdout()
     {
         (int exitCode, string output, string diagnostics) = CliRunner.RunWithDiagnostics(
