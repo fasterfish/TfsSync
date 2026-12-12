@@ -8,27 +8,59 @@ namespace TfsSync.Core.Application.Sync;
 /// </summary>
 public sealed partial class OnlinePlanEvaluator
 {
-    private async Task<OnlinePlanItem> EvaluateUpdateAsync(
-        SyncPlanItem item,
+    private static bool HasManagedChanges(SyncPlanItem item) =>
+        item.Operations.Count > 0
+        || item.TagsDeclared
+        || item.ClearsParent || item.ParentReference is not null || item.ParentId is not null
+        || item.LinkTypes.Count > 0
+        || item.Attachments.Count > 0;
+
+    private async Task<Dictionary<int, TfsWorkItem>> PrefetchUpdatesAsync(
+        SyncPlan plan,
         CancellationToken cancellationToken)
     {
-        bool parentManaged = item.ClearsParent || item.ParentReference is not null || item.ParentId is not null;
-
-        if (item.Operations.Count == 0
-            && !item.TagsDeclared
-            && !parentManaged
-            && item.LinkTypes.Count == 0
-            && item.Attachments.Count == 0)
+        List<int> fetchIds = [];
+        HashSet<int> seen = [];
+        foreach (SyncPlanItem item in plan.Items)
         {
-            return Unchanged(item, currentRev: null);
+            if (item.Operation == SyncOperationKind.Update
+                && HasManagedChanges(item)
+                && item.TfsId is { } tfsId
+                && tfsId > 0
+                && seen.Add(tfsId))
+            {
+                fetchIds.Add(tfsId);
+            }
         }
 
-        TfsWorkItem existing;
+        if (fetchIds.Count < 2)
+        {
+            return [];
+        }
+
         try
         {
-            existing = await _client
-                .GetWorkItemAsync(item.TfsId!.Value, cancellationToken)
+            IReadOnlyList<TfsWorkItem>? batch = await _client
+                .GetWorkItemsBatchAsync(fetchIds, cancellationToken)
                 .ConfigureAwait(false);
+
+            Dictionary<int, TfsWorkItem> prefetched = new Dictionary<int, TfsWorkItem>(fetchIds.Count);
+            if (batch is { Count: > 0 })
+            {
+                foreach (TfsWorkItem workItem in batch)
+                {
+                    prefetched[workItem.Id] = workItem;
+                }
+            }
+
+            if (_logger.IsEnabled)
+            {
+                _logger.Log(
+                    "online",
+                    $"prefetched {prefetched.Count}/{fetchIds.Count} work item(s) via batch");
+            }
+
+            return prefetched;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -36,15 +68,54 @@ public sealed partial class OnlinePlanEvaluator
         }
         catch (Exception exception) when (exception is TfsApiException or HttpRequestException)
         {
-            _logger.Log("online", $"{item.Reference}: could not read current state: {exception.Message}");
-            return new OnlinePlanItem(
-                item,
-                OnlinePlanAction.Error,
-                CurrentRev: null,
-                ChangedFields: [],
-                ParentDiff: null,
-                LinkChanges: [],
-                exception.Message);
+            _logger.Log(
+                "online",
+                $"batch read failed ({exception.Message}); falling back to per-item reads");
+            return [];
+        }
+    }
+
+    private async Task<OnlinePlanItem> EvaluateUpdateAsync(
+        SyncPlanItem item,
+        Dictionary<int, TfsWorkItem> prefetched,
+        CancellationToken cancellationToken)
+    {
+        if (!HasManagedChanges(item))
+        {
+            return Unchanged(item, currentRev: null);
+        }
+
+        bool parentManaged = item.ClearsParent || item.ParentReference is not null || item.ParentId is not null;
+
+        TfsWorkItem existing;
+        if (prefetched.TryGetValue(item.TfsId!.Value, out TfsWorkItem? cached) && cached is not null)
+        {
+            existing = cached;
+        }
+        else
+        {
+            try
+            {
+                existing = await _client
+                    .GetWorkItemAsync(item.TfsId.Value, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception) when (exception is TfsApiException or HttpRequestException)
+            {
+                _logger.Log("online", $"{item.Reference}: could not read current state: {exception.Message}");
+                return new OnlinePlanItem(
+                    item,
+                    OnlinePlanAction.Error,
+                    CurrentRev: null,
+                    ChangedFields: [],
+                    ParentDiff: null,
+                    LinkChanges: [],
+                    exception.Message);
+            }
         }
 
         IReadOnlyList<WorkItemAttachment> missingAttachments =

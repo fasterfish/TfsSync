@@ -453,6 +453,139 @@ public sealed class OnlinePlanEvaluatorTests
     }
 
     [Fact]
+    public async Task EvaluateAsync_MultipleUpdates_UsesBatchReadWithoutPerItemGets()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        SetupBatch(
+            client,
+            Existing(10, rev: 2, fields: Fields((WorkItemFields.Title, "Old 10"))),
+            Existing(20, rev: 3, fields: Fields((WorkItemFields.Title, "Old 20"))),
+            Existing(30, rev: 4, fields: Fields((WorkItemFields.Title, "Old 30"))));
+
+        OnlinePlanEvaluation evaluation = await EvaluateAsync(
+            client,
+            Item(10, title: "New 10"),
+            Item(20, title: "New 20"),
+            Item(30, title: "New 30"));
+
+        evaluation.UpdateCount.ShouldBe(3);
+        evaluation.Items[0].Action.ShouldBe(OnlinePlanAction.Update);
+        evaluation.Items[0].CurrentRev.ShouldBe(2);
+        evaluation.Items[0].FieldChanges.ShouldBe(
+            [new OnlineFieldChange(WorkItemFields.Title, "Old 10", "New 10")]);
+        evaluation.Items[1].FieldChanges.ShouldBe(
+            [new OnlineFieldChange(WorkItemFields.Title, "Old 20", "New 20")]);
+        evaluation.Items[2].FieldChanges.ShouldBe(
+            [new OnlineFieldChange(WorkItemFields.Title, "Old 30", "New 30")]);
+
+        await client.Received(1).GetWorkItemsBatchAsync(
+            Arg.Is<IReadOnlyList<int>>(ids => ids.SequenceEqual(new[] { 10, 20, 30 })),
+            Arg.Any<CancellationToken>());
+        await client.DidNotReceive().GetWorkItemAsync(Arg.Any<int>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_SingleUpdate_UsesGetWorkItemWithoutBatch()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        SetupGet(client, Existing(10, rev: 5, fields: Fields((WorkItemFields.Title, "Old"))));
+
+        OnlinePlanEvaluation evaluation = await EvaluateAsync(client, Item(10, title: "New"));
+
+        evaluation.Items.ShouldHaveSingleItem().Action.ShouldBe(OnlinePlanAction.Update);
+        await client.Received(1).GetWorkItemAsync(10, Arg.Any<CancellationToken>());
+        await client.DidNotReceive().GetWorkItemsBatchAsync(
+            Arg.Any<IReadOnlyList<int>>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_MultipleUpdatesWithUnmanagedItem_ExcludesUnmanagedFromBatch()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        SetupBatch(
+            client,
+            Existing(10, fields: Fields((WorkItemFields.Title, "Old 10"))),
+            Existing(20, fields: Fields((WorkItemFields.Title, "Old 20"))));
+
+        OnlinePlanEvaluation evaluation = await EvaluateAsync(
+            client,
+            Item(10, title: "New 10"),
+            Item(20, title: "New 20"),
+            Item(40),
+            Item("new-task", title: "Brand new"));
+
+        evaluation.UpdateCount.ShouldBe(2);
+        evaluation.UnchangedCount.ShouldBe(1);
+        evaluation.CreateCount.ShouldBe(1);
+
+        await client.Received(1).GetWorkItemsBatchAsync(
+            Arg.Is<IReadOnlyList<int>>(ids => ids.SequenceEqual(new[] { 10, 20 })),
+            Arg.Any<CancellationToken>());
+        await client.DidNotReceive().GetWorkItemAsync(Arg.Any<int>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_PartialBatchResponse_FallsBackOnlyForMissingItems()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        SetupBatch(client, Existing(10, rev: 2, fields: Fields((WorkItemFields.Title, "Old 10"))));
+        client.GetWorkItemAsync(20, Arg.Any<CancellationToken>())
+            .Returns<TfsWorkItem>(_ => throw new TfsApiException(
+                "404 Not Found",
+                HttpStatusCode.NotFound,
+                responseBody: null));
+
+        OnlinePlanEvaluation evaluation = await EvaluateAsync(
+            client,
+            Item(10, title: "New 10"),
+            Item(20, title: "New 20"));
+
+        evaluation.Items[0].Action.ShouldBe(OnlinePlanAction.Update);
+        evaluation.Items[0].CurrentRev.ShouldBe(2);
+        evaluation.Items[0].FieldChanges.ShouldBe(
+            [new OnlineFieldChange(WorkItemFields.Title, "Old 10", "New 10")]);
+
+        evaluation.Items[1].Action.ShouldBe(OnlinePlanAction.Error);
+        evaluation.Items[1].ErrorMessage.ShouldBe("404 Not Found");
+
+        await client.Received(1).GetWorkItemAsync(20, Arg.Any<CancellationToken>());
+        await client.DidNotReceive().GetWorkItemAsync(10, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task EvaluateAsync_BatchFailure_FallsBackToPerItemReadsAndIsolatesErrors()
+    {
+        ITfsClient client = Substitute.For<ITfsClient>();
+        client.GetWorkItemsBatchAsync(Arg.Any<IReadOnlyList<int>>(), Arg.Any<CancellationToken>())
+            .Returns<IReadOnlyList<TfsWorkItem>>(_ => throw new TfsApiException(
+                "500 Server Error",
+                HttpStatusCode.InternalServerError,
+                responseBody: null));
+        client.GetWorkItemAsync(10, Arg.Any<CancellationToken>())
+            .Returns<TfsWorkItem>(_ => throw new TfsApiException(
+                "404 Not Found",
+                HttpStatusCode.NotFound,
+                responseBody: null));
+        SetupGet(client, Existing(20, fields: Fields((WorkItemFields.Title, "Same"))));
+
+        OnlinePlanEvaluation evaluation = await EvaluateAsync(
+            client,
+            Item(10, title: "New 10"),
+            Item(20, title: "Same"));
+
+        evaluation.Items[0].Action.ShouldBe(OnlinePlanAction.Error);
+        evaluation.Items[0].ErrorMessage.ShouldBe("404 Not Found");
+        evaluation.Items[1].Action.ShouldBe(OnlinePlanAction.Unchanged);
+
+        await client.Received(1).GetWorkItemsBatchAsync(
+            Arg.Any<IReadOnlyList<int>>(),
+            Arg.Any<CancellationToken>());
+        await client.Received(1).GetWorkItemAsync(10, Arg.Any<CancellationToken>());
+        await client.Received(1).GetWorkItemAsync(20, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task EvaluateAsync_Create_ReportsAttachmentsToAdd()
     {
         ITfsClient client = Substitute.For<ITfsClient>();
@@ -611,6 +744,12 @@ public sealed class OnlinePlanEvaluatorTests
     {
         client.GetWorkItemAsync(existing.Id, Arg.Any<CancellationToken>())
             .Returns(Task.FromResult(existing));
+    }
+
+    private static void SetupBatch(ITfsClient client, params TfsWorkItem[] items)
+    {
+        client.GetWorkItemsBatchAsync(Arg.Any<IReadOnlyList<int>>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<IReadOnlyList<TfsWorkItem>>(items));
     }
 
     private static ResolvedWorkItem Item(

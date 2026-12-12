@@ -151,8 +151,9 @@ public sealed class OnlinePlanEvaluation
 /// Evaluates a <see cref="SyncPlan"/> against the live server state without writing anything.
 /// </summary>
 /// <remarks>
-/// The evaluator only calls <see cref="ITfsClient.GetWorkItemAsync"/>; it never creates or updates
-/// work items, which keeps <c>apply --dry-run --online</c> strictly read-only.
+/// The evaluator only calls the read-only <see cref="ITfsClient.GetWorkItemsBatchAsync"/> and
+/// <see cref="ITfsClient.GetWorkItemAsync"/>; it never creates or updates work items, which keeps
+/// <c>apply --dry-run --online</c> strictly read-only.
 /// </remarks>
 public sealed partial class OnlinePlanEvaluator
 {
@@ -187,13 +188,16 @@ public sealed partial class OnlinePlanEvaluator
     {
         ArgumentNullException.ThrowIfNull(plan);
 
+        Dictionary<int, TfsWorkItem> prefetched =
+            await PrefetchUpdatesAsync(plan, cancellationToken).ConfigureAwait(false);
+
         List<OnlinePlanItem> items = new List<OnlinePlanItem>(plan.Items.Count);
         for (int index = 0; index < plan.Items.Count; index++)
         {
             SyncPlanItem item = plan.Items[index];
             items.Add(item.Operation == SyncOperationKind.Create
                 ? EvaluateCreate(item)
-                : await EvaluateUpdateAsync(item, cancellationToken).ConfigureAwait(false));
+                : await EvaluateUpdateAsync(item, prefetched, cancellationToken).ConfigureAwait(false));
         }
 
         return new OnlinePlanEvaluation(items);

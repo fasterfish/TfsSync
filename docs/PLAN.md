@@ -100,4 +100,4 @@ Execute strictly ONE phase per session. Check off completed tasks and update `do
 ## Phase 13: Code Hygiene & Batched Online Dry-Run
 - [x] Step 1: Split WorkItemManifestExporter.cs (709 lines) into compact files (<= 300 lines each) without behavior changes.
 - [x] Step 2: Split TfsHttpClient.cs (775 lines) into cohesive partial files without behavior changes.
-- [ ] Step 3: Batch OnlinePlanEvaluator reads via GetWorkItemsBatchAsync (with per-item error fallback) + tests + v0.13.0 release notes.
+- [x] Step 3: Batch OnlinePlanEvaluator reads via GetWorkItemsBatchAsync (with per-item error fallback) + tests + v0.13.0 release notes.
