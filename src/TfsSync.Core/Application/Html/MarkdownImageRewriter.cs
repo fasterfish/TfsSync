@@ -104,7 +104,8 @@ public static partial class MarkdownImageRewriter
         return ImageTagRegex().Replace(html, tag => SrcAttributeRegex().Replace(tag.Value, attribute =>
         {
             string source = attribute.Groups["value"].Value;
-            if (!replacements.TryGetValue(source, out Uri? replacement))
+            if (!replacements.TryGetValue(source, out Uri? replacement)
+                && !replacements.TryGetValue(WebUtility.HtmlDecode(source), out replacement))
             {
                 return attribute.Value;
             }
@@ -123,7 +124,7 @@ public static partial class MarkdownImageRewriter
             Match source = SrcAttributeRegex().Match(tag.Value);
             if (source.Success)
             {
-                AddSource(result, seen, source.Groups["value"].Value);
+                AddSource(result, seen, WebUtility.HtmlDecode(source.Groups["value"].Value));
             }
         }
     }

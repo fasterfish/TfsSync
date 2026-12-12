@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace TfsSync.Core.Application.Html;
@@ -8,6 +10,7 @@ namespace TfsSync.Core.Application.Html;
 public sealed partial class HtmlTransformer : IHtmlTransformer
 {
     private const string WrapperClass = "tfs-description-content";
+    private const int MaxSanitizeIterations = 16;
 
     private static readonly FrozenDictionary<string, string> InlineStyles =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -45,6 +48,25 @@ public sealed partial class HtmlTransformer : IHtmlTransformer
 
     private static string Sanitize(string html)
     {
+        // Nested or recombined openers such as `<scr<script></script>ipt>` only become a real
+        // <script> after one removal pass, so iterate until the output stabilizes.
+        string result = html;
+        for (int iteration = 0; iteration < MaxSanitizeIterations; iteration++)
+        {
+            string next = StripUnsafeElements(result);
+            if (string.Equals(next, result, StringComparison.Ordinal))
+            {
+                break;
+            }
+
+            result = next;
+        }
+
+        return SanitizeTagAttributes(result);
+    }
+
+    private static string StripUnsafeElements(string html)
+    {
         // Remove unsafe elements first, then any leftover opener (self-closing or unclosed) to end of input.
         string result = ScriptElementRegex().Replace(html, string.Empty);
         result = StyleElementRegex().Replace(result, string.Empty);
@@ -54,8 +76,7 @@ public sealed partial class HtmlTransformer : IHtmlTransformer
         result = UnclosedScriptRegex().Replace(result, string.Empty);
         result = UnclosedStyleRegex().Replace(result, string.Empty);
         result = UnclosedEmbeddedRegex().Replace(result, string.Empty);
-        result = EmbeddedTagRegex().Replace(result, string.Empty);
-        return SanitizeTagAttributes(result);
+        return EmbeddedTagRegex().Replace(result, string.Empty);
     }
 
     // Attributes are only removed inside real tags, so text such as `onError=retry` inside prose,
@@ -66,7 +87,30 @@ public sealed partial class HtmlTransformer : IHtmlTransformer
     private static string SanitizeTag(string tag)
     {
         string result = EventHandlerAttributeRegex().Replace(tag, string.Empty);
-        return JavaScriptUrlAttributeRegex().Replace(result, string.Empty);
+        return UrlAttributeRegex().Replace(
+            result,
+            static match => IsDangerousUrl(match.Groups["value"].Value) ? string.Empty : match.Value);
+    }
+
+    // Entity-decoded schemes and embedded whitespace/control characters are normalized so
+    // `&#106;avascript:` and `java\nscript:` are treated like `javascript:`.
+    private static bool IsDangerousUrl(string rawValue)
+    {
+        StringBuilder normalized = new(rawValue.Length);
+        foreach (char character in WebUtility.HtmlDecode(rawValue))
+        {
+            if (character <= '\u001F' || character == '\u007F' || char.IsWhiteSpace(character))
+            {
+                continue;
+            }
+
+            normalized.Append(character);
+        }
+
+        string value = normalized.ToString();
+        return value.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("vbscript:", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("data:text/html", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string ApplyInlineStyles(string html)
@@ -164,17 +208,20 @@ public sealed partial class HtmlTransformer : IHtmlTransformer
     [GeneratedRegex(@"<(?:iframe|object|embed)\b[^>]*/?>", RegexOptions.IgnoreCase, 1000)]
     private static partial Regex EmbeddedTagRegex();
 
-    [GeneratedRegex(@"</?[a-zA-Z][^>]*>", RegexOptions.Singleline, 1000)]
+    [GeneratedRegex(@"</?[a-zA-Z](?:""[^""]*""|'[^']*'|[^"">])*>", RegexOptions.Singleline, 1000)]
     private static partial Regex HtmlTagRegex();
 
-    [GeneratedRegex(@"\son[a-z]+\s*=\s*(?:""[^""]*""|'[^']*'|[^\s>]+)", RegexOptions.IgnoreCase, 1000)]
+    [GeneratedRegex(
+        @"[\s/]+on[a-z]+\s*=\s*(?:""[^""]*""|'[^']*'|[^\s>]+)",
+        RegexOptions.IgnoreCase,
+        1000)]
     private static partial Regex EventHandlerAttributeRegex();
 
     [GeneratedRegex(
-        @"\s(?:href|src)\s*=\s*(?:""\s*javascript:[^""]*""|'\s*javascript:[^']*'|javascript:[^\s>]+)",
+        @"[\s/]+(?:href|src|action|formaction|xlink:href)\s*=\s*(?:""(?<value>[^""]*)""|'(?<value>[^']*)'|(?<value>[^\s>]+))",
         RegexOptions.IgnoreCase,
         1000)]
-    private static partial Regex JavaScriptUrlAttributeRegex();
+    private static partial Regex UrlAttributeRegex();
 
     [GeneratedRegex(@"<(?<tag>table|th|td|pre|blockquote)(?=[\s/>])(?<attributes>(?:\s[^>]*)?)>", RegexOptions.IgnoreCase, 1000)]
     private static partial Regex TagRegex();

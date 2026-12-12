@@ -104,4 +104,73 @@ public sealed class AttachmentPathResolverTests
         result.IsSuccess.ShouldBeFalse();
         result.ErrorCode.ShouldBe(ValidationCodes.AttachmentPathOutOfBounds);
     }
+
+    [Fact]
+    public void Resolve_FileSymlinkOutsideSandbox_IsRejectedBySeamAndRealFileSystem()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        string root = Path.Combine(directory.Path, "root");
+        Directory.CreateDirectory(root);
+        string link = directory.WriteFile("root/link.png", "image");
+        string secret = directory.WriteFile("secret.png", "secret");
+
+        AttachmentPathResolution seam = AttachmentPathResolver.Resolve(
+            root,
+            "link.png",
+            null,
+            path => string.Equals(path, link, StringComparison.Ordinal) ? secret : null);
+
+        seam.IsSuccess.ShouldBeFalse();
+        seam.ErrorCode.ShouldBe(ValidationCodes.AttachmentPathOutOfBounds);
+
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        File.Delete(link);
+        File.CreateSymbolicLink(link, secret);
+        AttachmentPathResolver.Resolve(root, "link.png").ErrorCode
+            .ShouldBe(ValidationCodes.AttachmentPathOutOfBounds);
+    }
+
+    [Fact]
+    public void Resolve_AncestorDirectorySymlinkOutsideSandbox_ReportsOutOfBounds()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        string root = Path.Combine(directory.Path, "root");
+        directory.WriteFile("root/images/diagram.png", "image");
+        string images = Path.GetFullPath(Path.Combine(root, "images"));
+        string outside = Path.Combine(directory.Path, "outside");
+        Directory.CreateDirectory(outside);
+
+        AttachmentPathResolution result = AttachmentPathResolver.Resolve(
+            root,
+            "images/diagram.png",
+            null,
+            path => string.Equals(path, images, StringComparison.Ordinal) ? outside : null);
+
+        result.IsSuccess.ShouldBeFalse();
+        result.ErrorCode.ShouldBe(ValidationCodes.AttachmentPathOutOfBounds);
+        result.ErrorMessage.ShouldNotBeNull().ShouldContain("symbolic link");
+    }
+
+    [Fact]
+    public void Resolve_SymlinkInsideSandbox_Succeeds()
+    {
+        using TemporaryDirectory directory = new TemporaryDirectory();
+        string root = Path.Combine(directory.Path, "root");
+        Directory.CreateDirectory(root);
+        string link = directory.WriteFile("root/link.png", "image");
+        string real = directory.WriteFile("root/real.png", "image");
+
+        AttachmentPathResolution result = AttachmentPathResolver.Resolve(
+            root,
+            "link.png",
+            null,
+            path => string.Equals(path, link, StringComparison.Ordinal) ? real : null);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.FullPath.ShouldBe(link);
+    }
 }

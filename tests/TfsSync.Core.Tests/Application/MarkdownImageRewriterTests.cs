@@ -121,4 +121,28 @@ public sealed class MarkdownImageRewriterTests
     {
         MarkdownImageRewriter.IsExternalSource(source).ShouldBe(expected);
     }
+
+    [Fact]
+    public void ExtractLocalImageSourcesFromHtml_DecodesHtmlEntities()
+    {
+        IReadOnlyList<string> sources =
+            MarkdownImageRewriter.ExtractLocalImageSourcesFromHtml("<img src=\"./r&amp;d.png\">");
+
+        sources.ShouldBe(["./r&d.png"]);
+    }
+
+    [Fact]
+    public void RewriteHtmlImageSources_MatchesHtmlEncodedSource()
+    {
+        const string Html = "<img src=\"./r&amp;d.png\" alt=\"r\">";
+        Dictionary<string, Uri> replacements = new(StringComparer.Ordinal)
+        {
+            ["./r&d.png"] = new Uri("https://example.com/rd.png"),
+        };
+
+        string result = MarkdownImageRewriter.RewriteHtmlImageSources(Html, replacements);
+
+        result.ShouldContain("src=\"https://example.com/rd.png\"");
+        result.ShouldContain("alt=\"r\"");
+    }
 }

@@ -959,6 +959,78 @@ public sealed class TfsHttpClientTests
         handler.Requests.ShouldBeEmpty();
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    public async Task UploadAttachmentAsync_WithTransientStatus_RetriesAndSucceeds(HttpStatusCode statusCode)
+    {
+        const string json = """
+        {
+          "id": "11111111-2222-3333-4444-555555555555",
+          "url": "https://dev.azure.com/org/_apis/wit/attachments/x?fileName=file.bin"
+        }
+        """;
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler()
+            .Enqueue(_ =>
+            {
+                HttpResponseMessage response = new(statusCode);
+                response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.Zero);
+                return response;
+            })
+            .EnqueueJson(HttpStatusCode.OK, json);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(maxRetries: 2), handler);
+        using MemoryStream content = new MemoryStream(Encoding.UTF8.GetBytes("data"));
+
+        TfsAttachmentReference reference = await client.UploadAttachmentAsync(
+            "Demo",
+            "file.bin",
+            content,
+            TestContext.Current.CancellationToken);
+
+        reference.Id.ShouldBe(Guid.Parse("11111111-2222-3333-4444-555555555555"));
+        handler.Requests.Count.ShouldBe(2);
+        handler.Requests.ShouldAllBe(static request =>
+            request.Method == HttpMethod.Post && request.Body == "data");
+    }
+
+    [Fact]
+    public async Task UploadAttachmentAsync_WithInternalServerError_DoesNotRetry()
+    {
+        const string json = """
+        {
+          "id": "11111111-2222-3333-4444-555555555555",
+          "url": "https://dev.azure.com/org/_apis/wit/attachments/x?fileName=file.bin"
+        }
+        """;
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler()
+            .EnqueueJson(HttpStatusCode.InternalServerError, """{"message":"boom"}""")
+            .EnqueueJson(HttpStatusCode.OK, json);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(maxRetries: 2), handler);
+        using MemoryStream content = new MemoryStream(Encoding.UTF8.GetBytes("data"));
+
+        TfsApiException exception = await Should.ThrowAsync<TfsApiException>(
+            () => client.UploadAttachmentAsync("Demo", "file.bin", content, TestContext.Current.CancellationToken));
+
+        exception.StatusCode.ShouldBe(HttpStatusCode.InternalServerError);
+        handler.Requests.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task GetWorkItemAsync_WithLongNonJsonBody_TruncatesMessageSnippetButKeepsResponseBody()
+    {
+        string body = "<html>" + new string('x', 400) + "</html>";
+        using MockHttpMessageHandler handler = new MockHttpMessageHandler()
+            .EnqueueJson(HttpStatusCode.OK, body);
+        using TfsHttpClient client = new TfsHttpClient(CreateOptions(), handler);
+
+        TfsApiException exception = await Should.ThrowAsync<TfsApiException>(
+            () => client.GetWorkItemAsync(1, TestContext.Current.CancellationToken));
+
+        exception.Message.ShouldContain(body[..250] + "...");
+        exception.Message.ShouldNotContain(body);
+        exception.ResponseBody.ShouldBe(body);
+    }
+
     private static TfsClientOptions CreateOptions(
         string baseUrl = "https://dev.azure.com/org/",
         TfsAuthMode authMode = TfsAuthMode.Pat,

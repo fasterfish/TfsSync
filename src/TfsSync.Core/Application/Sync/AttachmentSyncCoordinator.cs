@@ -271,7 +271,8 @@ internal sealed class AttachmentSyncCoordinator
                     uploadProject,
                     fullPath,
                     uploadFileName,
-                    cancellationToken)
+                    cancellationToken,
+                    sha256)
                 .ConfigureAwait(false);
             replacements[source] = EnsureFileNameQueryParameter(uploaded.Url, uploadFileName);
         }
@@ -316,7 +317,7 @@ internal sealed class AttachmentSyncCoordinator
         Dictionary<string, Uri> replacements = new Dictionary<string, Uri>(StringComparer.Ordinal);
         foreach (string source in sources)
         {
-            string localPath = StripQueryAndFragment(Uri.UnescapeDataString(source));
+            string localPath = StripQueryAndFragment(UnescapeUriPath(source));
             AttachmentPathResolution resolution = AttachmentPathResolver.Resolve(
                 item.ManifestDirectory,
                 localPath,
@@ -430,12 +431,29 @@ internal sealed class AttachmentSyncCoordinator
 
     private static string ResolveImagePath(string manifestDirectory, string? baseDirectory, string source)
     {
-        string localPath = StripQueryAndFragment(Uri.UnescapeDataString(source));
+        string localPath = StripQueryAndFragment(UnescapeUriPath(source));
         AttachmentPathResolution resolution = AttachmentPathResolver.Resolve(
             manifestDirectory,
             localPath,
             baseDirectory);
         return RequireResolvedFile(resolution, source);
+    }
+
+    private static string UnescapeUriPath(string source)
+    {
+        if (!source.Contains('%', StringComparison.Ordinal))
+        {
+            return source;
+        }
+
+        try
+        {
+            return Uri.UnescapeDataString(source);
+        }
+        catch (UriFormatException)
+        {
+            return source;
+        }
     }
 
     private static bool TryGetQueryParameter(Uri url, string name, out string value)
@@ -472,9 +490,11 @@ internal sealed class AttachmentSyncCoordinator
         string project,
         string fullPath,
         string fileName,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? precomputedSha256 = null)
     {
-        string sha256 = await ComputeSha256Async(fullPath, cancellationToken).ConfigureAwait(false);
+        string sha256 = precomputedSha256
+            ?? await ComputeSha256Async(fullPath, cancellationToken).ConfigureAwait(false);
         (string Project, string Sha256, string FileName) key = (project, sha256, fileName);
         if (_uploads.TryGetValue(key, out TfsAttachmentReference? cached))
         {

@@ -296,6 +296,7 @@ public static class ManifestValidator
             {
                 descriptionFileContent = ReadDescriptionFile(
                     resolvedDescriptionFile,
+                    descriptionFile,
                     $"{path}.descriptionFile",
                     variables,
                     issues);
@@ -541,6 +542,7 @@ public static class ManifestValidator
 
     private static string? ReadDescriptionFile(
         string path,
+        string descriptionFile,
         string location,
         IReadOnlyDictionary<string, string> variables,
         List<ValidationIssue> issues)
@@ -552,6 +554,13 @@ public static class ManifestValidator
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            issues.Add(new ValidationIssue
+            {
+                Severity = ValidationSeverity.Error,
+                Code = ValidationCodes.DescriptionFileUnreadable,
+                Message = $"Description file '{descriptionFile}' could not be read.",
+                Location = location,
+            });
             return null;
         }
 

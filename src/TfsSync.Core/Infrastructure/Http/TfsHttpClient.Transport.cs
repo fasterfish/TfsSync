@@ -9,6 +9,8 @@ namespace TfsSync.Core.Infrastructure.Http;
 
 public sealed partial class TfsHttpClient
 {
+    private const int MaxErrorSnippetLength = 250;
+
     private static HttpRequestMessage CreateRequest(
         HttpMethod method,
         Uri uri,
@@ -47,6 +49,9 @@ public sealed partial class TfsHttpClient
 
         return body.Length <= MaxErrorBodyLength ? body : body[..MaxErrorBodyLength];
     }
+
+    private static string? TruncateForMessage(string body) =>
+        body.Length <= MaxErrorSnippetLength ? body : body[..MaxErrorSnippetLength] + "...";
 
     private static string? TryReadErrorMessage(string body)
     {
