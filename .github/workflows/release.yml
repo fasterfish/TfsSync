@@ -88,7 +88,7 @@ jobs:
         run: dotnet pack src/TfsSync.Cli/TfsSync.Cli.csproj -c Release -p:Version=${{ needs.resolve-version.outputs.version }} -o out/nupkg
 
       - name: Upload package artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tfssync-nupkg
           path: out/nupkg/*.nupkg
@@ -183,7 +183,7 @@ jobs:
           Compress-Archive -Path "out/win-x64/*" -DestinationPath "dist/tfssync-v${{ needs.resolve-version.outputs.version }}-win-x64.zip"
 
       - name: Upload release artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tfssync-${{ matrix.rid }}
           path: dist/*
